@@ -1,0 +1,9 @@
+{
+  "id": "reg-score-string",
+  "description": "score is the string \"25\"",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

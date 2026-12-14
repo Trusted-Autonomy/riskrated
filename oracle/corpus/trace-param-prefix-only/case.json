@@ -1,0 +1,9 @@
+{
+  "id": "trace-param-prefix-only",
+  "description": "::test_par is a prefix of test_param but not a test",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "red"
+  }
+}

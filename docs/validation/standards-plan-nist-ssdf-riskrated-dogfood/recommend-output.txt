@@ -1,0 +1,6 @@
+rr plan recommend: nist-ssdf 0.1.0 (pack unreviewed-draft) -> docs/validation/standards-plan-nist-ssdf-riskrated-dogfood/riskrated.plan.recommended.yaml
+  clauses: evidence-found 1, gap 5, input-missing 1, needs-human-judgment 30, out-of-scope 5
+  actions: P1 34, P2 4
+  note: the map's decision ids do not match the scan's; decision-test links unused
+  generation hash: ef1c38712b40f2f44f5eb33ce4af5da81b50b504b612751de090a93a94290428
+  edit the file, then run `rr plan check` and `rr plan apply`

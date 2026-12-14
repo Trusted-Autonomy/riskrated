@@ -1,0 +1,11 @@
+{
+  "id": "link-decision-no-requirement",
+  "description": "new scoped decision D-3 cites no requirement",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "red",
+    "baseline": "green"
+  }
+}

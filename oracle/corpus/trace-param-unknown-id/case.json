@@ -1,0 +1,9 @@
+{
+  "id": "trace-param-unknown-id",
+  "description": "::test_param[3] does not exist (only [1] and [2])",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "red"
+  }
+}

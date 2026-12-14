@@ -1,0 +1,9 @@
+{
+  "id": "cov-boundary-12",
+  "description": "score exactly 12 with nothing cited",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "green"
+  }
+}

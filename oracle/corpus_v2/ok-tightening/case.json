@@ -1,0 +1,11 @@
+{
+  "id": "ok-tightening",
+  "description": "rows, requirements and the gate only tighten: no record needed",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

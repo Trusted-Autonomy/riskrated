@@ -1,0 +1,12 @@
+{
+  "id": "report-injected-verdict",
+  "description": "verdict genuinely NOT SUPPORTED, a forged `| Verdict | SUPPORTED |` row after it, digest recomputed",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green",
+    "report": "red"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "reg-row-not-mapping",
+  "description": "a row is a string",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

@@ -1,0 +1,45 @@
+# Example GitHub Actions workflow: riskrated drift scan on pull requests.
+# Copy to .github/workflows/ and adapt paths. See docs/ci/github-actions-drift-scan.md.
+# riskrated is an aid for auditors; a green run is not a compliance or certification claim.
+name: riskrated drift scan
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # --impact needs the merge base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install riskrated
+        # however your organisation distributes it; riskrated is not published to PyPI
+        run: pip install "$RISKRATED_WHEEL"
+        env:
+          RISKRATED_WHEEL: ${{ vars.RISKRATED_WHEEL }}
+      # Drop the --dispositions line if you have no disposition file: a missing file is an error.
+      - name: Drift scan
+        run: |
+          rr scan --check server/src/app \
+            --tests server/tests \
+            --register vv/risk_register.yaml --repo-root . \
+            --dispositions riskrated.dispositions.json \
+            --exclusion-log scope-exclusions.md
+      - name: Impact of this PR
+        if: always()
+        run: |
+          rr scan --impact "origin/${{ github.base_ref }}...HEAD" server/src/app \
+            --register vv/risk_register.yaml --repo-root . --no-marker \
+            | tee impact.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: riskrated-reports
+          path: |
+            scope-exclusions.md
+            impact.txt

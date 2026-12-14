@@ -1,0 +1,74 @@
+# riskrated on GitHub Actions: a report on every pull request and a gate before publishing.
+# Copy to .github/workflows/riskrated.yml. See docs/ci/rr-ci.md.
+# riskrated is not on PyPI: set the repository variable RISKRATED_INSTALL to the command that
+# installs it in your organisation (for example `pip install "$WHEEL_URL"`).
+# A green run is evidence for a reviewer, not a compliance or certification claim.
+name: riskrated
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pull-request:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write        # the sticky comment; drop with `--comment` to go without
+      security-events: write      # SARIF upload; drop the upload step to go without
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # rr ci pr needs the merge base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install riskrated
+        run: ${{ vars.RISKRATED_INSTALL }}
+      - name: Report
+        run: rr ci pr
+      - name: Publish the report
+        if: always()
+        run: rr ci publish github --comment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: .riskrated/ci/results.sarif
+          category: riskrated
+        continue-on-error: true   # code scanning may be off for this repository
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: riskrated-ci
+          path: .riskrated/ci/
+  publish-gate:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install riskrated
+        run: ${{ vars.RISKRATED_INSTALL }}
+      - name: Gate the whole repository
+        run: rr ci gate
+      - name: Publish the result
+        if: always()
+        run: rr ci publish github
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: riskrated-gate
+          path: .riskrated/ci/
+# Make the deploy or release job `needs: publish-gate`, and mark `pull-request` as a required
+# check in branch protection if findings should block merges.

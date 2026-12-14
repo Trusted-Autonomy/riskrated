@@ -1,0 +1,11 @@
+{
+  "id": "score-bad-date",
+  "description": "FIN-02 rated_on is not an ISO date",
+  "expect": {
+    "scoring": "red",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

@@ -1,0 +1,108 @@
+# RiskRated
+
+The package is `riskrated` and the command is `rr`.
+
+RiskRated checks that the risks you say matter are backed by tests that exist and pass, and it finds every compound decision in your code (conditions joined with and/or) and shows which test cases each one needs. You keep a risk register; RiskRated re-checks it against your tests on every change.
+
+Status: pre-release (0.1.0a1). Reviewed by AI only; no human practitioner has reviewed it.
+
+License: Apache-2.0.
+
+It reports evidence against checks you state. It is not a compliance or certification tool.
+
+**Words you will meet** ([glossary](docs/glossary.md))
+* **decision**: code that joins conditions with `and`/`or`, such as `if a and b:`.
+* **vector**: one true/false combination of a decision's conditions that a test must show.
+* **register**: your list of risks, each backed by named tests.
+* **lock**: `riskrated.decisions.lock.json`, the reviewed list of decisions.
+* **ratchet**: a saved list of findings you accept today, so only new ones fail.
+* **provisional**: a risk row a model drafted; no gate counts it until a person promotes it.
+
+## Quickstart
+
+Python 3.11+. Not on PyPI: install from a checkout of this repo.
+
+```
+pip install /path/to/riskrated        # installs the `rr` command
+cd your-project                       # the commands below run in YOUR project, not the checkout
+rr scan decisions src                 # static: list each decision and the vectors it needs
+rr scan --update . --include 'src/**/*.py' --reviewer you   # write the lock: the decisions you have reviewed
+rr trace run --pythonpath src --allow-untagged-tests        # run your tests and record which vectors they showed
+rr trace check                        # exit 0 pass, 1 gate red, 2 error
+```
+
+`rr` and pytest must be in the same environment, or pass `--python .venv/bin/python`. If they are not, the run fails and the cause (`No module named pytest`) is only in `.riskrated/evidence/<run>/logs/plain.log`.
+
+A first traced run is often red. That is normal: the report (`.riskrated/.../report.md`, section Required vectors) names the missing test cases. A chained comparison such as `0 <= x <= 100` stays red. `rr scan` does not load `riskrated.toml` by itself (pass `--config riskrated.toml`), and after a traced run, pass `--include` to `rr scan` so it skips the instrumented copies in `.riskrated/`.
+
+## Put it on every pull request
+
+```
+rr ci template github --out .github/workflows/riskrated.yml   # also gitlab, circleci, buildkite, azure, bitbucket, jenkins, codebuild, generic
+```
+
+Set the repository variable `RISKRATED_INSTALL` to your install command, commit, open a pull request. `rr ci pr` re-runs the checks, labels each finding touched or not, and fails only on touched ones; `rr ci gate` checks the whole repository before you publish. It runs plain code with no model. Only `rr ci publish github --comment` calls the GitHub API, with your `GITHUB_TOKEN`.
+
+`rr ci` needs a `riskrated.toml` with `schema_version = 1`, a `[register]` with at least one row, and a layer (run, with `--base main`: without these it exits 2). Working example: [usage-guide](docs/usage-guide.md) section 1 and 6.1.
+
+```toml
+schema_version = 1
+[register]
+path = "risk_register.yaml"
+format = "legacy-v0"
+[[layers]]
+name = "verification"
+prefix = "pytest:"
+kind = "pytest"
+```
+
+The GitHub template has not yet run on GitHub, and the other platforms are untested **[UNVERIFIED]**. Start with `[mode] stage = "report-only"` or a ratchet so existing gaps do not block you. In a pull request, `rr ci pr` uses the stricter of the base and head `[mode] stage`, `[gate] min_score` and `[ci.pr] fail_on`, so a pull request cannot switch the check off. Still protect `riskrated.toml`, the baseline and the ratchet file with CODEOWNERS and branch protection. Details: [docs/ci/rr-ci.md](docs/ci/rr-ci.md).
+
+## What is plain code and what is a model
+
+Plain code: the same input gives the same output, with no model. That includes every gate and `rr ci`. A model is used in exactly three places, only when you run them, and no gate reads their output: `rr draft` (Claude proposes draft risk rows; sends only the files you allow), the optional `rr draft --domain-check` (asks a TypedAsk Decider server on your own machine, loopback only) and `rr review` (advisory test review by a model service you run yourself, loopback only). Outside those, the only network call is `rr ci publish github --comment`, which posts to the GitHub API with your `GITHUB_TOKEN`.
+
+| Command | Model? | Counts as evidence? |
+|---|---|---|
+| `rr scan`, `rr trace`, `rr run`, every `rr check`, `rr report`, `rr matrix` | no | yes |
+| `rr ci pr`, `rr ci gate` | no | yes |
+| `rr ci publish github --comment` | no (calls the GitHub API) | n/a |
+| `rr draft` | Claude, only the files you allow | no: provisional rows |
+| `rr draft --domain-check` | TypedAsk on your machine, loopback | no |
+| `rr review` | a service you run, loopback | no: advisory |
+
+`--provisional` is a deliberate per-run trial that counts drafted rows and marks the output NOT a verdict. TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated does not ship one.
+
+## Where to go next
+
+* [docs/start-here.md](docs/start-here.md): pick your language and path.
+* [docs/usage-guide.md](docs/usage-guide.md): a 15-minute worked example, day to day, adoption, CI.
+* [docs/what-is-riskrated.md](docs/what-is-riskrated.md) ([PDF](docs/what-is-riskrated.pdf)): what it is and what it does not prove.
+* [docs/commands.md](docs/commands.md): every command (`rr --help` lists only some). [docs/glossary.md](docs/glossary.md): the words.
+* [docs/ci/rr-ci.md](docs/ci/rr-ci.md): pull request and release pipelines.
+* [docs/domains.md](docs/domains.md): risk domains and the optional TypedAsk check. [docs/how-it-drafts.md](docs/how-it-drafts.md): how drafting works and what is sent.
+* [examples/seatwise](examples/seatwise/README.md): a small invented project wired to every command, with a gate that fails on purpose.
+
+Exit codes: `0` pass, `1` a gate failed, `2` configuration, register or run-record error, `3` reserved.
+
+## Standards
+
+`rr plan recommend --standard nist-ssdf` scans a project and writes an editable coverage plan for
+NIST SSDF. Edit it, then `rr plan check` and `rr plan apply` generate failing scaffold stubs and
+*proposed* register changes. `rr report --standard nist-ssdf` reports evidence against each clause.
+Nothing it generates is evidence. The shipped packs (`nist-ssdf`, `owasp-api-top10`, `gdpr`) are unreviewed
+drafts (all mappings UNVERIFIED); `gdpr` is also a proof of concept, untested beyond invented examples. See [docs/standards-and-choices.md](docs/standards-and-choices.md)
+and [docs/adding-a-standard.md](docs/adding-a-standard.md).
+
+## Developing
+
+`uv sync --extra dev`, then `uv run ruff check . && uv run mypy && uv run pytest -q`.
+`oracle/` holds the frozen mutation corpus and a standalone, stdlib-only checker the package must
+agree with (`tests/test_oracle_corpus.py`).
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The license disclaims all warranty.
+Contributions are accepted under Apache-2.0 section 5.
+
+Contributions: policy to be announced before the first outside contribution is accepted.

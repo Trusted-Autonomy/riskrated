@@ -1,0 +1,11 @@
+{
+  "id": "loosen-decision-dropped",
+  "description": "decision D-2 leaves the scope",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

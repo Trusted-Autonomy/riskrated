@@ -1,0 +1,11 @@
+{
+  "id": "score-no-rater",
+  "description": "FIN-01 has no rater",
+  "expect": {
+    "scoring": "red",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

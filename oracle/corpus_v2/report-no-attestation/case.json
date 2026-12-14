@@ -1,0 +1,12 @@
+{
+  "id": "report-no-attestation",
+  "description": "attestation block removed",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green",
+    "report": "red"
+  }
+}

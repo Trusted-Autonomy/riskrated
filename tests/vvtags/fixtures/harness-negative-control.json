@@ -1,0 +1,33 @@
+{
+  "format": "rr-vv-harness/1",
+  "emitter": {
+    "name": "hand-emitted",
+    "version": "1",
+    "source": "Negative control: the GATE-OR and GATE-AND tables of harness.json with two deliberate transcription errors, to show that the comparison can disagree."
+  },
+  "decisions": [
+    {
+      "id": "GATE-OR-WRONG-OPERATOR",
+      "name": "gate_or_transcribed_as_and",
+      "conditions": ["user_missing", "user_not_enabled"],
+      "truth_table": "0001",
+      "criterion": "unique-cause",
+      "rows": [
+        {"label": "r1", "tag": "GATE-OR.r1", "values": [true, true], "expected": true},
+        {"label": "r2", "tag": "GATE-OR.r2", "values": [false, true], "expected": false},
+        {"label": "r3", "tag": "GATE-OR.r3", "values": [true, false], "expected": false}
+      ]
+    },
+    {
+      "id": "GATE-AND-MISSING-ROW",
+      "name": "gate_and_row3_forgotten",
+      "conditions": ["owner_present", "owner_differs"],
+      "truth_table": "0001",
+      "criterion": "unique-cause",
+      "rows": [
+        {"label": "r1", "tag": "GATE-AND.r1", "values": [true, true], "expected": true},
+        {"label": "r2", "tag": "GATE-AND.r2", "values": [true, false], "expected": false}
+      ]
+    }
+  ]
+}

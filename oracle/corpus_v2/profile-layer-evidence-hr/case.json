@@ -1,0 +1,11 @@
+{
+  "id": "profile-layer-evidence-hr",
+  "description": "LOW tier requires layer_evidence HR; LOW-01 cites no layer",
+  "expect": {
+    "scoring": "green",
+    "profile": "red",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

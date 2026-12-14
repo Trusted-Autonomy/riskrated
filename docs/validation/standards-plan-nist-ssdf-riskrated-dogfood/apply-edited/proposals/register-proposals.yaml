@@ -1,0 +1,278 @@
+schema: rr-standards-proposals
+schema_version: 1
+notice: PROPOSED ONLY. Nothing in this file is evidence. riskrated did not edit the register; a person
+  must review each entry and, if they agree, make the change themselves. No gate reads this file.
+plan_sha256: 7a2bc84d4154fde0c614e88cfef843a7e2be0e46b6cc66997e38f081a70c0927
+standard:
+  id: nist-ssdf
+  version: 0.1.0
+  pack_sha256: 4421fcd580c6991fbcbd5f0cffc590b8f7f4320e39554f1cabf0f83fdf32f1ab
+proposals:
+- id: P-3469eabb41
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in _RowReader.clauses deny or assert; a person must say what
+      risk they protect'
+    implementation:
+    - src/riskrated/assurance/ratings.py::_RowReader.clauses
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/ratings.py::_RowReader.clauses::1
+- id: P-3f4d70fb27
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in _cmd_assurance deny or assert; a person must say what
+      risk they protect'
+    implementation:
+    - src/riskrated/assurance/cli.py::_cmd_assurance
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/cli.py::_cmd_assurance::1
+- id: P-48758c8088
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in _RowReader.classification deny or assert; a person must
+      say what risk they protect'
+    implementation:
+    - src/riskrated/assurance/ratings.py::_RowReader.classification
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/ratings.py::_RowReader.classification::1
+- id: P-4dbe3e62e4
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in derive_tier deny or assert; a person must say what risk
+      they protect'
+    implementation:
+    - src/riskrated/assurance/model.py::derive_tier
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/model.py::derive_tier::1
+- id: P-4e48da6331
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in _record_problems deny or assert; a person must say what
+      risk they protect'
+    implementation:
+    - src/riskrated/assurance/cli.py::_record_problems
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/cli.py::_record_problems::1
+- id: P-6967342f0e
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in load_ratings_file deny or assert; a person must say what
+      risk they protect'
+    implementation:
+    - src/riskrated/assurance/calibration.py::load_ratings_file
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/calibration.py::load_ratings_file::1
+  - riskrated/assurance/calibration.py::load_ratings_file::2
+  - riskrated/assurance/calibration.py::load_ratings_file::3
+  - riskrated/assurance/calibration.py::load_ratings_file::4
+  - riskrated/assurance/calibration.py::load_ratings_file::5
+- id: P-6fd86f2c71
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in load_ratchet deny or assert; a person must say what risk
+      they protect'
+    implementation:
+    - src/riskrated/assurance/ratchet.py::load_ratchet
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/ratchet.py::load_ratchet::1
+  - riskrated/assurance/ratchet.py::load_ratchet::2
+  - riskrated/assurance/ratchet.py::load_ratchet::3
+  - riskrated/assurance/ratchet.py::load_ratchet::5
+- id: P-787c488e66
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in map_legacy deny or assert; a person must say what risk
+      they protect'
+    implementation:
+    - src/riskrated/assurance/calibration.py::map_legacy
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/calibration.py::map_legacy::1
+- id: P-94acefbc9c
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in read_lock deny or assert; a person must say what risk
+      they protect'
+    implementation:
+    - src/riskrated/assurance/context.py::read_lock
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/context.py::read_lock::1
+- id: P-9bd927dc59
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in _layer_for deny or assert; a person must say what risk
+      they protect'
+    implementation:
+    - src/riskrated/assurance/profilegate.py::_layer_for
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/profilegate.py::_layer_for::1
+- id: P-afc4a27cce
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in validate_profile_against_config deny or assert; a person
+      must say what risk they protect'
+    implementation:
+    - src/riskrated/assurance/profilegate.py::validate_profile_against_config
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/profilegate.py::validate_profile_against_config::1
+- id: P-ce5c36fb4b
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in validate_cell deny or assert; a person must say what risk
+      they protect'
+    implementation:
+    - src/riskrated/assurance/profiles.py::validate_cell
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/profiles.py::validate_cell::1
+  - riskrated/assurance/profiles.py::validate_cell::2
+- id: P-f1576e74fa
+  kind: add_covering_test
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.8.2
+  action_ids:
+  - PW.8.2:promote_tests:P2:39c633
+  row: SCAF-01
+  entry: pytest:tests/decisions/test_lock_scope_scaffold.py::test_stub_detector_flags_unfilled_and_accepts_filled_tests
+  note: found by rr map; review that it really tests the row before adding
+- id: P-f656bc8c52
+  kind: add_covering_test
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.8.2
+  action_ids:
+  - PW.8.2:promote_tests:P2:39c633
+  row: SCAF-01
+  entry: pytest:tests/plan/test_apply.py::test_every_scaffold_is_a_failing_stub_that_cannot_satisfy_a_gate
+  note: found by rr map; review that it really tests the row before adding
+- id: P-f9df74447b
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  clause_ids:
+  - PW.7.2
+  action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  draft_row:
+    description: 'UNRATED: guard decision(s) in parse_baseline deny or assert; a person must say what
+      risk they protect'
+    implementation:
+    - src/riskrated/assurance/baseline.py::parse_baseline
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  decisions:
+  - riskrated/assurance/baseline.py::parse_baseline::1
+  - riskrated/assurance/baseline.py::parse_baseline::2
+  - riskrated/assurance/baseline.py::parse_baseline::3
+  - riskrated/assurance/baseline.py::parse_baseline::4
+  - riskrated/assurance/baseline.py::parse_baseline::5

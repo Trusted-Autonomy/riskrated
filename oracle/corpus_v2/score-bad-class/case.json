@@ -1,0 +1,11 @@
+{
+  "id": "score-bad-class",
+  "description": "FIN-02 impact class I9",
+  "expect": {
+    "scoring": "red",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

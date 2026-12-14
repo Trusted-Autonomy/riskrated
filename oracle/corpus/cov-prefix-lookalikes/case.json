@@ -1,0 +1,9 @@
+{
+  "id": "cov-prefix-lookalikes",
+  "description": "entries that only look like the layer prefixes (pytests:, PYTEST:, 'functional :')",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

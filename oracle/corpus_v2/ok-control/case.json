@@ -1,0 +1,12 @@
+{
+  "id": "ok-control",
+  "description": "the green control (real baseline and real report)",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green",
+    "report": "green"
+  }
+}

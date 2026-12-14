@@ -1,0 +1,12 @@
+import sqlalchemy as sa
+from sqlalchemy import Column, String
+
+
+class Patient:
+    surname = Column(String)
+    nickname = Column("full_name", String)
+
+
+def upgrade(op):
+    op.add_column("accounts", sa.Column("iban", sa.String(34)))
+    op.add_column("accounts", sa.Column("created_at", sa.DateTime()))

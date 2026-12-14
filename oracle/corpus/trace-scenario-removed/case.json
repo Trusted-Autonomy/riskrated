@@ -1,0 +1,9 @@
+{
+  "id": "trace-scenario-removed",
+  "description": "citation of a scenario that is no longer registered",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "red"
+  }
+}

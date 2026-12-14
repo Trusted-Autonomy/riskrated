@@ -1,0 +1,21 @@
+// riskrated on Jenkins (declarative pipeline). [UNVERIFIED: not run on Jenkins]
+// Set RISKRATED_INSTALL (job or global environment) to the command that installs riskrated.
+pipeline {
+  agent { docker { image 'python:3.13' } }
+  stages {
+    stage('riskrated pull request') {
+      when { changeRequest() }
+      steps { sh 'eval "$RISKRATED_INSTALL" && git fetch origin "$CHANGE_TARGET" && rr ci pr' }
+    }
+    stage('riskrated publish gate') {
+      when { not { changeRequest() } }
+      steps { sh 'eval "$RISKRATED_INSTALL" && rr ci gate' }
+    }
+  }
+  post {
+    always {
+      junit allowEmptyResults: true, testResults: '.riskrated/ci/junit.xml'
+      archiveArtifacts artifacts: '.riskrated/ci/**', allowEmptyArchive: true
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "config": {
+    "criterion": "unique-cause"
+  },
+  "decisions": [
+    {
+      "analyzable": true,
+      "conditions": [],
+      "coupling_class": "none",
+      "expression": {},
+      "function": "f",
+      "id": "D-1",
+      "language": "python",
+      "path": "server/app.py",
+      "requirement_ids": [
+        "REQ-1"
+      ],
+      "source_hash": "h-D-1"
+    }
+  ],
+  "schema_status": "provisional",
+  "schema_version": 1,
+  "scope": []
+}

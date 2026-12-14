@@ -1,0 +1,26 @@
+$ rr check standard nist-ssdf --passages passages.json
+NIST SP 800-218 Secure Software Development Framework (SSDF) Version 1.1
+  pack nist-ssdf 0.1.0  sha256 4421fcd580c6991fbcbd5f0cffc590b8f7f4320e39554f1cabf0f83fdf32f1ab
+  status: unreviewed-draft
+  clauses: 42 (compiled 7, judgment 30, out_of_scope 5, undisposed 0)
+  clause ids verified against the source: 42 of 42
+  mappings: 50 UNVERIFIED of 50
+  source passages supplied: 42; fingerprints checked vs the ledger
+  warning: pack status is unreviewed-draft: no practitioner has reviewed the mappings or rubrics
+  warning: 5 out_of_scope clause(s) await an approver: PO.1.3, PO.2.1, PO.2.2, PO.2.3, PO.5.2
+  warning: 50 mapping(s) are UNVERIFIED
+rr check standard: PASS (every clause has exactly one disposition)
+exit=0
+
+$ rr check standard nist-ssdf
+NIST SP 800-218 Secure Software Development Framework (SSDF) Version 1.1
+  pack nist-ssdf 0.1.0  sha256 4421fcd580c6991fbcbd5f0cffc590b8f7f4320e39554f1cabf0f83fdf32f1ab
+  status: unreviewed-draft
+  clauses: 42 (compiled 7, judgment 30, out_of_scope 5, undisposed 0)
+  clause ids verified against the source: 42 of 42
+  mappings: 50 UNVERIFIED of 50
+  warning: pack status is unreviewed-draft: no practitioner has reviewed the mappings or rubrics
+  warning: 5 out_of_scope clause(s) await an approver: PO.1.3, PO.2.1, PO.2.2, PO.2.3, PO.5.2
+  warning: 50 mapping(s) are UNVERIFIED
+rr check standard: PASS (every clause has exactly one disposition)
+exit=0

@@ -1,0 +1,9 @@
+{
+  "id": "cov-missing-pytest",
+  "description": "score 12, validation only",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "green"
+  }
+}

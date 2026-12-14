@@ -1,0 +1,11 @@
+{
+  "id": "record-missing-component",
+  "description": "the record names the wrong component",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

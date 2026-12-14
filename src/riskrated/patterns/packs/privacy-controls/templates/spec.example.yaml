@@ -1,0 +1,37 @@
+# Starter spec for the privacy-controls pattern pack.
+# EXAMPLE VALUES: replace the service, fields, systems, purposes and fixture names with your own,
+# then run: rr pattern apply privacy-controls --spec <this file> --out <tests directory>
+# Each section is optional: leave `purposes`, `retention` or `log_operations` out to skip it.
+# The breach-notification clock is a judgment; no test is generated for it (see the proposals file).
+schema: rr-pattern-spec
+schema_version: 1
+pattern: privacy-controls
+service: example service
+subject_factory: subject_factory       # fixture: make(values) -> subject_id
+register_domain: COMP
+fields:
+  - {field: full_name, kind: text}
+  - {field: email, kind: email}
+  - {field: phone, kind: phone}
+systems:
+  - id: crm
+    implementation: ["src/service/crm.py"]
+  - id: mailing
+purposes:
+  guard: processing_guard              # fixture: guard(subject_id, purpose) -> allowed?
+  grant: grant_purpose                 # fixture: grant(subject_id, purpose)
+  withdraw: withdraw_consent           # fixture: withdraw(subject_id, purpose)
+  withdrawal_purposes: ["marketing", "analytics"]
+  limitation_pairs:
+    - {granted: "order fulfilment", refused: "marketing"}
+    - {granted: "marketing", refused: "analytics"}
+clock: clock                           # fixture: set_now(moment) with a timezone-aware UTC datetime
+retention:
+  - system: crm
+    retention_days: 730
+    job: retention_job                 # fixture: run()
+    create_record: create_crm_record   # fixture: create(subject_id) -> record_id
+    record_exists: crm_record_exists   # fixture: exists(record_id) -> bool
+log_operations:
+  - {name: sign_up, operation: sign_up_subject}
+  - {name: export, operation: export_subject}

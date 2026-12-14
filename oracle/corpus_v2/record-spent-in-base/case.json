@@ -1,0 +1,11 @@
+{
+  "id": "record-spent-in-base",
+  "description": "min_score 12 -> 20 again; the only matching record is already in the base",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

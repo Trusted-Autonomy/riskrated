@@ -1,0 +1,9 @@
+{
+  "id": "reg-covering-not-list",
+  "description": "covering_tests is a bare string",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "record-stale-after-more-edits",
+  "description": "a record approved the status change, then the row was also removed",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

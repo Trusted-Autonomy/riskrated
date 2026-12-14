@@ -1,0 +1,9 @@
+{
+  "id": "reg-covering-entry-empty",
+  "description": "a covering_tests entry is an empty string",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

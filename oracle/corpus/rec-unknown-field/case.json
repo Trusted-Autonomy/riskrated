@@ -1,0 +1,9 @@
+{
+  "id": "rec-unknown-field",
+  "description": "run record carries an unknown field",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

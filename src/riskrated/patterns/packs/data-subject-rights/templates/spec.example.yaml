@@ -1,0 +1,35 @@
+# Starter spec for the data-subject-rights pattern pack.
+# EXAMPLE VALUES: replace the service, fields, systems, rights and fixture names with your own, then
+#   rr pattern apply data-subject-rights --spec <this file> --out <tests directory>
+# Only systems and rights listed here are tested. Every system that holds the subject's data
+# belongs in `systems`; every right the service implements belongs in `rights`.
+schema: rr-pattern-spec
+schema_version: 1
+pattern: data-subject-rights
+service: example service
+subject_factory: subject_factory       # fixture: make(values) -> subject_id
+processing_probe: processing_probe     # fixture: probe(subject_id, right) -> still processed?
+register_domain: COMP
+fields:                                # what the service holds for a subject
+  - {field: full_name, kind: text}
+  - {field: email, kind: email}
+  - {field: phone, kind: phone}
+systems:
+  - id: crm
+    probe: crm_probe                   # fixture: read(subject_id) -> what the CRM holds
+    implementation: ["src/service/crm.py"]
+  - id: mailing
+    probe: mailing_probe
+    holds: [full_name, email]          # this system does not hold the phone number
+    erasure: delete
+  - id: analytics
+    probe: analytics_probe
+    holds: [email]
+    erasure: anonymise                 # a row may remain, but none of the subject's values
+rights:
+  - {right: erasure, entry_point: erase_subject}
+  - {right: access, entry_point: export_subject_data, format: json}
+  - {right: portability, entry_point: export_portable_data, format: csv}
+  - {right: rectification, entry_point: correct_subject, field: email}
+  - {right: objection, entry_point: object_to_processing}
+  - {right: opt-out, entry_point: opt_out_of_marketing}

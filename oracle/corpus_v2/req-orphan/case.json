@@ -1,0 +1,11 @@
+{
+  "id": "req-orphan",
+  "description": "REQ-3 links to no row and no decision",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "red",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

@@ -1,0 +1,27 @@
+schema: rr-standards-apply-manifest
+schema_version: 1
+notice: Every generated file is a starting aid; satisfies_gate is false for all.
+plan_sha256: 4ee77ddb449db92a0021bd06bff9ae9bcee95ba5fab0b2fb31ceb721399d3a78
+files:
+- path: scaffolds/rows/test_rr_scaffold_row_plan_02.py
+  sha256: 04ff67b0114d6226fe19150f728a1e7ac9efd90e7ae28826dd7b0b1c102bd916
+  clause_ids:
+  - PW.8.2
+  action_ids:
+  - PW.8.2:scaffold_row_tests:P2:f88b4d
+  satisfies_gate: false
+  evidence_status: not-evidence
+skipped: []
+inputs_needed:
+- clause: PO.1.2
+  title: Add a requirements file and set [requirements].path
+  why: Requirement ids are what decisions and tests are linked to.
+- clause: PO.4.1
+  title: Record a control baseline (`rr baseline update`)
+  why: The baseline records the gate settings so a later loosening is visible.
+- clause: PO.4.2
+  title: Run the layers and write a run record (`rr run`)
+  why: The run record is the retained evidence that the checks ran.
+- clause: PW.1.2
+  title: Create the decisions lock (`rr scan <root> --update`)
+  why: Without a lock nothing records which decisions were analysed, so a later change cannot be seen.

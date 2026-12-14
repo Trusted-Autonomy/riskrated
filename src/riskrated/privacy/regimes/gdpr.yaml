@@ -1,0 +1,96 @@
+# Regime profile: the EU General Data Protection Regulation (Regulation (EU) 2016/679).
+#
+# Verification: article numbers and titles were checked on 2026-11-30 against the public text at
+# https://gdpr-info.eu/ (Art. 5, 6, 7, 9, 10, 15 to 18, 20, 21, 28, 30, 32, 33, 35, 44 and the
+# 72-hour period in Art. 33; the list of special categories in Art. 9). Paragraph-level numbers
+# (5(1)(b), 5(1)(e), 6(1), 7(3), 33(1)) and the mapping of each concept to a check are
+# [UNVERIFIED] until a data protection officer or counsel reviews them.
+# The paraphrases are written in riskrated's own words and are not the regulation text.
+schema: rr-privacy-regime
+schema_version: 1
+id: gdpr
+title: EU General Data Protection Regulation (GDPR)
+jurisdiction: European Union
+status: unreviewed-draft
+standard_pack: gdpr
+non_claims:
+  - This profile is an unreviewed draft. No data protection officer or counsel has reviewed it.
+  - A passing check is evidence against declared rules only; it is not a statement of compliance.
+  - riskrated does not decide what is personal data, which legal basis applies, or whether a
+    processor agreement or an assessment is adequate; it checks that a reference is recorded.
+  - Article numbers below paragraph level are [UNVERIFIED].
+concepts:
+  legal_basis:
+    refs: ["Art. 6", "Art. 6(1)"]
+    paraphrase: >-
+      Processing needs a recorded lawful basis. riskrated checks that a pointer to the
+      decision exists, not that the basis is the right one.
+  purpose_limitation:
+    refs: ["Art. 5(1)(b)"]
+    paraphrase: >-
+      Data is collected for stated purposes and not used in a way that does not fit them. A
+      flow's purpose must be one the system declares.
+  retention_limit:
+    refs: ["Art. 5(1)(e)"]
+    paraphrase: >-
+      Personal data is kept no longer than the purpose needs. riskrated checks that a retention
+      period is declared, not that the period is justified.
+  processor_agreement:
+    refs: ["Art. 28"]
+    paraphrase: >-
+      Using an outside processor requires a contract. riskrated checks that each vendor that
+      receives personal data has an agreement reference.
+  cross_border_transfer:
+    refs: ["Art. 44"]
+    paraphrase: >-
+      Sending data outside the allowed regions needs a recorded transfer mechanism. The allowed
+      regions are the project's own list; riskrated does not know the adequacy decisions.
+  impact_assessment:
+    refs: ["Art. 35"]
+    paraphrase: >-
+      High-risk processing needs a recorded impact assessment. This profile treats the use of
+      special categories as requiring one; whether an assessment is needed elsewhere is judgment.
+    required_for: [special_categories]
+  special_categories:
+    refs: ["Art. 9", "Art. 10"]
+    paraphrase: >-
+      Some kinds of data are treated more strictly. criminal-offences is listed because of
+      Art. 10, which treats it separately from Art. 9 [UNVERIFIED mapping].
+    categories:
+      - racial-ethnic-origin
+      - political-opinions
+      - religious-beliefs
+      - trade-union-membership
+      - genetic
+      - biometric-identification
+      - health
+      - sex-life-orientation
+      - criminal-offences
+  rights:
+    refs: ["Art. 15", "Art. 16", "Art. 17", "Art. 18", "Art. 20", "Art. 21"]
+    paraphrase: >-
+      People can ask to see, correct, erase, restrict, move or object to the use of their data.
+      Each right a system must honour needs a register row with at least one covering test.
+    rights: [access, erasure, portability, rectification, objection, restriction]
+  consent_withdrawal:
+    refs: ["Art. 7", "Art. 7(3)"]
+    paraphrase: >-
+      Where consent is the basis, it can be withdrawn at any time and processing for it then
+      stops. Judgment only; riskrated has no machine check for this.
+  breach_notification:
+    refs: ["Art. 33"]
+    paraphrase: >-
+      A personal data breach is reported to the supervisory authority within a set time after
+      the controller becomes aware of it. Judgment only; the deadline is shown for reference.
+    hours: 72
+  security_measures:
+    refs: ["Art. 32"]
+    paraphrase: >-
+      Technical and organisational measures must fit the risk. Judgment only; the security
+      tests in the register are the evidence, not this profile.
+  records_of_processing:
+    refs: ["Art. 30"]
+    paraphrase: >-
+      A record of processing activities is kept. The data map records each personal-data system
+      and where its data is stored or sent (`locations`, vendor flows), and the check fails when
+      a system has none; whether the record is complete is judgment.

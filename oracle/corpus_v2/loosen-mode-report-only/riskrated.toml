@@ -1,0 +1,63 @@
+schema_version = 1
+
+[project]
+name = "Corpus"
+
+[register]
+path = "register.yaml"
+format = "legacy-v0"
+
+[gate]
+min_score = 12
+
+[[layers]]
+name = "verification"
+prefix = "pytest:"
+kind = "pytest"
+root = "server"
+description = "unit tests"
+
+[[layers]]
+name = "validation"
+prefix = "functional:"
+kind = "manifest"
+root = "server"
+command = ["python", "-c", "import sys; sys.stdout.write(open('scenarios.txt').read())"]
+source = "the corpus scenario list"
+description = "scenarios"
+
+[run]
+record = "run-record.json"
+
+[scoring]
+model = "impact-led-v2"
+
+[profile]
+name = "custom"
+
+[profile.cells.LOW]
+requirement_tests = { level = "NA", rationale = "corpus: below the gated tiers" }
+verification_tests = { level = "R", rationale = "corpus: below the gated tiers" }
+validation_scenarios = { level = "NA", rationale = "corpus: below the gated tiers" }
+
+[profile.cells.MEDIUM]
+requirement_tests = { level = "R", rationale = "corpus: below the gated tiers" }
+verification_tests = { level = "R", rationale = "corpus: below the gated tiers" }
+validation_scenarios = { level = "R", rationale = "corpus: below the gated tiers" }
+
+[profile.cells.HIGH]
+requirement_tests = { level = "HR" }
+verification_tests = { level = "HR" }
+validation_scenarios = { level = "HR" }
+
+[profile.cells.CRITICAL]
+requirement_tests = { level = "HR" }
+verification_tests = { level = "HR" }
+validation_scenarios = { level = "HR" }
+
+[requirements]
+path = "requirements.yaml"
+
+[mode]
+mutation = "on"
+stage = "report-only"

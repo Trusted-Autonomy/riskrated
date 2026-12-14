@@ -1,0 +1,12 @@
+{
+  "id": "report-skip-tests",
+  "description": "a --skip-tests report: non-evidential",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green",
+    "report": "red"
+  }
+}

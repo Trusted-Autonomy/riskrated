@@ -1,0 +1,376 @@
+"""Source rewriting for condition-level tracing (plan 04 section 3, tasks T3 and T10).
+
+Every atomic condition of an in-scope decision is wrapped in a probe call and the whole decision in
+an outcome call, by **splicing text at the exact source positions**. Nothing else in the file is
+touched: no line is added or removed (so tracebacks and line-sensitive tests are unaffected), no
+comment is lost, and the wrapped text is the original text byte for byte::
+
+    if a or b:    ->   if __rr_rt__.ob(7, (__rr_rt__.cb(7, 0, (a)) or __rr_rt__.cb(7, 1, (b)))):
+    x = a or b    ->   x = __rr_rt__.ov(8, (__rr_rt__.cv(8, 0, (a)) or __rr_rt__.cv(8, 1, (b))))
+
+* ``cb`` / ``ob`` are used where the decision's value is consumed only as a truth value
+  (``if``, ``while``, ternary test, ``assert``, comprehension filter, ``match`` guard). The probe
+  computes the condition's truthiness **once** and returns that bool, so ``__bool__`` /
+  ``__len__`` of the operand is called exactly as often as in the original program.
+* ``cv`` / ``ov`` are used where the value escapes (``return``, assignment, argument, ...). The
+  probe must return the original object; it records truthiness only for exact builtin types whose
+  truth test has no side effects, and otherwise marks the evaluation *tainted* (it is never used
+  as evidence and the gate reports why).
+* Short-circuit order and side effects are those of the original expression, because the probes sit
+  *around* operands and never reorder or pre-evaluate anything.
+
+Self-checks, all fail-closed (the decision becomes **untraceable** and the gate goes red for it):
+
+1. The rewriter re-reads each decision from the AST on its own and must reproduce the analyzer's
+   ``source_hash`` (so the conditions it wraps are exactly the conditions the lock talks about).
+2. After rewriting, the output is parsed again and every probe is removed again; the resulting AST
+   must equal the original AST (``strip_probes``). So only probe wrappers were added.
+
+Not traceable in this wave (reported with a reason, never skipped silently): chained comparisons
+(``a < b < c``; the middle operand is evaluated once and cannot be wrapped without a temporary),
+assigned booleans merged from another statement, multi-``if`` comprehension filters, and files that
+are not UTF-8.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from riskrated.decisions.ir import (
+    And,
+    Cond,
+    Decision,
+    Expr,
+    Not,
+    Or,
+    Span,
+    expression_hash,
+)
+from riskrated.tracing.plan import DecisionPlan, Leaf, PosTree, RewriteResult, Untraceable
+
+RUNTIME_NAME = "__rr_rt__"
+PROBE_FUNCS = frozenset({"cb", "cv", "ob", "ov"})
+
+CONTEXT_BRANCH = "branch"
+CONTEXT_VALUE = "value"
+
+
+@dataclass(frozen=True, slots=True)
+class Mutation:
+    """Negate every occurrence of one condition of one decision (plan 04 mutation check)."""
+
+    decision_id: str
+    condition: str
+
+
+# --------------------------------------------------------------------------------------------
+# Reading a decision from the AST (independent of the analyzer's internal trees)
+# --------------------------------------------------------------------------------------------
+
+
+def _is_compound(node: ast.AST) -> bool:
+    if isinstance(node, ast.BoolOp):
+        return True
+    if isinstance(node, ast.Compare):
+        return len(node.ops) >= 2
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return _is_compound(node.operand)
+    return False
+
+
+def _span_of(node: ast.AST) -> Span:
+    return Span(
+        getattr(node, "lineno", 0),
+        getattr(node, "col_offset", 0),
+        getattr(node, "end_lineno", 0) or 0,
+        getattr(node, "end_col_offset", 0) or 0,
+    )
+
+
+def _build_positions(node: ast.expr, leaves: list[ast.expr]) -> PosTree:
+    if isinstance(node, ast.BoolOp):
+        kids = [_build_positions(v, leaves) for v in node.values]
+        return ["and" if isinstance(node.op, ast.And) else "or", kids]
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return ["not", _build_positions(node.operand, leaves)]
+    if isinstance(node, ast.Compare) and len(node.ops) >= 2:
+        raise Untraceable(
+            "chained comparison (a < b < c): the middle operand is evaluated once, so the implicit "
+            "AND cannot be probed without changing evaluation; not traceable in this wave"
+        )
+    leaves.append(node)
+    return ["c", len(leaves) - 1]
+
+
+def _tree_to_expr(tree: PosTree, cond_of_pos: Sequence[str]) -> Expr:
+    kind = tree[0]
+    if kind == "c":
+        return Cond(cond_of_pos[tree[1]])
+    if kind == "not":
+        return Not(_tree_to_expr(tree[1], cond_of_pos))
+    kids = tuple(_tree_to_expr(c, cond_of_pos) for c in tree[1])
+    return And(kids) if kind == "and" else Or(kids)
+
+
+def _context_of(node: ast.AST, parent: ast.AST | None) -> str:
+    if isinstance(parent, ast.If | ast.While | ast.IfExp | ast.Assert) and parent.test is node:
+        return CONTEXT_BRANCH
+    if isinstance(parent, ast.comprehension) and any(i is node for i in parent.ifs):
+        return CONTEXT_BRANCH
+    if isinstance(parent, ast.match_case) and parent.guard is node:
+        return CONTEXT_BRANCH
+    return CONTEXT_VALUE
+
+
+# --------------------------------------------------------------------------------------------
+# Text splicing
+# --------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _Wrap:
+    start: int
+    end: int
+    open_text: str
+    close_text: str
+    order: int
+
+
+class _Offsets:
+    """(line, utf-8 column) -> byte offset, for the exact `source` the AST was parsed from."""
+
+    def __init__(self, source: bytes) -> None:
+        self.starts = [0]
+        for line in source.splitlines(keepends=True):
+            self.starts.append(self.starts[-1] + len(line))
+
+    def at(self, line: int, col: int) -> int:
+        return self.starts[line - 1] + col
+
+
+def _apply(source: bytes, wraps: Sequence[_Wrap]) -> bytes:
+    """Insert the open/close texts of properly nested wrappers (outer first at equal starts)."""
+    opens: dict[int, list[_Wrap]] = {}
+    closes: dict[int, list[_Wrap]] = {}
+    for w in wraps:
+        opens.setdefault(w.start, []).append(w)
+        closes.setdefault(w.end, []).append(w)
+    out = bytearray()
+    boundaries = sorted(set(opens) | set(closes))
+    cursor = 0
+    for pos in boundaries:
+        out += source[cursor:pos]
+        cursor = pos
+        # closers first (inner first = latest start first), then openers (outer first = longest
+        # first)
+        for w in sorted(closes.get(pos, ()), key=lambda x: (-x.start, -x.order)):
+            out += w.close_text.encode()
+        for w in sorted(opens.get(pos, ()), key=lambda x: (-x.end, x.order)):
+            out += w.open_text.encode()
+    out += source[cursor:]
+    return bytes(out)
+
+
+# --------------------------------------------------------------------------------------------
+# Probe stripping (the structural identity check)
+# --------------------------------------------------------------------------------------------
+
+
+class _Strip(ast.NodeTransformer):
+    def visit_Call(self, node: ast.Call) -> ast.AST:
+        func = node.func
+        if (
+            isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id == RUNTIME_NAME
+            and func.attr in PROBE_FUNCS
+        ):
+            inner = node.args[-1]
+            visited: ast.AST = self.visit(inner)
+            return visited
+        self.generic_visit(node)
+        return node
+
+
+def strip_probes(tree: ast.AST) -> ast.AST:
+    """Remove every probe call, leaving only the wrapped expression."""
+    stripped: ast.AST = _Strip().visit(tree)
+    return stripped
+
+
+# --------------------------------------------------------------------------------------------
+# Public API
+# --------------------------------------------------------------------------------------------
+
+
+def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
+    result: dict[ast.AST, ast.AST] = {}
+    for parent in ast.walk(tree):
+        for child in ast.iter_child_nodes(parent):
+            result[child] = parent
+    return result
+
+
+@dataclass(slots=True)
+class _Located:
+    decision: Decision
+    node: ast.expr
+    leaves: list[ast.expr]
+    tree: PosTree
+    context: str
+    cond_of_pos: list[str]
+
+
+def _locate(
+    decision: Decision,
+    nodes_by_span: Mapping[Span, list[ast.expr]],
+    parents: Mapping[ast.AST, ast.AST],
+) -> _Located:
+    if not decision.analyzable:
+        raise Untraceable(f"decision is unanalyzable ({decision.unanalyzable_reason})")
+    if decision.merged_from:
+        raise Untraceable(
+            "assigned boolean merged from another statement; the evaluation spans two statements "
+            "and is not traceable in this wave"
+        )
+    candidates = [n for n in nodes_by_span.get(decision.span, []) if _is_compound(n)]
+    if not candidates:
+        if decision.form == "comprehension-filter":
+            raise Untraceable(
+                "multi-`if` comprehension filter (implicit AND across clauses); not traceable in "
+                "this wave"
+            )
+        raise Untraceable("no compound expression found at the decision's recorded span")
+    node = candidates[0]
+    leaves: list[ast.expr] = []
+    tree = _build_positions(node, leaves)
+    by_text = {c.normalized: c.id for c in decision.conditions}
+    cond_of_pos: list[str] = []
+    for leaf in leaves:
+        text = ast.unparse(leaf)
+        if text not in by_text:
+            raise Untraceable(f"condition `{text}` is not one of the lock's conditions")
+        cond_of_pos.append(by_text[text])
+    rebuilt = _tree_to_expr(tree, cond_of_pos)
+    if expression_hash(rebuilt, decision.texts) != decision.source_hash:
+        raise Untraceable(
+            "the rewriter's reading of the expression does not reproduce the analyzer's "
+            "source_hash; refusing to instrument a decision it cannot read identically"
+        )
+    return _Located(decision, node, leaves, tree, _context_of(node, parents.get(node)), cond_of_pos)
+
+
+def rewrite_source(
+    source: str,
+    decisions: Sequence[Decision],
+    k_of: Mapping[str, int],
+    *,
+    mutation: Mutation | None = None,
+) -> RewriteResult:
+    """Instrument `decisions` (all from this file) with probes, or - with `mutation` - produce a
+    mutant that negates one condition and carries no probes. Decisions that cannot be traced are
+    listed in `untraceable` and left unmodified."""
+    if RUNTIME_NAME in source:
+        raise Untraceable(f"source already mentions the reserved name {RUNTIME_NAME}")
+    try:
+        data = source.encode("utf-8")
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, UnicodeEncodeError) as exc:
+        raise Untraceable(f"cannot parse source for rewriting: {exc}") from exc
+    offsets = _Offsets(data)
+    parents = _parents(tree)
+    nodes_by_span: dict[Span, list[ast.expr]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.expr) and hasattr(node, "lineno"):
+            nodes_by_span.setdefault(_span_of(node), []).append(node)
+
+    result = RewriteResult(source=source)
+    wraps: list[_Wrap] = []
+    order = 0
+    for decision in sorted(decisions, key=lambda d: (d.span.start_line, d.span.start_col)):
+        if mutation is not None and decision.id != mutation.decision_id:
+            continue
+        try:
+            loc = _locate(decision, nodes_by_span, parents)
+        except Untraceable as exc:
+            result.untraceable[decision.id] = str(exc)
+            continue
+        if mutation is not None:
+            positions = [p for p, c in enumerate(loc.cond_of_pos) if c == mutation.condition]
+            if not positions:
+                raise Untraceable(
+                    f"decision {decision.id} has no condition {mutation.condition!r} to mutate"
+                )
+            for p in positions:
+                leaf = loc.leaves[p]
+                wraps.append(
+                    _Wrap(
+                        offsets.at(leaf.lineno, leaf.col_offset),
+                        offsets.at(leaf.end_lineno or 0, leaf.end_col_offset or 0),
+                        "(not (",
+                        "))",
+                        order,
+                    )
+                )
+                order += 1
+            continue
+        k = k_of[decision.id]
+        suffix = "b" if loc.context == CONTEXT_BRANCH else "v"
+        node = loc.node
+        wraps.append(
+            _Wrap(
+                offsets.at(node.lineno, node.col_offset),
+                offsets.at(node.end_lineno or 0, node.end_col_offset or 0),
+                f"{RUNTIME_NAME}.o{suffix}({k}, (",
+                "))",
+                order,
+            )
+        )
+        order += 1
+        for p, leaf in enumerate(loc.leaves):
+            wraps.append(
+                _Wrap(
+                    offsets.at(leaf.lineno, leaf.col_offset),
+                    offsets.at(leaf.end_lineno or 0, leaf.end_col_offset or 0),
+                    f"{RUNTIME_NAME}.c{suffix}({k}, {p}, (",
+                    "))",
+                    order,
+                )
+            )
+            order += 1
+        result.plans.append(
+            DecisionPlan(
+                k=k,
+                decision_id=decision.id,
+                path=decision.path,
+                source_hash=decision.source_hash,
+                context=loc.context,
+                leaves=tuple(
+                    Leaf(p, loc.cond_of_pos[p], ast.unparse(leaf))
+                    for p, leaf in enumerate(loc.leaves)
+                ),
+                tree=loc.tree,
+                line_start=node.lineno,
+                line_end=node.end_lineno or node.lineno,
+            )
+        )
+    if not wraps:
+        return result
+
+    new_bytes = _apply(data, wraps)
+    new_source = new_bytes.decode("utf-8")
+    try:
+        new_tree = ast.parse(new_source)
+    except SyntaxError as exc:
+        raise Untraceable(f"rewritten source does not parse: {exc}") from exc
+    if mutation is None:
+        stripped = ast.dump(strip_probes(new_tree))
+        if stripped != ast.dump(tree):
+            raise Untraceable(
+                "structural check failed: removing the probes from the rewritten module does not "
+                "give back the original syntax tree"
+            )
+    result.source = new_source
+    return result

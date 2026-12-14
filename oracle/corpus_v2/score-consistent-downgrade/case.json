@@ -1,0 +1,11 @@
+{
+  "id": "score-consistent-downgrade",
+  "description": "FIN-02 downgraded I3 -> I2 with a matching score: only the baseline notices",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

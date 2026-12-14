@@ -1,0 +1,12 @@
+{
+  "id": "report-stale-baseline",
+  "description": "policy changed (REQ-3 added) after the report",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green",
+    "report": "red"
+  }
+}

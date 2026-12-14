@@ -1,0 +1,11 @@
+{
+  "id": "loosen-matrix-cell",
+  "description": "matrix I2 x L4,L5 HIGH -> MEDIUM (no row uses them)",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

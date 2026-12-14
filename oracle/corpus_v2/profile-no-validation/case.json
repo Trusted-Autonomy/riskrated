@@ -1,0 +1,11 @@
+{
+  "id": "profile-no-validation",
+  "description": "FIN-02 (HIGH) cites no validation evidence",
+  "expect": {
+    "scoring": "green",
+    "profile": "red",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

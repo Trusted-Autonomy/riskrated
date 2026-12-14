@@ -1,0 +1,11 @@
+{
+  "id": "record-bad-date",
+  "description": "the record date is not ISO",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

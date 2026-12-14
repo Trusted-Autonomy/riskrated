@@ -1,0 +1,5 @@
+# riskrated run records and model request logs hold local state (and the logs hold source text)
+.riskrated/
+reports/
+__pycache__/
+.pytest_cache/

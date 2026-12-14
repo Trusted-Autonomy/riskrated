@@ -1,0 +1,9 @@
+{
+  "id": "rec-stale-register",
+  "description": "run record register hash differs from the register",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

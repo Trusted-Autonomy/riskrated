@@ -1,0 +1,12 @@
+{
+  "id": "report-tampered-body",
+  "description": "report edited after generation",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green",
+    "report": "red"
+  }
+}

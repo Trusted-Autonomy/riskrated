@@ -1,0 +1,11 @@
+{
+  "id": "loosen-status-unranked",
+  "description": "FIN-02 partial -> closed: a status outside the vocabulary cannot be ranked",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

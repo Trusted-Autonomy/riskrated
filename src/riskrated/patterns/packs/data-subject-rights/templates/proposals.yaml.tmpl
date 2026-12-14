@@ -1,0 +1,130 @@
+schema: rr-pattern-proposals
+schema_version: 1
+notice: "PROPOSED ONLY. Nothing in this file is evidence. riskrated did not edit the register; a person must review each row, rate likelihood and impact, and add it themselves. Row ids follow the stable scheme RR-<RIGHT>-<SYSTEM> (upper-cased) so a data map privacy.systems[].rights entry can point at them. No gate reads this file."
+pattern: @@pack.id|json@@
+pattern_version: @@pack.version|json@@
+spec_sha256: @@spec_sha256|json@@
+status: proposed
+evidence_status: not-evidence
+rows:
+#@ for r in derived.erase_rights
+#@ for s in spec.systems
+  - id: "RR-@@r.right|upper@@-@@s.id|upper@@"
+    domain: @@spec.register_domain|json@@
+    description: >-
+      Data-subject right "@@r.right@@" for the system "@@s.id@@": a request through the entry
+      point "@@r.entry_point@@" must have the effect the right requires, for the requesting
+      subject only. The generated tests check this on synthetic subjects; a person judges
+      whether that is enough.
+    likelihood: null
+    impact: null
+    score: null
+    status: proposed
+    data_systems:
+#@ for each in spec.systems
+      - @@each.id|json@@
+#@ endfor
+    implementation:
+#@ for path in s.implementation
+      - @@path|json@@
+#@ endfor
+#@ if not s.implementation
+      []
+#@ endif
+    covering_tests:
+      - "pytest:@@out.tests_path@@::test_erasure_removes_subject_from_every_system"
+      - "pytest:@@out.tests_path@@::test_erasure_leaves_other_subject_untouched"
+      - "pytest:@@out.tests_path@@::test_erasure_is_idempotent"
+    note: "covering_tests are written relative to the directory you gave --out; adjust them to your layer root. Cite them only after the fixtures are wired and the tests pass."
+#@ endfor
+#@ endfor
+#@ for r in derived.export_rights
+#@ for s in spec.systems
+  - id: "RR-@@r.right|upper@@-@@s.id|upper@@"
+    domain: @@spec.register_domain|json@@
+    description: >-
+      Data-subject right "@@r.right@@" for the system "@@s.id@@": a request through the entry
+      point "@@r.entry_point@@" must have the effect the right requires, for the requesting
+      subject only. The generated tests check this on synthetic subjects; a person judges
+      whether that is enough.
+    likelihood: null
+    impact: null
+    score: null
+    status: proposed
+    data_systems:
+#@ for each in spec.systems
+      - @@each.id|json@@
+#@ endfor
+    implementation:
+#@ for path in s.implementation
+      - @@path|json@@
+#@ endfor
+#@ if not s.implementation
+      []
+#@ endif
+    covering_tests:
+      - "pytest:@@out.tests_path@@::test_export_is_machine_readable"
+      - "pytest:@@out.tests_path@@::test_export_contains_every_held_field"
+      - "pytest:@@out.tests_path@@::test_export_contains_none_of_the_other_subjects_values"
+    note: "covering_tests are written relative to the directory you gave --out; adjust them to your layer root. Cite them only after the fixtures are wired and the tests pass."
+#@ endfor
+#@ endfor
+#@ for r in derived.correct_rights
+#@ for s in spec.systems
+  - id: "RR-@@r.right|upper@@-@@s.id|upper@@"
+    domain: @@spec.register_domain|json@@
+    description: >-
+      Data-subject right "@@r.right@@" for the system "@@s.id@@": a request through the entry
+      point "@@r.entry_point@@" must have the effect the right requires, for the requesting
+      subject only. The generated tests check this on synthetic subjects; a person judges
+      whether that is enough.
+    likelihood: null
+    impact: null
+    score: null
+    status: proposed
+    data_systems:
+#@ for each in spec.systems
+      - @@each.id|json@@
+#@ endfor
+    implementation:
+#@ for path in s.implementation
+      - @@path|json@@
+#@ endfor
+#@ if not s.implementation
+      []
+#@ endif
+    covering_tests:
+      - "pytest:@@out.tests_path@@::test_rectification_shows_the_new_value_and_no_stale_copy"
+      - "pytest:@@out.tests_path@@::test_rectification_leaves_the_other_subject_untouched"
+    note: "covering_tests are written relative to the directory you gave --out; adjust them to your layer root. Cite them only after the fixtures are wired and the tests pass."
+#@ endfor
+#@ endfor
+#@ for r in derived.processing_rights
+#@ for s in spec.systems
+  - id: "RR-@@r.right|upper@@-@@s.id|upper@@"
+    domain: @@spec.register_domain|json@@
+    description: >-
+      Data-subject right "@@r.right@@" for the system "@@s.id@@": a request through the entry
+      point "@@r.entry_point@@" must have the effect the right requires, for the requesting
+      subject only. The generated tests check this on synthetic subjects; a person judges
+      whether that is enough.
+    likelihood: null
+    impact: null
+    score: null
+    status: proposed
+    data_systems:
+#@ for each in spec.systems
+      - @@each.id|json@@
+#@ endfor
+    implementation:
+#@ for path in s.implementation
+      - @@path|json@@
+#@ endfor
+#@ if not s.implementation
+      []
+#@ endif
+    covering_tests:
+      - "pytest:@@out.tests_path@@::test_processing_stops_for_the_subject_only"
+    note: "covering_tests are written relative to the directory you gave --out; adjust them to your layer root. Cite them only after the fixtures are wired and the tests pass."
+#@ endfor
+#@ endfor

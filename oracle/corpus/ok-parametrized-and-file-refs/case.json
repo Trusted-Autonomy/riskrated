@@ -1,0 +1,9 @@
+{
+  "id": "ok-parametrized-and-file-refs",
+  "description": "control: base name of a parametrized test and a whole-file ref are live",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "green"
+  }
+}

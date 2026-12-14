@@ -1,0 +1,15 @@
+[
+  {
+    "id": "REQ-1",
+    "text": "never pay twice",
+    "rows": [
+      "FIN-01"
+    ],
+    "tests": [
+      "pytest:server/tests/test_alpha.py::test_one"
+    ],
+    "decisions": [
+      "D-1"
+    ]
+  }
+]

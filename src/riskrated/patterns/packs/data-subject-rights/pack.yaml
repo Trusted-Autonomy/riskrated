@@ -1,0 +1,117 @@
+# Pattern pack: data-subject rights (erasure, export, rectification, restriction, objection,
+# opt-out). Data only. Regime-neutral: rights are named by slug, no law is named in generated code.
+# UNVERIFIED: no practitioner has reviewed what these generated tests assert (status below).
+schema: rr-pattern-pack
+schema_version: 1
+id: data-subject-rights
+version: "0.1.0"
+title: "Data-subject rights test scaffold (erasure, export, rectification, restriction, objection, opt-out)"
+status: unreviewed-draft
+summary: >-
+  For each right your service implements, generates a parametrized pytest file that exercises the
+  entry point on two synthetic subjects (A and a control B, with unique, clearly fake values) and
+  asserts what a person would check by hand. ERASURE: after the erase entry point runs for A,
+  every listed system's probe shows nothing of A, B is untouched, and a second erase is harmless
+  and brings nothing back. ACCESS and PORTABILITY: the export for A is machine readable (JSON or
+  CSV), holds every field you list for A and none of B's values. RECTIFICATION: every system that
+  holds the field shows the corrected value and no stale copy, and B is untouched. RESTRICTION,
+  OBJECTION and OPT-OUT: after the entry point the processing probe reports A as not processed
+  while B still is. The tests need a tiny protocol that you wire in the generated conftest stub;
+  they depend on no web framework and no database. It also writes PROPOSED register rows with
+  stable ids (RR-<RIGHT>-<SYSTEM>) that a data map `privacy.systems[].rights` entry can point at.
+standards:
+  - "UNVERIFIED (from memory, not checked against the primary text): GDPR Art. 15 right of access, Art. 16 rectification, Art. 17 erasure, Art. 18 restriction, Art. 20 portability, Art. 21 objection"
+  - "UNVERIFIED: CCPA/CPRA rights to know, delete, correct and opt out of sale or sharing (clause numbers not checked)"
+non_claims:
+  - "A scaffold is not evidence. Until a person wires the fixtures in the generated conftest, every test errors with NotImplementedError and carries the riskrated_scaffold marker."
+  - "Wired and passing tests show that the entry points, systems and fields YOU listed behave as asserted for two synthetic subjects. They do not show that every system, copy, backup, log, cache, search index, analytics store, processor or file export that holds personal data is listed, and a system missing from the spec is not tested."
+  - "A passing erasure test does not show that data is erased from backups, replicas, vendor systems, or places no probe reads. It does not show that erasure happens within any legal time limit, that an exemption was applied correctly, or that identity of the requester was checked."
+  - "Export tests check that your listed values appear and the other subject's do not, in a parseable JSON or CSV file. They do not show the export is complete beyond the fields you list, that its format meets a legal definition of 'commonly used', or that it is delivered to the requester safely."
+  - "The tests use synthetic values you did not choose (example.com addresses, 555 numbers, random tokens). A real record that is transformed, hashed, split or encoded by a pipeline may not contain the synthetic value as text, so a probe that hides it can pass wrongly."
+  - "Restriction, objection and opt-out checks trust the processing probe you wire. They do not show that every processing path consults it."
+  - "The proposed register rows are drafts: likelihood and impact are left empty for a person to rate, and nothing reads the proposals file as evidence."
+  - "riskrated does not claim that a service passing these tests complies with any privacy law, or that it honours data-subject rights. It reports whether the checks you wrote pass."
+spec_fields:
+  - name: service
+    type: str
+    description: "a label for the service under test (free text, shown in the generated file)"
+  - name: subject_factory
+    type: str
+    default: subject_factory
+    pattern: '[a-z_][a-z0-9_]*'
+    description: "pytest fixture returning make(values) -> subject_id, which creates a fresh subject holding exactly these field values in every system that holds them (function scope)"
+  - name: processing_probe
+    type: str
+    default: processing_probe
+    pattern: '[a-z_][a-z0-9_]*'
+    description: "pytest fixture returning probe(subject_id, right) -> bool, True while the subject is still processed for that right (restriction, objection, opt-out); used only when one of those rights is listed"
+  - name: register_domain
+    type: str
+    default: COMP
+    pattern: '[A-Z][A-Z0-9_-]*'
+    description: "domain tag proposed on the register rows"
+  - name: fields
+    type: list
+    min_items: 1
+    unique_key: [field]
+    description: "the personal-data fields the service holds for a subject; each gets a unique synthetic value per subject"
+    items:
+      type: object
+      fields:
+        - {name: field, type: str, required: true, pattern: '[a-z][a-z0-9_]*', description: "field name handed to subject_factory in the values mapping"}
+        - {name: kind, type: str, default: text, choices: [text, email, phone], description: "form of the synthetic value (email uses example.com, phone uses 555)"}
+  - name: systems
+    type: list
+    min_items: 1
+    unique_key: [id]
+    description: "every system that holds the subject's data and how to read it back"
+    items:
+      type: object
+      fields:
+        - {name: id, type: str, required: true, pattern: '[a-z][a-z0-9_-]*', description: "data-map system id (used in test ids and row ids RR-<RIGHT>-<ID upper-cased>)"}
+        - {name: probe, type: str, required: true, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning read(subject_id): whatever this system holds for the subject (a dict, a list, a row, or None/empty when nothing)"}
+        - name: holds
+          type: list
+          default: []
+          description: "names of the spec fields this system holds (default: all of them)"
+          items: {type: str, pattern: '[a-z][a-z0-9_]*'}
+        - {name: erasure, type: str, default: delete, choices: [delete, anonymise], description: "delete: the probe must return nothing; anonymise: a row may remain but none of the subject's values"}
+        - name: implementation
+          type: list
+          default: []
+          description: "source paths copied onto the proposed register rows"
+          items: {type: str}
+  - name: rights
+    type: list
+    min_items: 1
+    unique_key: [right]
+    description: "the rights the service implements, with the entry point of each (wired in the conftest stub)"
+    items:
+      type: object
+      fields:
+        - {name: right, type: str, required: true, choices: [access, erasure, portability, rectification, objection, restriction, opt-out], description: "right slug"}
+        - {name: entry_point, type: str, required: true, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning the callable that performs the right; give each right its own name (a shared name is generated twice in the stub). erasure: erase(subject_id); access/portability: export(subject_id) -> str or bytes; rectification: correct(subject_id, field, new_value); restriction/objection/opt-out: act(subject_id)"}
+        - {name: format, type: str, default: json, choices: [json, csv], description: "access and portability only: the machine-readable format of the export"}
+        - {name: field, type: str, pattern: '[a-z][a-z0-9_]*', description: "rectification only: the spec field to correct (default: the first field)"}
+derived:
+  erase_rights:
+    collect: rights.*
+    where: {right: [erasure]}
+  export_rights:
+    collect: rights.*
+    where: {right: [access, portability]}
+  correct_rights:
+    collect: rights.*
+    where: {right: [rectification]}
+  processing_rights:
+    collect: rights.*
+    where: {right: [restriction, objection, opt-out]}
+  probe_names:
+    collect: systems.*.probe
+  system_ids:
+    collect: systems.*.id
+outputs:
+  - {path: test_rr_pattern_data_subject_rights.py, template: templates/test_pattern.py.tmpl, role: generated, kind: tests}
+  - {path: conftest.py, template: templates/conftest_stub.py.tmpl, role: stub}
+  - {path: register-proposals.yaml, template: templates/proposals.yaml.tmpl, role: generated}
+spec_example: templates/spec.example.yaml

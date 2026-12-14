@@ -1,0 +1,9 @@
+{
+  "id": "ok-baseline",
+  "description": "control: fully covered and live",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "green"
+  }
+}

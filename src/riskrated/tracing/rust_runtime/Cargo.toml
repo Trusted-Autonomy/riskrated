@@ -1,0 +1,12 @@
+[package]
+name = "rr_trace_rt"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "riskrated trace runtime for Rust (standard library only; copied into the sandbox, never published)"
+
+[lib]
+path = "rr_trace_rt.rs"
+
+# Its own workspace root: the sandbox crate may itself sit inside a workspace.
+[workspace]

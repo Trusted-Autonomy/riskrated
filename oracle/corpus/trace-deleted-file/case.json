@@ -1,0 +1,9 @@
+{
+  "id": "trace-deleted-file",
+  "description": "whole-file citation of a deleted file",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "red"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "attestation": "Reviewer identity is self-declared by the user who ran `rr scan --update`; it is not authenticated. `--update` changes only the lock and this record, never tests, waivers or dispositions.",
+  "lock": "riskrated.decisions.lock.json",
+  "lock_sha256": "8c838b1fe7c57082945bf093c23de14886538e65dccb4675641b94217d364b5f",
+  "previous_lock_sha256": null,
+  "re_review": [
+    {
+      "downstream": [],
+      "id": "-",
+      "kind": "initial-lock",
+      "message": "first lock: all 18 in-scope decision(s) need a first review"
+    }
+  ],
+  "reviewed_at": "2026-11-23T15:51:20Z",
+  "reviewer": "author",
+  "schema_status": "provisional",
+  "schema_version": 1,
+  "scope": {
+    "entries": [
+      {
+        "path": "src/**"
+      }
+    ],
+    "excluded_decisions": 0,
+    "in_scope_decisions": 18
+  }
+}

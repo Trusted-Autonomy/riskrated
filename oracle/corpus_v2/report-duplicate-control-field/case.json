@@ -1,0 +1,12 @@
+{
+  "id": "report-duplicate-control-field",
+  "description": "a second `| Verdict | SUPPORTED |` row inside the Document control table",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green",
+    "report": "red"
+  }
+}

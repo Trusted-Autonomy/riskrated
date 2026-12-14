@@ -1,0 +1,11 @@
+{
+  "id": "req-layer-failed",
+  "description": "the run record says the verification layer failed",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "red",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

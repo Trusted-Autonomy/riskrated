@@ -1,0 +1,11 @@
+{
+  "id": "link-lock-missing",
+  "description": "the decisions lockfile is gone",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "red",
+    "baseline": "red"
+  }
+}

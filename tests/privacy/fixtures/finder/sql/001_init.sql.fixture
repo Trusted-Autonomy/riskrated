@@ -1,0 +1,12 @@
+-- not a candidate: email_in_comment varchar(10)
+CREATE TABLE IF NOT EXISTS patients (
+    id integer PRIMARY KEY,
+    full_name text NOT NULL,
+    "email_address" varchar(255) DEFAULT 'jane@example.com',
+    diagnosis_code text,
+    created_at timestamp,
+    CONSTRAINT patients_email_unique UNIQUE (email_address),
+    CHECK (length(full_name) > 1)
+);
+ALTER TABLE patients ADD COLUMN date_of_birth date, ADD COLUMN IF NOT EXISTS mobile varchar(20);
+ALTER TABLE patients ADD CONSTRAINT fk_x FOREIGN KEY (id) REFERENCES t(id);

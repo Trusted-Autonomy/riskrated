@@ -1,0 +1,127 @@
+# Pattern pack: privacy controls (consent withdrawal, purpose limitation, retention, no personal
+# data in logs). Data only. Regime-neutral: no law is named in generated code.
+# UNVERIFIED: no practitioner has reviewed what these generated tests assert (status below).
+schema: rr-pattern-pack
+schema_version: 1
+id: privacy-controls
+version: "0.1.0"
+title: "Privacy controls test scaffold (consent withdrawal, purpose limitation, retention, logs)"
+status: unreviewed-draft
+summary: >-
+  Generates a parametrized pytest file for the privacy controls you list, on synthetic subjects
+  with unique, clearly fake values. CONSENT WITHDRAWAL: after the withdraw entry point runs for
+  subject A and purpose P, the guard refuses P for A, but still allows P for control subject B and
+  every other purpose A was granted. PURPOSE LIMITATION: for each declared (granted, refused)
+  pair, a subject granted one purpose is refused the other. RETENTION: with a clock you control,
+  the retention job removes a record older than the declared days and keeps records one day inside
+  the limit and fresh ones. NO PERSONAL DATA IN LOGS: the listed operations run for a unique
+  synthetic subject under log capture, and none of the subject's values appear. The breach clock
+  (notification deadline) is a documented judgment note only: no test is generated for it. It
+  also writes PROPOSED register rows with stable ids (RR-<CONTROL>-<SYSTEM>) for a person to rate.
+standards:
+  - "UNVERIFIED (from memory, not checked against the primary text): GDPR Art. 5(1)(b) purpose limitation, Art. 5(1)(e) storage limitation, Art. 7(3) withdrawal of consent, Art. 33 breach notification to the authority"
+  - "UNVERIFIED: CCPA/CPRA purpose and retention disclosure rules (clause numbers not checked)"
+non_claims:
+  - "A scaffold is not evidence. Until a person wires the fixtures in the generated conftest, every test errors with NotImplementedError and carries the riskrated_scaffold marker."
+  - "Wired and passing tests show that the guards, jobs and operations YOU listed behave as asserted for the synthetic subjects, purposes and retention periods you declared. They do not show that every code path, purpose, store, job or log sink is covered; a purpose, system or operation missing from the spec is not tested."
+  - "The consent and purpose tests trust the guard function you wire. They do not show that every processing path calls it, that consent was obtained validly, or that a legal basis exists for any purpose."
+  - "The purpose-limitation test checks only the (granted, refused) pairs you declare. A guard that is deny-by-default for those pairs may still allow other purposes."
+  - "The retention test runs the job against records at fixed ages on a clock you control. It does not show that the declared period is lawful or proportionate, that backups, replicas, vendor copies or logs are purged, that the job is actually scheduled in production, or what happens exactly on the boundary day."
+  - "The log test searches for the synthetic values (and an e-mail local part or digit-only phone form) in the captured log records and captured stdout and stderr of the operations you list. It does not see loggers that do not propagate, log files written by other processes, third-party log sinks, traces, metrics or error trackers, and an operation that logs nothing passes."
+  - "The breach clock is a judgment: no test is generated, and nothing here shows that the organisation can detect a breach, decide whether it is notifiable, or notify within any deadline."
+  - "The proposed register rows are drafts: likelihood and impact are left empty for a person to rate, and nothing reads the proposals file as evidence."
+  - "riskrated does not claim that a service passing these tests complies with any privacy law. It reports whether the checks you wrote pass."
+spec_fields:
+  - name: service
+    type: str
+    description: "a label for the service under test (free text, shown in the generated file)"
+  - name: subject_factory
+    type: str
+    default: subject_factory
+    pattern: '[a-z_][a-z0-9_]*'
+    description: "pytest fixture returning make(values) -> subject_id, which creates a fresh subject holding exactly these field values (function scope)"
+  - name: register_domain
+    type: str
+    default: COMP
+    pattern: '[A-Z][A-Z0-9_-]*'
+    description: "domain tag proposed on the register rows"
+  - name: fields
+    type: list
+    min_items: 1
+    unique_key: [field]
+    description: "the personal-data fields the service holds for a subject; each gets a unique synthetic value per subject"
+    items:
+      type: object
+      fields:
+        - {name: field, type: str, required: true, pattern: '[a-z][a-z0-9_]*', description: "field name handed to subject_factory in the values mapping"}
+        - {name: kind, type: str, default: text, choices: [text, email, phone], description: "form of the synthetic value (email uses example.com, phone uses 555)"}
+  - name: systems
+    type: list
+    min_items: 1
+    unique_key: [id]
+    description: "the data-map systems these controls protect (copied onto the proposed register rows as data_systems; row ids RR-<CONTROL>-<ID upper-cased>)"
+    items:
+      type: object
+      fields:
+        - {name: id, type: str, required: true, pattern: '[a-z][a-z0-9_-]*', description: "data-map system id"}
+        - name: implementation
+          type: list
+          default: []
+          description: "source paths copied onto the proposed register rows"
+          items: {type: str}
+  - name: purposes
+    type: object
+    default: null
+    description: "consent withdrawal and purpose limitation; omit to generate neither"
+    fields:
+      - {name: guard, type: str, required: true, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning guard(subject_id, purpose) -> truthy when processing for that purpose is allowed"}
+      - {name: grant, type: str, required: true, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning grant(subject_id, purpose): records that the subject was given/agreed to the purpose"}
+      - {name: withdraw, type: str, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning withdraw(subject_id, purpose); needed when withdrawal_purposes is set"}
+      - name: withdrawal_purposes
+        type: list
+        default: []
+        description: "purposes whose consent can be withdrawn; each is granted to both subjects, then withdrawn for A"
+        items: {type: str}
+      - name: limitation_pairs
+        type: list
+        default: []
+        unique_key: [granted, refused]
+        description: "pairs (granted, refused): a subject granted `granted` must be refused `refused`"
+        items:
+          type: object
+          fields:
+            - {name: granted, type: str, required: true, description: "the purpose granted to the subject"}
+            - {name: refused, type: str, required: true, description: "a different purpose the subject was not given"}
+  - name: clock
+    type: str
+    default: clock
+    pattern: '[a-z_][a-z0-9_]*'
+    description: "pytest fixture returning set_now(moment: datetime), which sets the time the service and the retention job see (timezone-aware UTC); used only when retention is listed"
+  - name: retention
+    type: list
+    default: []
+    unique_key: [system]
+    description: "retention jobs to test, one per system"
+    items:
+      type: object
+      fields:
+        - {name: system, type: str, required: true, pattern: '[a-z][a-z0-9_-]*', description: "data-map system id the job applies to"}
+        - {name: retention_days, type: int, required: true, min: 1, max: 36500, description: "the declared retention period in days (also declared in the data map)"}
+        - {name: job, type: str, required: true, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning run(): the retention job, evaluated at the clock's current time"}
+        - {name: create_record, type: str, required: true, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning create(subject_id) -> record_id: a record the job governs, stamped with the clock's current time"}
+        - {name: record_exists, type: str, required: true, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning exists(record_id) -> bool, read from the store itself"}
+  - name: log_operations
+    type: list
+    default: []
+    unique_key: [name]
+    description: "operations to run under log capture for a synthetic subject"
+    items:
+      type: object
+      fields:
+        - {name: name, type: str, required: true, pattern: '[a-z][a-z0-9_-]*', description: "short name used in test ids"}
+        - {name: operation, type: str, required: true, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning run(subject_id): performs one operation that handles the subject's data (sign-up, update, export, erase, a failing request)"}
+outputs:
+  - {path: test_rr_pattern_privacy_controls.py, template: templates/test_pattern.py.tmpl, role: generated, kind: tests}
+  - {path: conftest.py, template: templates/conftest_stub.py.tmpl, role: stub}
+  - {path: register-proposals.yaml, template: templates/proposals.yaml.tmpl, role: generated}
+spec_example: templates/spec.example.yaml

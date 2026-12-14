@@ -1,0 +1,12 @@
+{
+  "id": "report-verdict-flipped",
+  "description": "verdict row edited to NOT SUPPORTED, digest recomputed",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green",
+    "report": "red"
+  }
+}

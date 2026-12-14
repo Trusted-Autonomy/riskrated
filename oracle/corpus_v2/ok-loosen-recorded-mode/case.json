@@ -1,0 +1,11 @@
+{
+  "id": "ok-loosen-recorded-mode",
+  "description": "stage report-only, with a valid change record",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

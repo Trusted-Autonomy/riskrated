@@ -1,0 +1,11 @@
+{
+  "id": "loosen-status-case-changed",
+  "description": "AUD-01 covered -> Covered: not the documented spelling, so not provably neutral",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

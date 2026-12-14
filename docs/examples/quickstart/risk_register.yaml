@@ -1,0 +1,44 @@
+# One row per risk. `score` is likelihood x impact, written by a person.
+# Rows at or above [gate].min_score in riskrated.toml (12) need evidence in every layer.
+- id: PRC-01
+  domain: PRC
+  description: An order total is computed wrongly (negative quantity, bad multiplication).
+  likelihood: 4
+  impact: 5
+  score: 20
+  status: covered
+  covering_tests:
+    - "pytest:tests/test_pricing.py::test_line_total_multiplies"
+    - "pytest:tests/test_pricing.py::test_negative_quantity_is_refused"
+    - "functional:checkout_rounds_down_in_cents"
+
+- id: PRC-02
+  domain: PRC
+  description: A discount outside 0 to 100 percent produces a negative or inflated total.
+  likelihood: 3
+  impact: 5
+  score: 15
+  status: covered
+  covering_tests:
+    - "pytest:tests/test_pricing.py::test_discount_outside_0_to_100_is_refused"
+    - "pytest:tests/test_pricing.py::test_full_discount_gives_zero_not_negative"
+    - "functional:checkout_with_discount_code"
+
+- id: PRC-03
+  domain: PRC
+  description: An unknown discount code is silently ignored and the customer is mis-quoted.
+  likelihood: 2
+  impact: 4
+  score: 8
+  status: covered
+  covering_tests:
+    - "pytest:tests/test_pricing.py::test_unknown_code_is_refused_and_known_code_applies"
+
+- id: PRC-04
+  domain: PRC
+  description: A price is displayed with the wrong currency symbol.
+  likelihood: 2
+  impact: 2
+  score: 4
+  status: open
+  covering_tests: []

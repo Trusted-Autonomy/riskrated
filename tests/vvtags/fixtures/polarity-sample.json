@@ -1,0 +1,153 @@
+{
+  "decisions": [
+    {
+      "conditions": [
+        "a",
+        "b",
+        "c"
+      ],
+      "criterion": "unique-cause",
+      "id": "example::shape_three::shape_three",
+      "name": "shape_three",
+      "rows": [
+        {
+          "expected": true,
+          "label": "e1",
+          "values": [
+            true,
+            true,
+            false
+          ]
+        },
+        {
+          "expected": false,
+          "label": "e2",
+          "values": [
+            false,
+            true,
+            false
+          ]
+        },
+        {
+          "expected": false,
+          "label": "e3",
+          "values": [
+            true,
+            false,
+            false
+          ]
+        },
+        {
+          "expected": true,
+          "label": "e4",
+          "values": [
+            true,
+            false,
+            true
+          ]
+        }
+      ],
+      "source": {
+        "file": "src/shapes.rs",
+        "line": 40
+      },
+      "table_hash": "sha256:94d90d95fcfafc7c641a5a9029ec70fae769abd55aef01f5479c28f0f208bc76",
+      "truth_table": "00010101"
+    },
+    {
+      "conditions": [
+        "r",
+        "l",
+        "p",
+        "f"
+      ],
+      "criterion": "unique-cause",
+      "id": "example::shape_negated::shape_negated",
+      "name": "shape_negated",
+      "rows": [
+        {
+          "expected": true,
+          "label": "s1",
+          "values": [
+            true,
+            true,
+            false,
+            false
+          ]
+        },
+        {
+          "expected": false,
+          "label": "s2",
+          "values": [
+            true,
+            false,
+            false,
+            false
+          ]
+        },
+        {
+          "expected": true,
+          "label": "s3",
+          "values": [
+            true,
+            false,
+            true,
+            false
+          ]
+        },
+        {
+          "expected": false,
+          "label": "s4",
+          "values": [
+            true,
+            false,
+            true,
+            true
+          ]
+        },
+        {
+          "expected": false,
+          "label": "s5",
+          "values": [
+            false,
+            false,
+            true,
+            false
+          ]
+        },
+        {
+          "expected": false,
+          "label": "s6",
+          "values": [
+            false,
+            true,
+            false,
+            false
+          ]
+        },
+        {
+          "expected": true,
+          "label": "s7",
+          "values": [
+            true,
+            true,
+            false,
+            true
+          ]
+        }
+      ],
+      "source": {
+        "file": "src/shapes.rs",
+        "line": 90
+      },
+      "table_hash": "sha256:f30c63c7f55dfe197dd0a47c8e305a61172be71f7f7eb4124f10967c582e4cbf",
+      "truth_table": "0001010100010001"
+    }
+  ],
+  "emitter": {
+    "name": "example-harness",
+    "source": "Invented fixture in the shape a Rust harness would emit; no real harness produced it.",
+    "version": "0.1.0"
+  },
+  "format": "rr-vv-harness/1"
+}

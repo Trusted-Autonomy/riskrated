@@ -1,0 +1,9 @@
+{
+  "id": "rec-pytest-not-run",
+  "description": "run record says the pytest layer was not run",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

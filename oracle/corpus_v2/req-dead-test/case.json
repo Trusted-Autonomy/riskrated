@@ -1,0 +1,11 @@
+{
+  "id": "req-dead-test",
+  "description": "REQ-3 cites a test that does not exist",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "red",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

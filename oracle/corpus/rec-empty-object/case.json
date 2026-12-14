@@ -1,0 +1,9 @@
+{
+  "id": "rec-empty-object",
+  "description": "run record is {}",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

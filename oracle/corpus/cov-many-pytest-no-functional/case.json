@@ -1,0 +1,9 @@
+{
+  "id": "cov-many-pytest-no-functional",
+  "description": "score 25, three pytest entries but no validation entry",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "green"
+  }
+}

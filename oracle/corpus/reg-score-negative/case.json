@@ -1,0 +1,9 @@
+{
+  "id": "reg-score-negative",
+  "description": "score is -5",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

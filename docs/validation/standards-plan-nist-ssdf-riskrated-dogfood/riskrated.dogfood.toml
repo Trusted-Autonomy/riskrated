@@ -1,0 +1,23 @@
+# Validation-only config for running riskrated's standards plan on riskrated's own repository.
+# Use with --root . from the repository root. Paths are relative to --root.
+schema_version = 1
+
+[project]
+name = "riskrated (dogfood validation)"
+
+[register]
+path = "docs/validation/standards-plan-nist-ssdf-riskrated-dogfood/risk_register.yaml"
+format = "legacy-v0"
+
+[gate]
+min_score = 12
+
+[[layers]]
+name = "verification"
+prefix = "pytest:"
+kind = "pytest"
+root = "."
+description = "riskrated's own pytest suite"
+
+[report]
+exception_markers = []

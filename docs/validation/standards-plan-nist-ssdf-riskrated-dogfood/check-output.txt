@@ -1,0 +1,5 @@
+  warning: pack status is unreviewed-draft: its mappings and rubrics are UNVERIFIED
+  warning: 42 clause(s) still have status recommended (not yet reviewed)
+rr plan check: PASS (plan sha256 7a2bc84d4154fde0c614e88cfef843a7e2be0e46b6cc66997e38f081a70c0927; 42 clauses, 1 rejected action(s), 0 excluded clause(s), 0 added action(s))
+  recorded: docs/validation/standards-plan-nist-ssdf-riskrated-dogfood/plan-check.json
+exit=0

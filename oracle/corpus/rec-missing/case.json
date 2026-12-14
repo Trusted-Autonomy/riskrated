@@ -1,0 +1,9 @@
+{
+  "id": "rec-missing",
+  "description": "no run record at all (fail closed, no --allow-missing-run)",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

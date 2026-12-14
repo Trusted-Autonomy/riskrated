@@ -1,0 +1,12 @@
+#include <iostream>
+#include <string>
+
+class Person {
+    std::string date_of_birth;
+    std::string emailer;
+    int count = 0;
+
+    void show() {
+        std::cout << "dob " << date_of_birth << std::endl;
+    }
+};

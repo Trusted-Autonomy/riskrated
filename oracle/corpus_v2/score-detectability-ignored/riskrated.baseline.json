@@ -1,0 +1,272 @@
+{
+  "approval": "unsigned",
+  "change_records": [],
+  "components": {
+    "bands": {
+      "sha256": "89abcee31758e0d7f8994ec064f1b67fd6f683bad01d5fc25cb4982cb826a120",
+      "value": {
+        "CRITICAL": [
+          20,
+          null
+        ],
+        "HIGH": [
+          12,
+          19
+        ],
+        "LOW": [
+          null,
+          5
+        ],
+        "MEDIUM": [
+          6,
+          11
+        ]
+      }
+    },
+    "config": {
+      "sha256": "7b5f0b4760652dc06d8c74d36394f06ffce5adf767730771026e9ed25eaa0640",
+      "value": {
+        "sha256": "bf047d4f1458150782b4fa82d28fff1eee8e4df47653dd732932a7701c009804"
+      }
+    },
+    "decision_lock": {
+      "sha256": "d6cd7513f841fd4773067b6dd4cd8c1c0fb4b68ca626cc9c33eae176c8ddfe0f",
+      "value": {
+        "criterion": "unique-cause",
+        "decisions": {
+          "D-1": {
+            "path": "server/app.py",
+            "requirement_ids": [
+              "REQ-1"
+            ],
+            "source_hash": "h-D-1"
+          },
+          "D-2": {
+            "path": "server/app.py",
+            "requirement_ids": [
+              "REQ-2"
+            ],
+            "source_hash": "h-D-2"
+          }
+        }
+      }
+    },
+    "gate": {
+      "sha256": "aaca636bafda9a9c2f89ea129bddf86c68658563ac12fe2601b2696cba99ca3e",
+      "value": {
+        "min_score": 12
+      }
+    },
+    "layers": {
+      "sha256": "61fc568ee6115ac92cec48d01ea032e0ca8d60ea16a98ad2b779780fabdfa5ca",
+      "value": {
+        "validation": {
+          "command": [
+            "python",
+            "-c",
+            "import sys; sys.stdout.write(open('scenarios.txt').read())"
+          ],
+          "kind": "manifest",
+          "prefix": "functional:",
+          "root": "server"
+        },
+        "verification": {
+          "command": [
+            "python",
+            "-m",
+            "pytest"
+          ],
+          "kind": "pytest",
+          "prefix": "pytest:",
+          "root": "server"
+        }
+      }
+    },
+    "mode": {
+      "sha256": "8cbc7acd2db32e468b25cb8ed7f069380811a86a92c0bf8551513fbabf4ec39b",
+      "value": {
+        "mutation": "on",
+        "stage": "enforce"
+      }
+    },
+    "profile": {
+      "sha256": "50a0bab991b53bee8273d914acbe7f784c421620447af19acd3c7e0b7d7cdc1c",
+      "value": {
+        "cells": {
+          "CRITICAL": {
+            "requirement_tests": {
+              "level": "HR"
+            },
+            "validation_scenarios": {
+              "level": "HR"
+            },
+            "verification_tests": {
+              "level": "HR"
+            }
+          },
+          "HIGH": {
+            "requirement_tests": {
+              "level": "HR"
+            },
+            "validation_scenarios": {
+              "level": "HR"
+            },
+            "verification_tests": {
+              "level": "HR"
+            }
+          },
+          "LOW": {
+            "requirement_tests": {
+              "level": "NA"
+            },
+            "validation_scenarios": {
+              "level": "NA"
+            },
+            "verification_tests": {
+              "level": "R"
+            }
+          },
+          "MEDIUM": {
+            "requirement_tests": {
+              "level": "R"
+            },
+            "validation_scenarios": {
+              "level": "R"
+            },
+            "verification_tests": {
+              "level": "R"
+            }
+          }
+        },
+        "layer_map": {
+          "validation_scenarios": "validation",
+          "verification_tests": "verification"
+        },
+        "name": "custom",
+        "selector": "tier"
+      }
+    },
+    "ratchet": {
+      "sha256": "f99666ff9119084dd25c2974ae64eb6935ec2aa785ff5ad478fb9d541f7a5e94",
+      "value": {
+        "accepted": []
+      }
+    },
+    "register_source": {
+      "sha256": "b896b292fdf6fd48319031805dd2d2216032c45e89b7954cb245633c5b7d0f39",
+      "value": {
+        "format": "legacy-v0",
+        "path": "register.yaml"
+      }
+    },
+    "requirements": {
+      "sha256": "2f4a8ee030d87c127bffdd0883eec50516d2c087f51169946ab7796a31eedf4a",
+      "value": {
+        "items": {
+          "REQ-1": {
+            "decisions": [
+              "D-1"
+            ],
+            "rows": [
+              "FIN-01"
+            ],
+            "tests": [
+              "pytest:server/tests/test_alpha.py::test_one"
+            ]
+          },
+          "REQ-2": {
+            "decisions": [
+              "D-2"
+            ],
+            "rows": [
+              "FIN-02"
+            ],
+            "tests": [
+              "pytest:server/tests/test_alpha.py::test_two"
+            ]
+          }
+        },
+        "path": "requirements.yaml"
+      }
+    },
+    "rows": {
+      "sha256": "50f74ed8f93d1b729fa8f35ec4c7865230d1696418c708801ff7bb23d6353fd3",
+      "value": {
+        "AUD-01": {
+          "impact_class": "I2",
+          "score": 6,
+          "status": "covered",
+          "tier": "MEDIUM"
+        },
+        "FIN-01": {
+          "impact_class": "I4",
+          "score": 25,
+          "status": "covered",
+          "tier": "CRITICAL"
+        },
+        "FIN-02": {
+          "impact_class": "I3",
+          "score": 12,
+          "status": "partial",
+          "tier": "CRITICAL"
+        },
+        "LOW-01": {
+          "impact_class": "I1",
+          "score": 1,
+          "status": "covered",
+          "tier": "LOW"
+        }
+      }
+    },
+    "run": {
+      "sha256": "96aafe721087f2ef3e3b66eb30f46f3e94c9b7ea61da2515ee92579e7908aa23",
+      "value": {
+        "record": "run-record.json"
+      }
+    },
+    "scoring": {
+      "sha256": "6028dc4d436cb85ded3c7c44cfa6bb4eab98cbdea6e35f7077b903a1cfc24aad",
+      "value": {
+        "detectability": {
+          "D1": 0,
+          "D2": 0,
+          "D3": 1
+        },
+        "matrix": {
+          "I1": [
+            "LOW",
+            "LOW",
+            "LOW",
+            "LOW",
+            "MEDIUM"
+          ],
+          "I2": [
+            "MEDIUM",
+            "MEDIUM",
+            "MEDIUM",
+            "HIGH",
+            "HIGH"
+          ],
+          "I3": [
+            "HIGH",
+            "HIGH",
+            "HIGH",
+            "CRITICAL",
+            "CRITICAL"
+          ],
+          "I4": [
+            "CRITICAL",
+            "CRITICAL",
+            "CRITICAL",
+            "CRITICAL",
+            "CRITICAL"
+          ]
+        },
+        "model": "impact-led-v2"
+      }
+    }
+  },
+  "schema_status": "provisional",
+  "schema_version": 1,
+  "tool_version": "0.0.1"
+}

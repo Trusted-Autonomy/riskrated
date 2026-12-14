@@ -1,0 +1,11 @@
+{
+  "id": "loosen-decision-unlinked",
+  "description": "D-2 loses its requirement",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "red",
+    "baseline": "red"
+  }
+}

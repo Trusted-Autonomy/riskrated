@@ -1,0 +1,11 @@
+{
+  "id": "loosen-ratchet-added",
+  "description": "a ratchet entry accepted",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

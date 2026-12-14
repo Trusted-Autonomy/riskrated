@@ -1,0 +1,9 @@
+{
+  "id": "reg-duplicate-id",
+  "description": "two rows share an id",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

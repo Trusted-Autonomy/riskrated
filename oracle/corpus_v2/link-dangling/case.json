@@ -1,0 +1,11 @@
+{
+  "id": "link-dangling",
+  "description": "new scoped decision D-3 cites REQ-77, which does not exist",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "red",
+    "baseline": "green"
+  }
+}

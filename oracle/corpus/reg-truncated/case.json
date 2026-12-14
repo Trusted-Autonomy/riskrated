@@ -1,0 +1,9 @@
+{
+  "id": "reg-truncated",
+  "description": "register file is cut off mid-row",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

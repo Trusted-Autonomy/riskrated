@@ -1,0 +1,11 @@
+{
+  "id": "loosen-requirement-removed",
+  "description": "REQ-2 removed",
+  "expect": {
+    "scoring": "green",
+    "profile": "red",
+    "requirements": "green",
+    "req-links": "red",
+    "baseline": "red"
+  }
+}

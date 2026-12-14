@@ -1,0 +1,200 @@
+# Seatwise risk register (legacy-v0 format, the format riskrated reads today).
+#
+# ILLUSTRATIVE ONLY. Every rating below is an estimate by the author of this example. It was not
+# reviewed by a second person and it is NOT audited. Seatwise is invented. `score` is
+# likelihood x impact on 1-5 scales; rows with score >= 12 are gated (see riskrated.toml).
+
+- id: SEC-01
+  domain: SEC
+  architecture: auth
+  description: >-
+    A forged, tampered or expired bearer token is accepted, so a caller acts as an account it
+    does not own.
+  likelihood: 3
+  impact: 5
+  score: 15
+  status: covered
+  implementation:
+    - src/seatwise/auth.py::verify_token
+  mitigations:
+    - HMAC signature checked with a constant-time compare before the claims are read
+    - expiry compared against the caller's clock; the expiry second itself is already expired
+  covering_tests:
+    - pytest:tests/test_auth.py::test_valid_token_is_accepted
+    - pytest:tests/test_auth.py::test_expired_token_is_rejected
+    - pytest:tests/test_auth.py::test_tampered_signature_is_rejected
+    - pytest:tests/test_auth.py::test_token_signed_with_another_secret_is_rejected
+    - functional:expired_token_is_refused
+
+- id: SEC-02
+  domain: SEC
+  architecture: auth
+  description: >-
+    A suspended or closed account keeps using the service because only the token is checked.
+  likelihood: 3
+  impact: 4
+  score: 12
+  status: covered
+  implementation:
+    - src/seatwise/auth.py::require_active
+  mitigations:
+    - every authenticated route passes the account through require_active
+  covering_tests:
+    - pytest:tests/test_auth.py::test_suspended_account_is_blocked
+    - pytest:tests/test_auth.py::test_closed_account_is_blocked
+    - pytest:tests/test_api.py::test_suspended_account_is_403
+    - functional:suspended_account_is_locked_out
+
+- id: SEC-03
+  domain: SEC
+  architecture: tenancy
+  description: >-
+    One account reads another account's notebook by guessing or reusing its id
+    (cross-tenant object access).
+  likelihood: 3
+  impact: 5
+  score: 15
+  status: covered
+  implementation:
+    - src/seatwise/tenants.py::require_same_account
+    - src/seatwise/api.py::get_notebook
+  mitigations:
+    - the owner check lives in one function; another account's notebook answers 404
+  covering_tests:
+    - pytest:tests/test_tenants.py::test_owner_can_read_own_notebook
+    - pytest:tests/test_tenants.py::test_other_account_gets_not_found
+    - pytest:tests/test_tenants.py::test_support_cannot_read_an_unshared_notebook
+    - pytest:tests/test_api.py::test_other_tenants_notebook_is_404
+    - functional:other_tenant_cannot_read_notebook
+
+- id: SEC-04
+  domain: SEC
+  architecture: payments
+  description: >-
+    A forged payment webhook grants seats or a paid plan without payment.
+  likelihood: 3
+  impact: 4
+  score: 12
+  status: covered
+  implementation:
+    - src/seatwise/webhooks.py::apply_payment_event
+  mitigations:
+    - HMAC over the canonical event body is checked before anything is applied
+  covering_tests:
+    - pytest:tests/test_webhooks.py::test_bad_signature_is_rejected_and_nothing_changes
+    - pytest:tests/test_webhooks.py::test_missing_signature_is_rejected
+    - functional:forged_webhook_does_not_grant_seats
+
+- id: FIN-01
+  domain: FIN
+  architecture: payments
+  description: >-
+    The provider retries a seats.purchased webhook and Seatwise applies it twice, granting
+    seats that were paid for once.
+  likelihood: 4
+  impact: 3
+  score: 12
+  status: partial
+  implementation:
+    - src/seatwise/webhooks.py::apply_payment_event
+  mitigations:
+    - applied event ids are remembered and a repeat answers "duplicate"
+    - KNOWN GAP in this example - no test sends the same event id twice; the cited tests
+      exercise the same function but not the replay
+  covering_tests:
+    - pytest:tests/test_webhooks.py::test_valid_signature_applies_the_event
+    - functional:payment_webhook_grants_seats
+
+- id: FIN-02
+  domain: FIN
+  architecture: entitlements
+  description: >-
+    A lapsed subscription keeps paid features past the grace window (revenue leakage), or
+    loses them inside it (a paying customer is locked out).
+  likelihood: 4
+  impact: 3
+  score: 12
+  status: partial
+  implementation:
+    - src/seatwise/entitlements.py::plan_is_current
+    - src/seatwise/entitlements.py::can_use_feature
+  mitigations:
+    - grace window is one named constant, compared inclusively
+    - KNOWN GAP in this example - no test sits inside the grace window or on its last second
+  covering_tests:
+    - pytest:tests/test_entitlements.py::test_current_team_plan_can_sync
+    - pytest:tests/test_entitlements.py::test_team_plan_long_after_grace_is_denied
+    - functional:lapsed_subscription_loses_features
+
+- id: FIN-03
+  domain: FIN
+  architecture: quota
+  description: >-
+    More seats are handed out than were bought, by going over the limit or by a request that
+    miscounts.
+  likelihood: 3
+  impact: 4
+  score: 12
+  status: covered
+  implementation:
+    - src/seatwise/quota.py::consume_seats
+  mitigations:
+    - the limit check runs before the counter changes
+  covering_tests:
+    - pytest:tests/test_quota.py::test_consume_exactly_the_limit_is_allowed
+    - pytest:tests/test_quota.py::test_one_over_the_limit_is_rejected_and_changes_nothing
+    - pytest:tests/test_api.py::test_post_seats_over_the_limit_is_409
+    - functional:seat_limit_is_enforced
+
+- id: FIN-04
+  domain: FIN
+  architecture: quota
+  description: >-
+    A zero or negative seat request corrupts the seat counter.
+  likelihood: 2
+  impact: 3
+  score: 6
+  status: covered
+  implementation:
+    - src/seatwise/quota.py::consume_seats
+  mitigations:
+    - counts must be positive integers
+  covering_tests:
+    - pytest:tests/test_quota.py::test_zero_seats_is_rejected
+    - pytest:tests/test_quota.py::test_negative_seats_is_rejected
+
+- id: AVL-01
+  domain: AVL
+  architecture: payments
+  description: >-
+    A payment event of a type Seatwise does not know makes the webhook route fail, so the
+    provider keeps retrying and the queue backs up.
+  likelihood: 2
+  impact: 3
+  score: 6
+  status: partial
+  implementation:
+    - src/seatwise/webhooks.py::apply_payment_event
+  mitigations:
+    - unknown types are recorded and answered "ignored"
+    - KNOWN GAP in this example - no test sends an unknown event type
+  covering_tests:
+    - pytest:tests/test_webhooks.py::test_valid_signature_applies_the_event
+
+- id: AVL-02
+  domain: AVL
+  architecture: api
+  description: >-
+    A malformed request (missing body, missing field, unknown route) raises instead of
+    answering with a client error.
+  likelihood: 3
+  impact: 3
+  score: 9
+  status: covered
+  implementation:
+    - src/seatwise/api.py::handle
+  mitigations:
+    - HttpError subclasses carry their status and are turned into responses in one place
+  covering_tests:
+    - pytest:tests/test_api.py::test_post_seats_without_a_count_is_400
+    - pytest:tests/test_api.py::test_unknown_route_is_404

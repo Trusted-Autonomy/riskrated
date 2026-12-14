@@ -1,0 +1,9 @@
+{
+  "id": "reg-score-bool",
+  "description": "score is true",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

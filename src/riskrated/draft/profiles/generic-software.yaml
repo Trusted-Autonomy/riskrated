@@ -1,0 +1,48 @@
+# Outcome catalogue for register drafting: the kinds of harm software in general can cause.
+# Data only. The impact classes are estimates (see status and note), not a standard.
+schema: rr-draft-profile
+schema_version: 1
+id: generic-software
+status: unaudited-estimate
+note: "These outcomes and impact classes are the maintainer's best estimate. They are not reviewed by a practitioner and not audited."
+outcomes:
+  - id: wrong-result
+    label: "Wrong result"
+    description: "The software computes or returns an incorrect answer that people or other systems then rely on."
+    typical_impact_class: I2
+  - id: data-loss-or-corruption
+    label: "Data loss or corruption"
+    description: "Stored or in-flight data is lost, overwritten, truncated or silently altered."
+    typical_impact_class: I3
+  - id: unauthorized-access
+    label: "Unauthorized access"
+    description: "Someone performs an action or reaches a function they were not allowed to."
+    typical_impact_class: I3
+  - id: data-exposure
+    label: "Data exposure"
+    description: "Confidential or personal data is shown or sent to someone who should not see it."
+    typical_impact_class: I3
+  - id: personal-data-exposure
+    label: "Personal data exposure"
+    description: "Personal data about people (customers, staff, patients) is seen, sent or kept by someone who should not have it."
+    typical_impact_class: I3
+  - id: data-subject-rights-failure
+    label: "Data subject rights failure"
+    description: "A person's request to access, erase, correct or restrict their data is not carried out, or is carried out only in part."
+    typical_impact_class: I3
+  - id: unavailability
+    label: "Unavailability"
+    description: "The software or a function it provides stops working or becomes too slow to use."
+    typical_impact_class: I2
+  - id: financial-loss
+    label: "Financial loss"
+    description: "Money is lost, mis-billed, double-charged or paid to the wrong party."
+    typical_impact_class: I3
+  - id: safety-harm
+    label: "Safety harm"
+    description: "A person is physically hurt, or put at risk of it, because of what the software did or failed to do."
+    typical_impact_class: I4
+  - id: legal-or-regulatory-breach
+    label: "Legal or regulatory breach"
+    description: "The software causes the organisation to break a law, a regulation or a contract."
+    typical_impact_class: I3

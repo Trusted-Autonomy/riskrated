@@ -1,0 +1,9 @@
+{
+  "id": "trace-unknown-prefix",
+  "description": "a third, unrecognised citation kind",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "red"
+  }
+}

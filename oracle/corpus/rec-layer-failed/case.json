@@ -1,0 +1,9 @@
+{
+  "id": "rec-layer-failed",
+  "description": "the verification suite failed in the recorded run",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

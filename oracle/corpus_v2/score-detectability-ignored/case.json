@@ -1,0 +1,11 @@
+{
+  "id": "score-detectability-ignored",
+  "description": "FIN-02 detectability D3 raises it to CRITICAL but the score still says HIGH",
+  "expect": {
+    "scoring": "red",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

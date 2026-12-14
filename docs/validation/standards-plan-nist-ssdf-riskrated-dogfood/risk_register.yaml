@@ -1,0 +1,39 @@
+# Validation-only register for the riskrated repo itself (dogfood of `rr plan recommend`).
+# Hand-written for this validation run; it is NOT a register riskrated's own gates use, and the
+# scores are illustrative.
+- id: STD-01
+  score: 20
+  description: a standard pack with an undisposed clause must fail its check
+  implementation:
+    - src/riskrated/standards/check.py::check_standard
+  covering_tests:
+    - "pytest:tests/standards/test_pack.py::test_clause_without_disposition_fails"
+    - "pytest:tests/standards/test_pack.py::test_dropped_clause_is_caught_against_the_source_inventory"
+- id: PLAN-01
+  score: 18
+  description: an edited plan that silently drops a clause or rejects without a reason must fail
+  implementation:
+    - src/riskrated/plan/check.py::check_plan
+  covering_tests:
+    - "pytest:tests/plan/test_check.py::test_dropped_clause_fails"
+    - "pytest:tests/plan/test_check.py::test_rejection_needs_a_reason"
+- id: PLAN-02
+  score: 18
+  description: applying a plan must never edit the register or satisfy a gate
+  implementation:
+    - src/riskrated/plan/generate.py::apply_plan
+  covering_tests:
+    - "pytest:tests/plan/test_apply.py::test_the_register_config_and_project_are_never_written"
+- id: SCAF-01
+  score: 14
+  description: a scaffold stub must be reported as unfilled until a person completes it
+  implementation:
+    - src/riskrated/decisions/scaffold.py::find_unfilled_stubs
+  covering_tests: []
+- id: STD-02
+  score: 8
+  description: standard pack loading is fail-closed on schema problems
+  implementation:
+    - src/riskrated/standards/loader.py::load_pack
+  covering_tests:
+    - "pytest:tests/standards/test_pack.py::test_unsupported_schema_version_fails_closed"

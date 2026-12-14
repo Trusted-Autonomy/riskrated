@@ -1,0 +1,11 @@
+{
+  "id": "score-declared-tier-wrong",
+  "description": "FIN-01 declares tier LOW; the derived tier is CRITICAL",
+  "expect": {
+    "scoring": "red",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

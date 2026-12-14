@@ -1,0 +1,19 @@
+export interface Profile {
+  firstName: string;
+  emailAddress?: string;
+  emailer: boolean;
+  dob: string;
+}
+
+const defaults = { phone: "555-0100", "postcode": "AB1 2CD" };
+const ipAddress = req.ip;
+const total = cond ? emailer : other;
+const pick = cond ? email : other;
+
+function save(email, count) {
+  this.surname = email;
+  console.log("signup", profile.emailAddress);
+  console.log(`phone ${profile.phone}`);
+  console.log("emailAddress is only text here");
+}
+// lastName in a comment

@@ -1,0 +1,103 @@
+# Pattern pack: cross-tenant object-level authorization (BOLA / IDOR). Data only.
+# UNVERIFIED: no practitioner has reviewed what these generated tests assert (status below).
+schema: rr-pattern-pack
+schema_version: 1
+id: cross-tenant-object-auth
+version: "0.1.0"
+title: "Cross-tenant object-level authorization (BOLA / IDOR) test scaffold"
+status: unreviewed-draft
+summary: >-
+  For each resource and route you list, generates a parametrized pytest file that asserts one
+  account cannot touch another account's object: the owner succeeds on its own object, the
+  other account gets 404 (not 403, not 2xx) on every verb, a foreign id is indistinguishable from
+  an id that does not exist, an unauthenticated caller gets 401, a list route never contains the
+  other account's ids, and (when you provide a state probe) a refused write changes nothing.
+  The tests need only a tiny client protocol that you wire in the generated conftest stub; they
+  depend on neither FastAPI nor requests. It also writes PROPOSED register rows for you to review.
+standards:
+  - "OWASP API Security Top 10 2023, API1:2023 Broken Object Level Authorization"
+non_claims:
+  - "A scaffold is not evidence. Until a person wires the fixtures in the generated conftest, every test errors with NotImplementedError and carries the riskrated_scaffold marker."
+  - "Wired and passing tests show that the routes and fixtures YOU listed behave as asserted for the two accounts you provided. They do not show that every route, verb or object type of the service is covered, and a route missing from the spec is not tested."
+  - "The tests compare two accounts on one deployment. They do not exercise role, group, organisation or property-level rules, shared objects, admin impersonation or cached responses."
+  - "Indistinguishability is checked on status code and a normalised response body (ids replaced). Timing, headers, log output and side channels are not compared."
+  - "The proposed register rows are drafts: likelihood and impact are left empty for a person to rate, and nothing reads the proposals file as evidence."
+  - "riskrated does not claim that a service passing these tests complies with OWASP, or that it is free of BOLA."
+spec_fields:
+  - name: service
+    type: str
+    description: "a label for the service under test (free text, shown in the generated file)"
+  - name: tenants
+    type: object
+    default: {}
+    description: "the names handed to the tenant_client fixture"
+    fields:
+      - {name: owner, type: str, default: account_a, pattern: '[A-Za-z0-9_][A-Za-z0-9_.-]*', description: "account A: the owner side"}
+      - {name: intruder, type: str, default: account_b, pattern: '[A-Za-z0-9_][A-Za-z0-9_.-]*', description: "account B: the intruder side"}
+  - name: unauthenticated_status
+    type: int
+    default: 401
+    min: 400
+    max: 499
+    description: "status an anonymous caller must get on every route"
+  - name: id_kind
+    type: str
+    default: uuid
+    choices: [uuid, integer, string]
+    description: "form of the random non-existent id used as the probe"
+  - name: state_probe
+    type: bool
+    default: false
+    description: "true: also assert refused writes change nothing; needs the state_probe fixture"
+  - name: register_domain
+    type: str
+    default: SEC
+    pattern: '[A-Z][A-Z0-9_-]*'
+    description: "domain tag proposed on the register rows"
+  - name: resources
+    type: list
+    min_items: 1
+    unique_key: [resource]
+    description: "the object types to test"
+    items:
+      type: object
+      fields:
+        - {name: resource, type: str, required: true, pattern: '[a-z][a-z0-9_-]*', description: "short name of the object type (used in test ids and row ids)"}
+        - {name: owner_fixture, type: str, required: true, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning the id of an object account A owns (function scope)"}
+        - {name: intruder_fixture, type: str, required: true, pattern: '[a-z_][a-z0-9_]*', description: "pytest fixture returning the id of an object account B owns (function scope)"}
+        - {name: list_route, type: str, pattern: '/[A-Za-z0-9._~/%:@+,;=?&-]*', description: "GET route listing this object type; must never show the other account's ids"}
+        - name: implementation
+          type: list
+          default: []
+          description: "source paths of the handlers, copied onto the proposed register row"
+          items: {type: str}
+        - name: routes
+          type: list
+          min_items: 1
+          unique_key: [method, path]
+          description: "every route that takes an object id"
+          items:
+            type: object
+            fields:
+              - {name: method, type: str, required: true, choices: [GET, HEAD, POST, PUT, PATCH, DELETE], description: "HTTP verb"}
+              - {name: path, type: str, required: true, pattern: '/[A-Za-z0-9._~/%:@+,;=-]*\{id\}[A-Za-z0-9._~/%:@+,;=-]*', description: "path with exactly one {id} placeholder"}
+              - {name: expected_status, type: int, default: 404, min: 400, max: 499, description: "status a foreign object must get (default 404)"}
+              - name: allow_status
+                type: list
+                description: "statuses that count as success for the owner (default: any 2xx)"
+                items: {type: int, min: 200, max: 399}
+              - {name: body, type: any, description: "JSON body sent with the request (write verbs)"}
+derived:
+  fixture_names:
+    collect: [resources.*.owner_fixture, resources.*.intruder_fixture]
+  list_resources:
+    collect: resources.*
+    where: {list_route: not-null}
+  write_routes:
+    collect: resources.*.routes.*
+    where: {method: [POST, PUT, PATCH, DELETE]}
+outputs:
+  - {path: test_rr_pattern_cross_tenant_object_auth.py, template: templates/test_pattern.py.tmpl, role: generated, kind: tests}
+  - {path: conftest.py, template: templates/conftest_stub.py.tmpl, role: stub}
+  - {path: register-proposals.yaml, template: templates/proposals.yaml.tmpl, role: generated}
+spec_example: templates/spec.example.yaml

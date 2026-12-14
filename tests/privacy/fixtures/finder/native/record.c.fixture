@@ -1,0 +1,13 @@
+#include <stdio.h>
+
+struct person {
+    char email[64];
+    char *surname;
+    int emailer;
+    double longitude;
+};
+
+void show(struct person *p) {
+    printf("%s\n", p->surname);
+    p->email[0] = 'x';
+}

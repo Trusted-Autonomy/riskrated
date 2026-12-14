@@ -1,0 +1,44 @@
+# Example data map for `rr check data-map` (provisional v1). Illustrative names only: replace the
+# classes, systems, vendors and every `ref` with your own. Nothing here is a recommendation of a
+# vendor, a class scheme or a retention period.
+schema: rr-data-map
+schema_version: 1
+classes: [public, internal, confidential, restricted]
+
+exclude_paths:
+  - "**/tests/**"
+
+systems:
+  - id: fund-ledger
+    description: Fund ledger and reporting service
+    class: restricted
+    mnpi: true                      # may hold material non-public information
+    owner: head of operations
+    paths: ["src/ledger/**"]
+    external_processing: {permitted: false}
+
+  - id: support-assistant
+    description: Internal helpdesk summaries (no client or deal data)
+    class: internal
+    owner: head of it
+    paths: ["src/support/**"]
+    external_processing: {permitted: true, ref: "CCO-2026-001"}
+
+  - id: public-site
+    description: Public marketing site
+    class: public
+    owner: head of marketing
+    paths: ["src/site/**"]
+
+vendors:
+  - id: example-llm
+    description: Hosted model API under an enterprise agreement
+    max_class: internal
+    mnpi_allowed: false
+    modules: [example_llm]
+    hosts: [api.example-llm.com]
+    terms: {retention_days: 0, training_use: false, subprocessors_reviewed: true, region: us}
+    approval: {ref: "CCO-2026-014", approved_by: chief compliance officer, date: 2026-09-01}
+
+flows:
+  - {system: support-assistant, vendor: example-llm, purpose: "summarise internal helpdesk tickets"}

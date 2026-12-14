@@ -1,0 +1,11 @@
+{
+  "id": "head-baseline-missing",
+  "description": "no baseline file at the head",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

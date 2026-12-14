@@ -1,0 +1,30 @@
+# riskrated on GitLab CI. Add these jobs to .gitlab-ci.yml. [UNVERIFIED: not run on GitLab]
+# Set the CI/CD variable RISKRATED_INSTALL to the command that installs riskrated.
+.riskrated:
+  image: python:3.13
+  before_script:
+    - eval "$RISKRATED_INSTALL"
+  artifacts:
+    when: always
+    paths: [.riskrated/ci/]
+    reports:
+      junit: .riskrated/ci/junit.xml
+      codequality: .riskrated/ci/gl-code-quality-report.json   # needs `gitlab-codequality` in [ci].formats
+
+riskrated-merge-request:
+  extends: .riskrated
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: "0"            # rr ci pr needs the merge base
+  script:
+    - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - rr ci pr
+
+riskrated-publish-gate:
+  extends: .riskrated
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+  script:
+    - rr ci gate

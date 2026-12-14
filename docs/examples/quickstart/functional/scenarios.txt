@@ -1,0 +1,2 @@
+checkout_with_discount_code
+checkout_rounds_down_in_cents

@@ -1,0 +1,11 @@
+{
+  "id": "req-unknown-decision",
+  "description": "REQ-3 names a decision not in the lockfile",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "red",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

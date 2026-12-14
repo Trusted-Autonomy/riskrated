@@ -1,0 +1,9 @@
+{
+  "id": "ok-below-threshold",
+  "description": "control: score 11 with no evidence is not gated",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "green"
+  }
+}

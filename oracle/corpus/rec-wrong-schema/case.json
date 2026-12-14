@@ -1,0 +1,9 @@
+{
+  "id": "rec-wrong-schema",
+  "description": "run record schema_version 2",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

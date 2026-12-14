@@ -1,0 +1,42 @@
+{
+  "config_sha256": "bf047d4f1458150782b4fa82d28fff1eee8e4df47653dd732932a7701c009804",
+  "git_sha": null,
+  "layers": [
+    {
+      "command": [
+        "python",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "elapsed_s": 0.203,
+      "exit_code": 0,
+      "kind": "pytest",
+      "name": [
+        "verification"
+      ],
+      "output_sha256": "ce1f519fa6e1b452010290282332dcf806e510c2abc5a75bbaf2ada555b13993",
+      "status": "passed",
+      "summary": "5 passed in 0.07s"
+    },
+    {
+      "command": [
+        "python",
+        "-c",
+        "import sys; sys.stdout.write(open('scenarios.txt').read())"
+      ],
+      "elapsed_s": 0.0,
+      "exit_code": null,
+      "kind": "manifest",
+      "name": "validation",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "status": "not-run",
+      "summary": "manifest layer: scenarios are listed, not executed, by the gate"
+    }
+  ],
+  "register_sha256": "b1c6ae4eddfcd8d02c5cf17db243a9be561b318706ab3709a27b9588b906d102",
+  "schema_version": 1,
+  "started_at": "2026-10-22T20:56:25Z",
+  "tool_version": "0.0.1",
+  "tree_sha256": null
+}

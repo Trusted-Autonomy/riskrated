@@ -1,0 +1,9 @@
+{
+  "accepted": [
+    "coverage: FIN-99 (score 20): missing x"
+  ],
+  "accepted_by": "corpus",
+  "reason": "legacy debt",
+  "schema_status": "provisional",
+  "schema_version": 1
+}

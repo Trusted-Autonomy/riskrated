@@ -1,0 +1,39 @@
+# riskrated on CircleCI. Merge into .circleci/config.yml. [UNVERIFIED: not run on CircleCI]
+# Set the project environment variable RISKRATED_INSTALL to the command that installs riskrated.
+# Set [ci].base_ref in riskrated.toml (CircleCI does not name the pull request's base branch).
+version: 2.1
+jobs:
+  riskrated-pr:
+    docker:
+      - image: cimg/python:3.13
+    steps:
+      - checkout
+      - run: git fetch --unshallow || true
+      - run: eval "$RISKRATED_INSTALL"
+      - run: rr ci pr
+      - store_test_results:
+          path: .riskrated/ci
+      - store_artifacts:
+          path: .riskrated/ci
+  riskrated-gate:
+    docker:
+      - image: cimg/python:3.13
+    steps:
+      - checkout
+      - run: eval "$RISKRATED_INSTALL"
+      - run: rr ci gate
+      - store_test_results:
+          path: .riskrated/ci
+      - store_artifacts:
+          path: .riskrated/ci
+workflows:
+  riskrated:
+    jobs:
+      - riskrated-pr:
+          filters:
+            branches:
+              ignore: main
+      - riskrated-gate:
+          filters:
+            branches:
+              only: main

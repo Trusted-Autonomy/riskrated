@@ -1,0 +1,9 @@
+{
+  "id": "rec-layer-missing",
+  "description": "run record lacks the validation layer",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

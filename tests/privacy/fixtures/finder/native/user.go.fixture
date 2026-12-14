@@ -1,0 +1,17 @@
+package main
+
+import "log"
+
+type User struct {
+	Email     string `json:"email"`
+	FirstName string
+	Emailer   bool
+	Age, Salary int
+}
+
+func save(email string, count int) {
+	postcode := "AB1 2CD"
+	log.Printf("saved %s", email)
+	log.Println("count", count)
+	_ = postcode
+}

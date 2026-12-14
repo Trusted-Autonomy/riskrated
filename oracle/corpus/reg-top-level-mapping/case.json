@@ -1,0 +1,9 @@
+{
+  "id": "reg-top-level-mapping",
+  "description": "register is a mapping, not a list",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

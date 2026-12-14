@@ -1,0 +1,9 @@
+{
+  "id": "cov-key-absent",
+  "description": "score 25, covering_tests key absent",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "green"
+  }
+}

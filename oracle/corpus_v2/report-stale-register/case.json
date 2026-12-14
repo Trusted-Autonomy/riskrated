@@ -1,0 +1,12 @@
+{
+  "id": "report-stale-register",
+  "description": "register changed after the report was written",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green",
+    "report": "red"
+  }
+}

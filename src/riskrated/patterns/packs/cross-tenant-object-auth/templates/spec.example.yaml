@@ -1,0 +1,25 @@
+# Starter spec for the cross-tenant-object-auth pattern pack.
+# EXAMPLE VALUES: replace the service, resources, routes and fixture names with your own, then run
+#   rr pattern apply cross-tenant-object-auth --spec <this file> --out <tests directory>
+# Only routes listed here are tested. Every route that takes an object id belongs in the list.
+schema: rr-pattern-spec
+schema_version: 1
+pattern: cross-tenant-object-auth
+service: example service
+tenants:
+  owner: account_a      # names handed to the tenant_client fixture
+  intruder: account_b
+unauthenticated_status: 401
+id_kind: uuid           # uuid | integer | string: the form of the non-existent probe id
+state_probe: true       # true: also assert refused writes change nothing (needs state_probe)
+register_domain: SEC
+resources:
+  - resource: license
+    owner_fixture: license_of_a        # fixture: id of a license account A owns
+    intruder_fixture: license_of_b     # fixture: id of a license account B owns
+    list_route: /licenses
+    implementation: ["src/service/routes/licenses.py"]
+    routes:
+      - {method: GET, path: "/licenses/{id}"}
+      - {method: PATCH, path: "/licenses/{id}", body: {note: "changed"}}
+      - {method: DELETE, path: "/licenses/{id}", allow_status: [200, 204]}

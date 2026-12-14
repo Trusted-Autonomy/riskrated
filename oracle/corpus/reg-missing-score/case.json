@@ -1,0 +1,9 @@
+{
+  "id": "reg-missing-score",
+  "description": "a high-risk row lacks `score` (old code reads it as 0: exempt)",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

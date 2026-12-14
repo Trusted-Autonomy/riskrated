@@ -1,0 +1,11 @@
+{
+  "id": "profile-requirement-no-test",
+  "description": "REQ-2 has no test",
+  "expect": {
+    "scoring": "green",
+    "profile": "red",
+    "requirements": "red",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

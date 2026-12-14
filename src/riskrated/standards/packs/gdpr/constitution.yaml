@@ -1,0 +1,1454 @@
+# Clause ledger for the gdpr pack (Regulation (EU) 2016/679). Every clause has exactly one disposition:
+#   compiled     -> mapped to a real riskrated collector (every mapping here is UNVERIFIED)
+#   judgment     -> a person (data protection officer or counsel) answers a rubric; riskrated shows facts, never a verdict
+#   out_of_scope -> software cannot speak to it (approver PENDING until a reviewer signs off)
+# Paraphrases are in our own words. source_sha256 is a letters-only fingerprint of the paragraph or point
+# as published at gdpr-info.eu (see pack.yaml id_verification); no regulation text is stored here.
+# This ledger covers a stated subset of the Regulation's articles (see pack.yaml source_inventory and non_claims).
+# Compiled clauses depend on the data-subject-rights and privacy-controls pattern packs; the data-map
+# `privacy:` checks have no collector yet, so clauses that rest on them are judgment (see pack.yaml notes).
+schema: rr-standard-constitution
+schema_version: 1
+pack: gdpr
+clauses:
+- id: Art.5(1)(a)
+  practice: PRINCIPLES
+  title: Lawfulness, fairness, transparency
+  paraphrase: Personal data must be handled lawfully, fairly, and in a way the person can see and understand.
+    Lawfulness is judged against the grounds in Article 6 (and Article 9 for special categories); fairness
+    and transparency are judged against what people are told and what they could reasonably expect.
+  source_sha256: d7127933aec7baf55c4a596692807396dbd55a1383fc4d4f70b4fe32533f4a12
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Can the organisation show, for the processing the data map describes, that it has a lawful
+      ground, that the processing is not unexpected or unfair to the people concerned, and that people
+      are told about it?
+    look_for:
+    - the data map entry for each personal-data system with a legal basis pointer that resolves to a recorded
+      decision
+    - the privacy notice and where each system is mentioned in it
+    - a record of how fairness and reasonable expectations were considered
+    gap_signs:
+    - a system holds personal data with no recorded basis
+    - the notice describes processing that differs from what the system does
+    - processing that people would not expect and nobody assessed
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.5(1)(a).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.5(1)(b)
+  practice: PRINCIPLES
+  title: Purpose limitation
+  paraphrase: Data must be collected for stated, explicit and legitimate purposes, and not reused in a
+    way that clashes with those purposes. Reuse for archiving, research or statistics is treated as compatible
+    under conditions set elsewhere.
+  source_sha256: e0c88d3397add39a7ef651661976729ace27e46d9aca455db0235e90598c5863
+  id_status: verified
+  disposition: compiled
+  automated_scope: 'When the `privacy-controls` pattern pack has been applied (`rr pattern apply privacy-controls`),
+    its generated purpose-limitation test file is present, untouched and its fixtures wired: a record
+    collected for purpose A is refused for purpose B in the project''s own guard. The data map also asks
+    for purposes on every personal-data system (`rr check data-map`), but no collector reports that yet.
+    The generated tests were not run by the collector.'
+  human_review: Whether the stated purposes are specific, explicit and legitimate; whether the guard under
+    test is the one the code really uses; whether any reuse is compatible. A passing purpose test shows
+    the tested guard refuses one named other purpose, nothing more.
+  mappings:
+  - id: Art.5(1)(b).m1
+    collector: pattern_applied
+    verification: unverified
+    role: required
+    suggest: true
+    rationale: 'The privacy-controls pack writes a purpose-limitation test: data collected for one purpose
+      is refused for another. Presence of its untouched, wired generated file shows the starting aid was
+      used, not that the tests ran or cover the real guard.'
+    params:
+      pack: privacy-controls
+      label: privacy-controls test pattern (purpose limitation)
+  - id: Art.5(1)(b).m2
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+    role: supporting
+    suggest: false
+- id: Art.5(1)(c)
+  practice: PRINCIPLES
+  title: Data minimisation
+  paraphrase: The data collected and kept must be enough for the purpose, relevant to it, and no more
+    than needed. Collecting fields just in case, or keeping detail the purpose does not use, goes against
+    this.
+  source_sha256: 5ef9123340a04ed3d1595d53d67fdc5a142f28cea2afe74aa401043c912bc745
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: For each personal-data system, is every personal field collected needed for a stated purpose,
+      and has anyone checked for fields that are not?
+    look_for:
+    - a field-by-field list tied to purposes
+    - results of `rr privacy candidates` that were classified rather than ignored
+    - a decision to drop fields that no purpose uses
+    gap_signs:
+    - fields collected with no purpose attached
+    - whole records copied to systems that need two fields
+    - no review of candidates the finder reported
+    reviewer_role: data protection officer
+  context:
+  - id: Art.5(1)(c).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.5(1)(d)
+  practice: PRINCIPLES
+  title: Accuracy
+  paraphrase: Personal data must be accurate and kept up to date where needed, and inaccurate data must
+    be corrected or deleted without delay, judged against the purpose it is used for.
+  source_sha256: 3282c4d9565ef8e6dfb2154c54eb30a46bdb5659ada06b7a90b47b0ba199c1f5
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Is there a way inaccurate personal data is found and corrected or erased promptly, in every
+      system that holds it?
+    look_for:
+    - an entry point that corrects a record and the systems it reaches
+    - tests that a correction is visible everywhere the subject appears (see Art.16)
+    - a process for reported errors
+    gap_signs:
+    - corrections applied in one system and not its copies
+    - no owner for correction requests
+    reviewer_role: data protection officer
+  context:
+  - id: Art.5(1)(d).c1
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: The data-subject-rights pack writes a rectification test; its presence is context for the
+      reviewer about the correction path, not evidence that accuracy is maintained.
+    params:
+      pack: data-subject-rights
+      label: data-subject-rights test pattern (rectification)
+- id: Art.5(1)(e)
+  practice: PRINCIPLES
+  title: Storage limitation
+  paraphrase: Data that identifies a person may be kept only as long as the purpose needs. Longer storage
+    is allowed for archiving, research or statistics with safeguards. In practice this means a retention
+    period and a mechanism that applies it.
+  source_sha256: e61f1d45cf7a6fe780bf7fd61e27eb288b10e798b7c8fded8830c4bd58b809dd
+  id_status: verified
+  disposition: compiled
+  automated_scope: 'When the `privacy-controls` pattern pack has been applied, its generated retention
+    test file is present, untouched and its fixtures wired: records older than the declared period are
+    removed and newer ones are kept, with a clock the test controls. The data map also requires `retention_days`
+    for each personal-data system (`rr check data-map`), but no collector reports that yet. The generated
+    tests were not run by the collector.'
+  human_review: Whether the declared period is justified by the purpose; whether copies, caches, backups
+    and logs are covered; whether the job under test is the one that runs in production. Passing retention
+    tests show one tested job honours one declared period.
+  mappings:
+  - id: Art.5(1)(e).m1
+    collector: pattern_applied
+    verification: unverified
+    role: required
+    suggest: true
+    rationale: The privacy-controls pack writes a retention test with a controlled clock. Presence of
+      its untouched, wired file shows the starting aid was used, not that the tests ran or that every
+      store is covered.
+    params:
+      pack: privacy-controls
+      label: privacy-controls test pattern (retention)
+  - id: Art.5(1)(e).m2
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+    role: supporting
+    suggest: false
+- id: Art.5(1)(f)
+  practice: PRINCIPLES
+  title: Integrity and confidentiality
+  paraphrase: Personal data must be handled so that it is protected against unauthorised or unlawful use
+    and against accidental loss, destruction or damage, using suitable technical or organisational measures.
+    Article 32 spells out how to judge suitability.
+  source_sha256: 23f93730e9cc154bf1592f3624b3a75d2d2c4b66ff72f43316d83dc3dd3ac548
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Are the technical and organisational measures that protect each personal-data system appropriate
+      for the risk, and is there evidence they work?
+    look_for:
+    - access control tests, including cross-tenant tests, on routes that return personal data
+    - a test that a synthetic subject leaves no value in captured logs
+    - the security measures recorded for the system
+    gap_signs:
+    - personal data readable by other tenants or users
+    - personal values in logs or error messages
+    - security described only in policy with no test
+    reviewer_role: security architect (with the data protection officer)
+  context:
+  - id: Art.5(1)(f).c1
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: The privacy-controls pack writes a test that a synthetic subject leaves no recognisable
+      value in captured logs. Its presence is one fact about confidentiality, not a statement that data
+      is protected.
+    params:
+      pack: privacy-controls
+      label: privacy-controls test pattern (no personal data in logs)
+  - id: Art.5(1)(f).c2
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: The cross-tenant pattern writes tests that one account cannot read another account's objects,
+      which is one way personal data leaks. Presence shows the starting aid was used, not which routes
+      are covered.
+    params:
+      pack: cross-tenant-object-auth
+      label: cross-tenant object authorization pattern
+- id: Art.5(2)
+  practice: PRINCIPLES
+  title: Accountability
+  paraphrase: The controller is responsible for complying with the principles in paragraph 1 and must
+    be able to show that it does. Evidence has to exist and be findable, not just be asserted.
+  source_sha256: b77fc0e96670b35d6848341394089545839b0bfa741049adf061a96d6c14cffb
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Can the controller produce, on request, evidence for each principle in Art.5(1), and does
+      a named owner keep it current?
+    look_for:
+    - this plan's clause evidence and the linked tests and register rows
+    - a named owner for the data map and the decisions it points to
+    - dated records of reviews
+    gap_signs:
+    - evidence that exists only in one person's head
+    - a data map not updated since the systems changed
+    - pointers (refs) that lead nowhere
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.5(2).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.6(1)
+  practice: LAWFULNESS
+  title: Lawful basis for processing
+  paraphrase: Processing is lawful only if at least one of the listed grounds applies, such as consent,
+    contract, legal obligation, vital interests, public task or legitimate interests. The ground has to
+    fit the actual processing and purpose.
+  source_sha256: 63c4cf7573b998af31445212dafdc51cf6e381a7e0c6efba1043db60142986e4
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: For each personal-data system and purpose, has a lawful ground been chosen by a person,
+      recorded, and is it the right one for what the system does?
+    look_for:
+    - a legal basis pointer on each personal-data system in the data map (`legal_basis_ref`) that resolves
+      to a recorded decision
+    - legitimate-interests assessments where that ground is used
+    - consent records where consent is the ground
+    gap_signs:
+    - a pointer that is only a placeholder
+    - one ground reused for everything without analysis
+    - legitimate interests claimed with no balancing record
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.6(1).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` requires a `legal_basis_ref` for each system labelled as holding personal
+      data. It checks that a pointer is present, never what it says or whether the ground is right. No
+      collector reports that yet, so only the file''s presence is shown.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.6(4)
+  practice: LAWFULNESS
+  title: Further processing for a different purpose
+  paraphrase: When data is reused for a purpose other than the one it was collected for, and the person
+    has not consented, the controller must check compatibility, considering links between purposes, context,
+    data nature, consequences and safeguards.
+  source_sha256: f33457671825de429bab3984264547f8d50f9dcbb1433c9d63d76f9eebaa362e
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: When the project reuses data for a new purpose, is there a recorded compatibility check,
+      and does the purpose-limitation test cover the new purpose?
+    look_for:
+    - a compatibility assessment per reuse
+    - updated purposes in the data map
+    - a purpose-limitation test that names the new purpose as refused or allowed
+    gap_signs:
+    - new features that read old data with no review
+    - purposes in the data map that were never revised
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.6(4).c1
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: The purpose-limitation test shows a guard refuses a different purpose; whether a reuse
+      is compatible is a human judgment. Presence is context only.
+    params:
+      pack: privacy-controls
+      label: privacy-controls test pattern (purpose limitation)
+- id: Art.7(1)
+  practice: LAWFULNESS
+  title: Demonstrating consent
+  paraphrase: Where consent is the ground, the controller must be able to show that the person consented.
+    That means keeping a record of who agreed, when, and to what.
+  source_sha256: 42199d44a406f9c9aca5a3b699c36724f6afaf7a86ba82d735372bb3cc2f688c
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Where consent is the basis, can the organisation show for a given person when and to what
+      they consented?
+    look_for:
+    - a consent record with subject, time, purpose and wording version
+    - a test that the record is written on consent
+    gap_signs:
+    - consent held as a single boolean with no time or wording
+    - no way to look up one person's consent
+    reviewer_role: counsel or data protection officer
+- id: Art.7(2)
+  practice: LAWFULNESS
+  title: Consent in a written declaration
+  paraphrase: If consent is requested in a document that also covers other matters, the request must be
+    clearly distinguishable, in plain language and easy to find. Any part that breaches the Regulation
+    does not bind the person.
+  source_sha256: 8ddab1acec1f028eacd4322619267701a55d8b2171c0e2a6218bb19c767c5e10
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Is each consent request visibly separate from other terms and written in plain language?
+    look_for:
+    - screens or forms with a separate consent control
+    - review of the wording by someone other than the author
+    gap_signs:
+    - consent bundled into general terms
+    - pre-ticked boxes or unclear wording
+    reviewer_role: counsel or data protection officer
+- id: Art.7(3)
+  practice: LAWFULNESS
+  title: Withdrawing consent
+  paraphrase: A person can withdraw consent at any time, withdrawing must be as easy as giving it, and
+    earlier processing stays lawful. The person is told of this right before consenting.
+  source_sha256: 5d54098e99123aef123683a019aab20ba6152071bc813ba341661ff4b08cf25c
+  id_status: verified
+  disposition: compiled
+  automated_scope: 'When the `privacy-controls` pattern pack has been applied, its generated consent-withdrawal
+    test file is present, untouched and its fixtures wired: after withdrawal, the project''s consent guard
+    refuses processing for that purpose. The generated tests were not run by the collector.'
+  human_review: Whether withdrawal is as easy as giving consent in the product; whether withdrawal reaches
+    every system and processor; whether people are told before consenting. A passing test shows one guard
+    refuses after one withdrawal.
+  mappings:
+  - id: Art.7(3).m1
+    collector: pattern_applied
+    verification: unverified
+    role: required
+    suggest: true
+    rationale: The privacy-controls pack writes a consent-withdrawal test. Presence of its untouched,
+      wired file shows the starting aid was used, not that the tests ran or that withdrawal reaches every
+      store.
+    params:
+      pack: privacy-controls
+      label: privacy-controls test pattern (consent withdrawal)
+- id: Art.7(4)
+  practice: LAWFULNESS
+  title: Consent that is freely given
+  paraphrase: When deciding whether consent was freely given, account must be taken of whether a service
+    was made conditional on consent to processing the service does not need.
+  source_sha256: 4d3baa600beb4fd2970533e926339b7086c01eb61d4eced7f39fc0edaa42e0d4
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Is any service conditional on consent to processing that the service does not require?
+    look_for:
+    - a list of consent requests and the features each gates
+    - a review of whether each gated feature needs the data
+    gap_signs:
+    - access to the service blocked unless unrelated tracking is accepted
+    reviewer_role: counsel or data protection officer
+- id: Art.9(1)
+  practice: LAWFULNESS
+  title: Special categories of data
+  paraphrase: Processing data that reveals race or ethnic origin, political opinions, religion or belief,
+    or trade union membership, and processing genetic, biometric (for identification), health, sex life
+    or sexual orientation data, is prohibited unless an exception applies.
+  source_sha256: 28d5c976ac40068f21a8a6b7c555329e4de7f38f12d7c32ce10805efab813457
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Has every system that holds special-category data been identified, and is each labelled
+      in the data map with the categories it holds?
+    look_for:
+    - '`special_categories` set on each such system in the data map'
+    - classified results of `rr privacy candidates`
+    - an assessment reference for these systems
+    gap_signs:
+    - health, biometric or similar fields in systems labelled as ordinary personal data
+    - candidates never classified
+    reviewer_role: data protection officer
+  context:
+  - id: Art.9(1).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` requires special categories to come from the regime profile''s list
+      and asks for an assessment pointer when they are set. It checks the labels declared, never whether
+      the data was recognised correctly. No collector reports that yet.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.9(2)
+  practice: LAWFULNESS
+  title: Exceptions that allow special-category processing
+  paraphrase: The ban in paragraph 1 does not apply when a listed exception holds, for example explicit
+    consent, employment or social-protection law, vital interests, legal claims, substantial public interest,
+    health care, public health, or archiving and research.
+  source_sha256: 757cdf0d9c9a36440b560d2d2217323d6b38470e36f3180835f11288953ac616
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: For each special-category system, which listed exception applies, and is that recorded by
+      a person?
+    look_for:
+    - a recorded exception per system and purpose
+    - explicit consent records where that is the exception
+    gap_signs:
+    - special-category processing with only an Article 6 basis recorded
+    - an exception named but conditions never checked
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.9(2).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.12(1)
+  practice: RIGHTS
+  title: Clear information and communication
+  paraphrase: Information to people under Articles 13 to 15 and 22, 34 must be given in a concise, transparent,
+    intelligible and easily accessible form, in plain language, especially when addressed to a child.
+  source_sha256: dede42bed2b00059030762919d036f5c8af29f9bb116cd0ba86c881dad906ff0
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Is the information given to people clear, plain and easy to reach?
+    look_for:
+    - the privacy notice and its reading level review
+    - a way to reach it from each collection point
+    gap_signs:
+    - legal jargon only
+    - notice hard to find or out of date
+    reviewer_role: counsel or data protection officer
+- id: Art.12(2)
+  practice: RIGHTS
+  title: Making rights easy to exercise
+  paraphrase: The controller must make it easy for people to exercise their rights under Articles 15 to
+    22 and may not refuse to act unless it can show it cannot identify the person.
+  source_sha256: c505e3fa248404395836b388030a5dbbfe167fc8ab2c72683370c9711788404c
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Is there a working route for a person to make each right request, and a register row and
+      tests behind each one the data map names?
+    look_for:
+    - '`rights` entries in the data map that point to register rows'
+    - tests for the rights the product offers
+    - a documented intake route
+    gap_signs:
+    - a right listed in policy with no way to invoke it
+    - a right mapped to a register row that has no test
+    reviewer_role: data protection officer
+  context:
+  - id: Art.12(2).c1
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: The data-subject-rights pack writes tests for the rights riskrated knows. Presence shows
+      the starting aid was used, not that every right is offered or reachable.
+    params:
+      pack: data-subject-rights
+      label: data-subject-rights test patterns
+  - id: Art.12(2).c2
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` requires each right the regime lists to be mapped to a register row
+      or marked not applicable with a pointer. No collector reports that yet.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.12(3)
+  practice: RIGHTS
+  title: Time limit for responding
+  paraphrase: The controller must act on a rights request without undue delay and at the latest within
+    one month, extendable by two further months for complex or numerous requests, with notice of the extension
+    and reasons.
+  source_sha256: 0e53054a2023d6016fd5e255f36fde1fbc8a591ed84fc1c57ad0010ed162503b
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Is there a tracked deadline for each rights request, and is there evidence that requests
+      are answered in time?
+    look_for:
+    - a request log with received and answered dates
+    - an alert before the deadline
+    - handling of the extension
+    gap_signs:
+    - no log of requests
+    - deadlines tracked by memory
+    reviewer_role: data protection officer
+- id: Art.13(1)
+  practice: RIGHTS
+  title: Information when data is collected from the person
+  paraphrase: When data is collected from the person, they must be told at collection who the controller
+    is, how to reach the data protection officer if any, the purposes and legal ground, any legitimate
+    interests relied on, recipients, and planned transfers abroad.
+  source_sha256: 4c65e7ca803d6241d2fbbf05783ef79c14f482e5d309827f15b288d204122fb7
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Does the notice at each collection point state these items accurately for what the system
+      does?
+    look_for:
+    - the notice versions and the collection points they cover
+    - a comparison against the data map purposes, recipients (vendors) and regions
+    gap_signs:
+    - recipients or transfers in the data map missing from the notice
+    - notice written once and never revisited
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.13(1).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.13(2)
+  practice: RIGHTS
+  title: Further information at collection
+  paraphrase: In addition, the person must be told the storage period or how it is set, their rights (access,
+    correction, erasure, restriction, objection, portability), the right to withdraw consent, the right
+    to complain to a supervisory authority, whether giving data is required, and any automated decision-making.
+  source_sha256: 53fcb46e8afe459e95cf8f2afd82f53a8c976b5056802e95b8a7739310b15be5
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Does the notice state the retention period or criteria, the rights, the withdrawal right
+      and the complaint right, consistent with the data map?
+    look_for:
+    - notice text compared with `retention_days` and `rights` in the data map
+    gap_signs:
+    - a retention period in the notice that differs from the one the system applies
+    - rights mentioned that the product cannot honour
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.13(2).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.14(1)
+  practice: RIGHTS
+  title: Information when data came from elsewhere (core items)
+  paraphrase: When data was not obtained from the person, they must still be told who the controller is,
+    the purposes and ground, the categories of data, the recipients, and any planned transfer abroad.
+  source_sha256: 56fada8e38e48f0adf6cc2914e19a7f3f06ab3f90904adaa385adeba5a9a8673
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: For data received from other sources, is the person informed with these items, and is the
+      source recorded?
+    look_for:
+    - a source field or record for acquired data
+    - notice or direct message covering the items
+    gap_signs:
+    - data bought or imported with no notice and no source record
+    reviewer_role: counsel or data protection officer
+- id: Art.14(2)
+  practice: RIGHTS
+  title: Information when data came from elsewhere (further items)
+  paraphrase: In addition the person must be told the retention period, legitimate interests if used,
+    their rights, the withdrawal right, the complaint right, and the source of the data and whether it
+    was public.
+  source_sha256: c6dc3ad9dc94ebf29d0aeec0779f48226449ec5b90cb36100be24860454d4b5e
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Is this further information given, including the source of the data?
+    look_for:
+    - notice text and source records
+    gap_signs:
+    - source of data unrecorded or not disclosed
+    reviewer_role: counsel or data protection officer
+- id: Art.15(1)
+  practice: RIGHTS
+  title: Right of access
+  paraphrase: A person may ask whether their data is processed and, if so, obtain access to it together
+    with information on purposes, categories, recipients, storage period, other rights, source, and automated
+    decisions.
+  source_sha256: ebd7a48a775c0be99499e0a84a1c3d5bc8d241c227a8fbda3faf080afcd0bf30
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Can the organisation find all of one person's data across the systems the data map lists
+      and give the required information with it?
+    look_for:
+    - an access entry point and the systems it reaches
+    - an export test (see Art.15(3))
+    - a template for the supplementary information
+    gap_signs:
+    - a system holding the person's data that the access route skips
+    - supplementary information never provided
+    reviewer_role: data protection officer
+  context:
+  - id: Art.15(1).c1
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: The data-subject-rights pack writes an export test for one synthetic subject and a control
+      subject. Presence is context for access; Art.15(3) is where it is the required mapping.
+    params:
+      pack: data-subject-rights
+      label: data-subject-rights test pattern (access and export)
+  - id: Art.15(1).c2
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` requires an `access` entry mapped to a register row or marked not
+      applicable. No collector reports that yet.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.15(3)
+  practice: RIGHTS
+  title: Copy of the data
+  paraphrase: The controller must provide a copy of the personal data being processed; further copies
+    may carry a reasonable fee, and electronic requests are answered in a common electronic form. The
+    copy must not harm others' rights.
+  source_sha256: cc2c3f88e5b7a71943dcc46b2245d4a1845e4587dee390cdaac0696819f8577b
+  id_status: verified
+  disposition: compiled
+  automated_scope: 'When the `data-subject-rights` pattern pack has been applied, its generated export
+    test file is present, untouched and its fixtures wired: the export for a synthetic subject contains
+    that subject''s data held in the declared systems and nothing of a second control subject. The generated
+    tests were not run by the collector.'
+  human_review: Whether the export is complete for every system, whether the format is common and electronic,
+    whether third-party data is removed. A passing test shows one export for one synthetic subject.
+  mappings:
+  - id: Art.15(3).m1
+    collector: pattern_applied
+    verification: unverified
+    role: required
+    suggest: true
+    rationale: The data-subject-rights pack writes an export test with a control subject. Presence of
+      its untouched, wired file shows the starting aid was used, not that the tests ran or that every
+      store is included.
+    params:
+      pack: data-subject-rights
+      label: data-subject-rights test pattern (access and export)
+- id: Art.16
+  practice: RIGHTS
+  title: Right to rectification
+  paraphrase: A person may have inaccurate data about them corrected without undue delay, and incomplete
+    data completed, including by a supplementary statement, taking the purpose into account.
+  source_sha256: 4c771585ba66c9e6229a83d3330a6db68e8eeed726e4b4ef3d216ebfd159e4cb
+  id_status: verified
+  disposition: compiled
+  automated_scope: 'When the `data-subject-rights` pattern pack has been applied, its generated rectification
+    test file is present, untouched and its fixtures wired: a correction made through the project''s entry
+    point is visible in the declared systems. The generated tests were not run by the collector.'
+  human_review: Whether corrections reach copies, caches and processors; whether the entry point tested
+    is the one used; completion by supplementary statement. A passing test shows one correction for one
+    synthetic subject.
+  mappings:
+  - id: Art.16.m1
+    collector: pattern_applied
+    verification: unverified
+    role: required
+    suggest: true
+    rationale: The data-subject-rights pack writes a rectification test. Presence of its untouched, wired
+      file shows the starting aid was used, not that the tests ran or that every store is reached.
+    params:
+      pack: data-subject-rights
+      label: data-subject-rights test pattern (rectification)
+- id: Art.17(1)
+  practice: RIGHTS
+  title: Right to erasure
+  paraphrase: A person may have their data erased without undue delay when one of the listed grounds applies,
+    for example it is no longer needed, consent is withdrawn, an objection succeeds, or it was processed
+    unlawfully. Exceptions are in paragraph 3.
+  source_sha256: 2fdbf96172e8f6d6985d086ffb1766465056913d49a33965722addc09c627c0d
+  id_status: verified
+  disposition: compiled
+  automated_scope: 'When the `data-subject-rights` pattern pack has been applied, its generated erasure
+    test file is present, untouched and its fixtures wired: after the project''s erase call for a synthetic
+    subject, none of the systems the spec lists still returns that subject. The generated tests were not
+    run by the collector.'
+  human_review: Whether the listed systems are all the systems that hold the data (compare with the data
+    map); how backups and logs are handled; whether the exceptions in Art.17(3) were applied correctly.
+    A passing test shows one erasure of one synthetic subject.
+  mappings:
+  - id: Art.17(1).m1
+    collector: pattern_applied
+    verification: unverified
+    role: required
+    suggest: true
+    rationale: The data-subject-rights pack writes an erasure test over the declared systems. Presence
+      of its untouched, wired file shows the starting aid was used, not that the tests ran or that every
+      store is listed.
+    params:
+      pack: data-subject-rights
+      label: data-subject-rights test pattern (erasure)
+- id: Art.17(2)
+  practice: RIGHTS
+  title: Telling others to erase public data
+  paraphrase: Where the controller made the data public and must erase it, it must take reasonable steps,
+    considering cost and technology, to tell other controllers processing it that the person asked for
+    erasure of links, copies and replicas.
+  source_sha256: 521e5f6a1e31bbc1860c9f42cc60dbb47ea02a0d472a3159e3095c9e3b8a960e
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: If personal data was published or passed to other controllers, is there a way to pass on
+      an erasure request?
+    look_for:
+    - a list of recipients that are independent controllers
+    - a documented step that informs them
+    gap_signs:
+    - published data with no route to ask others to remove it
+    reviewer_role: counsel or data protection officer
+- id: Art.18(1)
+  practice: RIGHTS
+  title: Right to restriction of processing
+  paraphrase: A person may have processing restricted when they contest accuracy, when processing is unlawful
+    but they oppose erasure, when the controller no longer needs the data but the person needs it for
+    legal claims, or while an objection is being checked.
+  source_sha256: 86840e0a26db149fd3f23e3e6cd655fcb263c4574b72b8a67dc6816c2440a93d
+  id_status: verified
+  disposition: compiled
+  automated_scope: 'When the `data-subject-rights` pattern pack has been applied, its generated restriction
+    test file is present, untouched and its fixtures wired: after restriction of a synthetic subject,
+    the project''s processing paths refuse to use the data other than storing it. The generated tests
+    were not run by the collector.'
+  human_review: Whether every processing path honours the restriction, including exports and downstream
+    jobs; the exceptions in Art.18(2). A passing test shows the tested paths refuse for one subject.
+  mappings:
+  - id: Art.18(1).m1
+    collector: pattern_applied
+    verification: unverified
+    role: required
+    suggest: true
+    rationale: The data-subject-rights pack writes a restriction test. Presence of its untouched, wired
+      file shows the starting aid was used, not that the tests ran or that every path refuses.
+    params:
+      pack: data-subject-rights
+      label: data-subject-rights test pattern (restriction)
+- id: Art.19
+  practice: RIGHTS
+  title: Telling recipients about corrections, erasure, restriction
+  paraphrase: The controller must tell each recipient of the data about any correction, erasure or restriction,
+    unless that is impossible or takes disproportionate effort, and must tell the person who those recipients
+    are if asked.
+  source_sha256: db0a98af74514c8a47f65e9d08f1d754049290dffb1cc585104b1ba8132582ee
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Are recipients (vendors and others) told when data is corrected, erased or restricted, and
+      can the organisation list them for a person who asks?
+    look_for:
+    - vendors in the data map that receive personal data
+    - a step or job that forwards the request
+    - a record of who was told
+    gap_signs:
+    - vendors holding copies that are never told
+    - no list of recipients per person
+    reviewer_role: data protection officer
+  context:
+  - id: Art.19.c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.20(1)
+  practice: RIGHTS
+  title: Right to data portability
+  paraphrase: Where processing rests on consent or contract and is automated, a person may receive the
+    data they provided in a structured, commonly used, machine-readable format and have it passed to another
+    controller.
+  source_sha256: 0110c6e8b2600e6bca9b63082dccc8993eac40db998642c41f39fff2d3d9df4a
+  id_status: verified
+  disposition: compiled
+  automated_scope: 'When the `data-subject-rights` pattern pack has been applied, its generated export
+    test file is present, untouched and its fixtures wired: the export is machine-readable and holds only
+    that subject''s data. The generated tests were not run by the collector.'
+  human_review: Whether the processing meets the consent-or-contract and automated conditions; whether
+    the format is structured and commonly used; direct transfer to another controller. A passing test
+    shows one machine-readable export for one synthetic subject.
+  mappings:
+  - id: Art.20(1).m1
+    collector: pattern_applied
+    verification: unverified
+    role: required
+    suggest: true
+    rationale: The data-subject-rights pack writes an export test. Presence of its untouched, wired file
+      shows the starting aid was used, not that the tests ran or that the format suits portability.
+    params:
+      pack: data-subject-rights
+      label: data-subject-rights test pattern (access and export)
+- id: Art.21(1)
+  practice: RIGHTS
+  title: Right to object
+  paraphrase: A person may object, on grounds of their situation, to processing based on public task or
+    legitimate interests. The controller must stop unless it shows compelling legitimate grounds that
+    override the person's interests, or the processing serves legal claims.
+  source_sha256: cd3de93a8060696535d020e723e68aa41998d52dfc21754788923b0a95525632
+  id_status: verified
+  disposition: compiled
+  automated_scope: 'When the `data-subject-rights` pattern pack has been applied, its generated objection
+    test file is present, untouched and its fixtures wired: after an objection by a synthetic subject,
+    the project''s processing for that purpose stops. The generated tests were not run by the collector.'
+  human_review: Whether the balancing against compelling grounds was done by a person; which processing
+    the objection covers. A passing test shows the tested guard stops for one objection.
+  mappings:
+  - id: Art.21(1).m1
+    collector: pattern_applied
+    verification: unverified
+    role: required
+    suggest: true
+    rationale: The data-subject-rights pack writes an objection test. Presence of its untouched, wired
+      file shows the starting aid was used, not that the tests ran or that every purpose stops.
+    params:
+      pack: data-subject-rights
+      label: data-subject-rights test pattern (objection)
+- id: Art.21(2)
+  practice: RIGHTS
+  title: Objection to direct marketing
+  paraphrase: Where data is used for direct marketing, the person may object at any time, including to
+    related profiling.
+  source_sha256: 67bca677e7c27fb705ba68e5d6347ac77c4644c4cebd3d05778b18a5168204ee
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Can a person object to direct marketing at any time, and does an objection stop marketing
+      and profiling for marketing?
+    look_for:
+    - an opt-out route in each marketing channel
+    - a test that marketing sends stop after objection
+    gap_signs:
+    - opt-out takes effect only in one channel
+    - profiling for marketing continues
+    reviewer_role: data protection officer
+  context:
+  - id: Art.21(2).c1
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: The objection test is the nearest generated test but does not specifically cover marketing
+      channels; presence is context only.
+    params:
+      pack: data-subject-rights
+      label: data-subject-rights test pattern (objection)
+- id: Art.21(3)
+  practice: RIGHTS
+  title: Effect of objecting to direct marketing
+  paraphrase: After an objection to direct marketing, the data may no longer be processed for that purpose.
+  source_sha256: d58ec6ec417bc621c949f64aeb55928befd0e367ad2b2383763959611619cd70
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: After an objection to direct marketing, is the data excluded from every marketing use, including
+      lists exported to vendors?
+    look_for:
+    - a suppression list honoured by every sender
+    - vendors that receive marketing data in the data map
+    gap_signs:
+    - a vendor keeps sending from an old list
+    reviewer_role: data protection officer
+- id: Art.22(1)
+  practice: RIGHTS
+  title: Automated decisions with significant effect
+  paraphrase: A person has the right not to be subject to a decision based only on automated processing,
+    including profiling, that has legal effects or similarly significant effects on them. Paragraph 2
+    lists exceptions.
+  source_sha256: ff659e1e9ce272adea65ea015692c5897375a77e1685a74a28a53e946197943c
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Does any system make a solely automated decision that significantly affects a person, and
+      if so which exception applies?
+    look_for:
+    - a list of automated decisions affecting people
+    - the exception relied on, recorded
+    - a human review route
+    gap_signs:
+    - automated scoring that changes outcomes with no review route
+    - exception assumed, never recorded
+    reviewer_role: counsel or data protection officer
+- id: Art.22(3)
+  practice: RIGHTS
+  title: Safeguards for permitted automated decisions
+  paraphrase: Where an exception allows an automated decision, the controller must put safeguards in place,
+    at least a right to human intervention, to express a view, and to contest the decision.
+  source_sha256: c8a67f70e88a860f5afc9d43a223bef5efa3be556022e7c6311636691ac05916
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Where automated decisions are permitted, can a person obtain human intervention, give their
+      view and contest the decision?
+    look_for:
+    - an appeal route and who handles it
+    - tests that the route is reachable
+    gap_signs:
+    - no human reachable
+    - appeal answered by the same automated process
+    reviewer_role: counsel or data protection officer
+- id: Art.24(1)
+  practice: CONTROLLER
+  title: Responsibility of the controller
+  paraphrase: The controller must put in place suitable technical and organisational measures, considering
+    the nature, scope, context and purposes of processing and the risks to people, and be able to show
+    that processing follows the Regulation. The measures are reviewed and updated.
+  source_sha256: 5fa3613ce97ffab22a711cbec3abe7a0a85a6674c8df26fd04d5b3be33e047e1
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Are the measures proportionate to the risks of the processing, reviewed on a schedule, and
+      recorded so they can be shown?
+    look_for:
+    - the risk ratings in the register for personal-data systems
+    - review dates
+    - a policy owner
+    gap_signs:
+    - measures chosen once and never reviewed
+    - risk to individuals never rated
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.24(1).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.25(1)
+  practice: CONTROLLER
+  title: Data protection by design
+  paraphrase: When choosing how to process and while processing, the controller must apply measures such
+    as pseudonymisation that put the principles, like minimisation, into practice and protect people's
+    rights, with regard to state of the art, cost and risk.
+  source_sha256: ddfd7a174c8d5690d789a1d21653b7984b9e2f61c904ed2790f7082a5f493f4d
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Were data protection measures considered at design time, and can the team show what was
+      chosen for each personal-data system?
+    look_for:
+    - design records or decision records that mention personal data
+    - pseudonymisation or minimisation measures in the code
+    gap_signs:
+    - personal data features shipped with no design review
+    reviewer_role: security architect (with the data protection officer)
+  context:
+  - id: Art.25(1).c1
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: The privacy-controls pack writes tests for purpose, retention, consent withdrawal and logs.
+      Presence is context about design-time controls, not a statement that design was reviewed.
+    params:
+      pack: privacy-controls
+      label: privacy-controls test patterns
+- id: Art.25(2)
+  practice: CONTROLLER
+  title: Data protection by default
+  paraphrase: By default only the personal data needed for each specific purpose is processed, in amount,
+    extent, storage period and accessibility. Data must not be made available to an indefinite number
+    of people without the person's action.
+  source_sha256: 91e76fd1ad90d0484f4f92b40911cdcb565335dbd928195863746b694b63f520
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: 'Are the defaults the most protective ones: minimal fields, short retention, no wide visibility
+      without the person''s action?'
+    look_for:
+    - default settings reference
+    - a test that a new account's data is not visible to others by default
+    gap_signs:
+    - public-by-default profiles
+    - defaults chosen for convenience
+    reviewer_role: security architect (with the data protection officer)
+  context:
+  - id: Art.25(2).c1
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: The cross-tenant pattern tests that one account cannot read another's objects, a fact about
+      default visibility. Presence shows the aid was used, not which routes are covered.
+    params:
+      pack: cross-tenant-object-auth
+      label: cross-tenant object authorization pattern
+- id: Art.28(1)
+  practice: CONTROLLER
+  title: Using processors with sufficient guarantees
+  paraphrase: When another party processes data on the controller's behalf, the controller may use only
+    processors that give sufficient guarantees of suitable measures meeting the Regulation and protecting
+    people's rights.
+  source_sha256: 6b74897fe3e59bcceeb02a3a5b03c206272525dd3352b03dde35d638741fa027
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: For every outside processor in the data map, was its suitability assessed and is the assessment
+      recorded?
+    look_for:
+    - vendors in the data map that receive personal-data flows
+    - due diligence records
+    - results of `rr check data-map` for processors
+    gap_signs:
+    - a vendor receiving personal data with no assessment
+    - new vendors added with no review
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.28(1).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.28(3)
+  practice: CONTROLLER
+  title: Processor contract
+  paraphrase: Processing by a processor must be governed by a binding contract or other legal act that
+    sets subject matter, duration, nature, purpose, data types and categories of people, and requires
+    processing only on documented instructions, confidentiality, security, help with rights and assessments,
+    return or deletion at the end, and audit information.
+  source_sha256: c5cdb8de0a7c511564734090490b5fcefd8ec0dbc3046d42b6d4369a83736a7a
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: For each processor that receives personal data, is there a contract with these terms, and
+      does the data map point to it?
+    look_for:
+    - '`processor_agreement_ref` on each vendor that receives a flow from a personal-data system (checked
+      for presence by `rr check data-map`)'
+    - the contract itself, read by counsel
+    gap_signs:
+    - a vendor with a missing or placeholder reference
+    - a reference to a contract that lacks the required terms
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.28(3).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` requires a `processor_agreement_ref` for each vendor that receives
+      a flow from a personal-data system when the regime lists processor agreements. It checks a pointer
+      is present, never that the contract is adequate. No collector reports that yet.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.30(1)
+  practice: CONTROLLER
+  title: Records of processing activities
+  paraphrase: Each controller must keep a written record of its processing that states who the controller
+    is, the purposes, the categories of people and data, recipients, transfers abroad, planned erasure
+    times where possible, and a general description of security measures.
+  source_sha256: 513a83ff0edf5b0db6a624f0d9431d126ee01e7bb3fd886713262fe4108bbff2
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Does a current record of processing exist, and is the data map consistent with it?
+    look_for:
+    - the data map `privacy:` section with purposes, regions, retention and vendors
+    - the organisation's own record of processing
+    - a review date
+    gap_signs:
+    - a record that omits systems that appear in the data map
+    - a data map treated as the record with no owner or review
+    reviewer_role: data protection officer
+  context:
+  - id: Art.30(1).c1
+    collector: files_present
+    verification: unverified
+    rationale: The data map holds most of the items this article lists (purposes, categories, recipients,
+      regions, retention). Whether it is the record, and whether it is complete, is for the organisation
+      to decide; only the file's presence is shown.
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.32(1)
+  practice: SECURITY
+  title: Security of processing
+  paraphrase: Controller and processor must implement technical and organisational measures that give
+    a level of security fitting the risk, which may include pseudonymisation and encryption, ongoing confidentiality,
+    integrity, availability and resilience, timely restoration after an incident, and regular testing
+    of the measures.
+  source_sha256: 0817b409c5a2863cc5d64cb5e2663a4cd6206f36b0c64d15677236dffe3ced6b
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Is the security level appropriate to the risk of the personal data, and is there regular
+      testing that shows it?
+    look_for:
+    - risk register rows for personal-data systems rated and covered by tests
+    - access control tests
+    - a log test showing no personal values leak
+    - backup restore tests
+    gap_signs:
+    - personal-data systems with no risk row
+    - measures never tested
+    - encryption stated but unverified
+    reviewer_role: security architect (with the data protection officer)
+  context:
+  - id: Art.32(1).c1
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: The logs test shows synthetic personal values do not reach captured logs, one confidentiality
+      fact. Presence is context only.
+    params:
+      pack: privacy-controls
+      label: privacy-controls test pattern (no personal data in logs)
+  - id: Art.32(1).c2
+    collector: pattern_applied
+    verification: unverified
+    suggest: true
+    rationale: Cross-tenant tests show one account cannot read another's objects. Presence is context
+      only.
+    params:
+      pack: cross-tenant-object-auth
+      label: cross-tenant object authorization pattern
+- id: Art.33(1)
+  practice: SECURITY
+  title: Notifying the authority of a breach
+  paraphrase: After a personal data breach, the controller must notify the supervisory authority without
+    undue delay and where feasible within 72 hours of becoming aware, unless the breach is unlikely to
+    put people at risk. Late notification needs reasons.
+  source_sha256: 3227cca086276e204e65f55991a351b2214cc7c53e93e08ba6897e5fb62cd67a
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Is there a tested incident process that decides within the deadline whether to notify and
+      who does it?
+    look_for:
+    - an incident response plan naming roles and the notification clock
+    - an exercise or past incident record
+    gap_signs:
+    - no named owner for notification
+    - process never exercised
+    reviewer_role: counsel or data protection officer
+- id: Art.33(3)
+  practice: SECURITY
+  title: Content of the notification
+  paraphrase: The notification must describe the nature of the breach, with categories and approximate
+    numbers of people and records, give contact details, describe likely consequences, and describe measures
+    taken or proposed.
+  source_sha256: d5b89c21f1d3bf14769b12df258b094413d1d03c5969447c86c79b2e42688e48
+  id_status: verified
+  disposition: out_of_scope
+  reason: This is a document written by people during an incident. No file, test or check in a repository
+    can show it is adequate.
+  approver: PENDING
+- id: Art.33(5)
+  practice: SECURITY
+  title: Documenting breaches
+  paraphrase: The controller must document every personal data breach, with the facts, effects and remedial
+    action, so the authority can verify compliance.
+  source_sha256: 270ec89f21046e69502f6ee375989a207085309c8779bc560526227db2a79c1d
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Does a breach register exist and is every incident recorded in it, including those not notified?
+    look_for:
+    - a breach register with dates, facts, effects, actions
+    - entries for non-notified incidents
+    gap_signs:
+    - only notified breaches recorded
+    reviewer_role: data protection officer
+  context:
+  - id: Art.33(5).c1
+    collector: files_present
+    verification: unverified
+    rationale: A file whose name suggests a breach or incident register is a fact for the reviewer; its
+      name says nothing about completeness.
+    params:
+      label: breach or incident register files
+      any_of:
+      - '*breach*register*'
+      - '*incident*register*'
+      - '*breach*log*'
+- id: Art.34(1)
+  practice: SECURITY
+  title: Telling people about a high-risk breach
+  paraphrase: When a breach is likely to cause a high risk to people, the controller must tell them without
+    undue delay, in clear language. Exceptions cover protected data, mitigated risk, and disproportionate
+    effort with a public notice instead.
+  source_sha256: 9150d9622ad393f277523e9afaed24660a72d3bd77215d5244302ec895b82c5f
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Is there a way to identify the affected people and tell them quickly when a breach is high
+      risk?
+    look_for:
+    - a query or process that lists affected subjects
+    - a communication template
+    - criteria for high risk
+    gap_signs:
+    - no way to find which people were affected
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.34(1).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.35(1)
+  practice: ASSESSMENT
+  title: Impact assessment for high-risk processing
+  paraphrase: Where processing, especially with new technology, is likely to result in a high risk to
+    people, the controller must assess the impact on personal data protection before processing starts.
+    One assessment may cover similar operations.
+  source_sha256: 92195832a13ab8e13b96e7aafe8f18df2aeb7ada6d23b1ed993154269a542ec8
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: For processing likely to be high risk, was an impact assessment done before launch, and
+      does the data map point to it (`assessment_ref`)?
+    look_for:
+    - '`assessment_ref` on systems with special categories (presence checked by `rr check data-map`)'
+    - the assessment itself, read by the data protection officer
+    - triggers that start an assessment
+    gap_signs:
+    - a placeholder reference
+    - assessment done after launch
+    - no list of what triggers one
+    reviewer_role: data protection officer
+  context:
+  - id: Art.35(1).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` requires an `assessment_ref` when special categories are set and the
+      regime asks for an assessment. It checks a pointer is present, never that the assessment is adequate.
+      No collector reports that yet.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.35(3)
+  practice: ASSESSMENT
+  title: Cases that require an assessment
+  paraphrase: An assessment is required in particular for systematic and extensive profiling with significant
+    effects, large-scale processing of special categories or criminal data, and large-scale systematic
+    monitoring of public areas.
+  source_sha256: 41db66409cc37d1e0af6189536e4672ea7dcc76a2e7d3919fa13ecd5e836155d
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Has each system been checked against these cases, and are the outcomes recorded?
+    look_for:
+    - a screening record per system
+    - special-category systems in the data map
+    gap_signs:
+    - no screening performed
+    - large-scale special-category processing with no assessment
+    reviewer_role: data protection officer
+  context:
+  - id: Art.35(3).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.35(7)
+  practice: ASSESSMENT
+  title: Content of an assessment
+  paraphrase: An assessment must at least describe the processing and its purposes, assess necessity and
+    proportionality, assess risks to people, and set out measures to address them, including safeguards
+    and security.
+  source_sha256: f527b70294f92999b9f368173efe97b2b73ad5a9d6f644eb0504d45eda279b32
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Does each assessment contain these four parts, and do the measures it lists exist in the
+      code and tests?
+    look_for:
+    - assessment documents with the four parts
+    - measures cross-referenced to register rows and tests
+    gap_signs:
+    - an assessment that lists measures nobody implemented
+    reviewer_role: data protection officer
+- id: Art.37(1)
+  practice: ASSESSMENT
+  title: When a data protection officer is required
+  paraphrase: A data protection officer must be designated by public bodies, and by controllers or processors
+    whose core activities involve regular and systematic large-scale monitoring or large-scale processing
+    of special categories or criminal data.
+  source_sha256: 8696377b25577eb622fe17d9354a159fd5273010ec85917d7b7db9b9b38d2a61
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Has someone determined whether a data protection officer is required, and if so is one designated?
+    look_for:
+    - a recorded determination
+    - the designation record
+    gap_signs:
+    - no determination recorded
+    reviewer_role: counsel or data protection officer
+- id: Art.37(5)
+  practice: ASSESSMENT
+  title: Qualities of the data protection officer
+  paraphrase: The officer is chosen for professional qualities, in particular expert knowledge of data
+    protection law and practice and the ability to fulfil the tasks.
+  source_sha256: deb67e1af3d636599bcac071120a0e1419a03ed80f4e6f96558ad3702e5e8eb8
+  id_status: verified
+  disposition: out_of_scope
+  reason: This is about a person's qualifications and appointment. Software cannot speak to it.
+  approver: PENDING
+- id: Art.37(7)
+  practice: ASSESSMENT
+  title: Publishing the officer's contact details
+  paraphrase: The controller or processor must publish the officer's contact details and send them to
+    the supervisory authority.
+  source_sha256: aaa15652fe117bcce0d27d9d314f762d2cbff22462ba9d9d68f9d7c38835e34e
+  id_status: verified
+  disposition: out_of_scope
+  reason: Publication and notification to an authority are organisational acts outside the repository.
+  approver: PENDING
+- id: Art.44
+  practice: TRANSFERS
+  title: General principle for transfers abroad
+  paraphrase: Personal data may go to a country outside the EU or to an international organisation only
+    if the conditions in this chapter are met by controller and processor, so that the level of protection
+    is not undermined, including onward transfers.
+  source_sha256: 0c51e1c471058d32bbc810871b13a1aaf64037eb5d2d04f66b14d5281c4734a4
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: For every flow of personal data to a recipient or system outside the allowed regions, is
+      a transfer mechanism recorded?
+    look_for:
+    - '`allowed_regions` and the region of each system and vendor in the data map'
+    - '`transfer_ref` on each flow that leaves the allowed regions (presence checked by `rr check data-map`)'
+    - onward transfers by vendors
+    gap_signs:
+    - a vendor with a region outside the allowed list and no transfer reference
+    - region fields left blank
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.44.c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` fails a flow from a personal-data system to a vendor outside `allowed_regions`
+      unless a `transfer_ref` is set. It compares region strings exactly and never judges the mechanism.
+      No collector reports that yet.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'
+- id: Art.46(1)
+  practice: TRANSFERS
+  title: Transfers with appropriate safeguards
+  paraphrase: Without an adequacy decision, a transfer is allowed only if the controller or processor
+    provides appropriate safeguards and people have enforceable rights and effective remedies.
+  source_sha256: dc1df9fca6ce23eca65082f3063bc0afe8d74bb661a31991cbec183130063010
+  id_status: verified
+  disposition: judgment
+  rubric:
+    question: Where there is no adequacy decision, which safeguard covers each transfer, and was its effectiveness
+      for the destination assessed?
+    look_for:
+    - the safeguard named by the transfer reference
+    - a transfer impact assessment where the safeguard needs one
+    gap_signs:
+    - standard clauses signed but destination law never assessed
+    reviewer_role: counsel or data protection officer
+  context:
+  - id: Art.46(1).c1
+    collector: files_present
+    verification: unverified
+    rationale: '`rr check data-map` reads the `privacy:` section of this file. No collector reports that
+      check''s result yet (see notes in pack.yaml), so only the file''s presence is shown here, as a fact.'
+    params:
+      label: the project's data map file
+      any_of:
+      - riskrated.data.yaml
+      - '*/riskrated.data.yaml'

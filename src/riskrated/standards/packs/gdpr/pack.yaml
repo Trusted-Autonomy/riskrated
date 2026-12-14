@@ -1,0 +1,160 @@
+# GDPR (Regulation (EU) 2016/679) pack for riskrated. Data only. Provisional v1 pack schema.
+# UNVERIFIED: no data protection officer or counsel has reviewed the mappings, paraphrases or rubrics (status below).
+# Clause ids were matched by an AI agent against gdpr-info.eu (unofficial), NOT against EUR-Lex (see id_verification).
+schema: rr-standard-pack
+schema_version: 1
+schema_status: provisional
+id: gdpr
+version: 0.1.0
+title: GDPR - Regulation (EU) 2016/679 (selected articles)
+short_title: GDPR (selected articles)
+status: unreviewed-draft
+owner: riskrated maintainers
+authority: European Union (Regulation (EU) 2016/679 of 27 April 2016, the General Data Protection Regulation)
+edition: Regulation (EU) 2016/679, text as published at gdpr-info.eu on 2026-11-30 (not EUR-Lex)
+clause_id_pattern: ^Art\.[0-9]{1,2}(\([0-9]{1,2}\))?(\([a-z]\))?$
+source:
+  url: https://gdpr-info.eu/
+  document_sha256: e24fc51965cc46e0358459f259cb2e0361e33853a9353cf6d2b4be224381f6e6
+  retrieved_on: '2026-11-30'
+  licence_note: 'The regulation is public law, so paraphrasing it needs no licence. This pack stores no
+    regulation text: it paraphrases, and keeps a letters-only fingerprint of each paragraph or point.
+    document_sha256 is the sha256 of the visible text of the 26 article pages (Art. 5, 6, 7, 9, 12 to
+    22, 24, 25, 28, 30, 32 to 35, 37, 44, 46) fetched from https://gdpr-info.eu/art-<n>-gdpr/ and concatenated
+    in article order, whitespace collapsed; it identifies what was read, it does not prove the text is
+    the official one. The official text (EUR-Lex, https://eur-lex.europa.eu/eli/reg/2016/679/oj) could
+    not be fetched from the machine that built this pack.'
+id_verification:
+  status: verified
+  method: 'An AI agent fetched the 26 article pages above from gdpr-info.eu, an unofficial transcription,
+    and matched every clause id (article, paragraph number and point letter) in this ledger against the
+    numbering of those pages: top-level paragraphs and lettered points were counted from the page markup,
+    and the source_sha256 of each clause was computed from the matching paragraph or point. Art. 16, 19
+    and 44 are single-paragraph articles here and so carry no paragraph number. The numbering was NOT
+    compared with EUR-Lex or the Official Journal, so it is verified against a secondary source only;
+    counsel or a data protection officer should confirm it against the Official Journal before anyone
+    relies on it. Paraphrase content, rubrics and mappings are unverified regardless.'
+  verified_by: AI agent, not a practitioner (against gdpr-info.eu only, not EUR-Lex)
+  verified_on: '2026-11-30'
+review:
+  practitioner_review: none
+  initial_reviewer: the owner (decision of 2026-11-30)
+  independent: false
+  note: 'The owner is the initial reviewer. That is NOT an independent review: the owner designed this
+    pack and the code it maps to. A data protection officer or counsel has NOT reviewed it. Until one
+    does, every compiled mapping and every judgment rubric is UNVERIFIED, every out_of_scope approver
+    is PENDING, and no report may say a project is reviewed for, or compliant with, GDPR.'
+default_scoring: impact-led-v2
+source_inventory:
+  count: 54
+  ids:
+  - Art.5(1)(a)
+  - Art.5(1)(b)
+  - Art.5(1)(c)
+  - Art.5(1)(d)
+  - Art.5(1)(e)
+  - Art.5(1)(f)
+  - Art.5(2)
+  - Art.6(1)
+  - Art.6(4)
+  - Art.7(1)
+  - Art.7(2)
+  - Art.7(3)
+  - Art.7(4)
+  - Art.9(1)
+  - Art.9(2)
+  - Art.12(1)
+  - Art.12(2)
+  - Art.12(3)
+  - Art.13(1)
+  - Art.13(2)
+  - Art.14(1)
+  - Art.14(2)
+  - Art.15(1)
+  - Art.15(3)
+  - Art.16
+  - Art.17(1)
+  - Art.17(2)
+  - Art.18(1)
+  - Art.19
+  - Art.20(1)
+  - Art.21(1)
+  - Art.21(2)
+  - Art.21(3)
+  - Art.22(1)
+  - Art.22(3)
+  - Art.24(1)
+  - Art.25(1)
+  - Art.25(2)
+  - Art.28(1)
+  - Art.28(3)
+  - Art.30(1)
+  - Art.32(1)
+  - Art.33(1)
+  - Art.33(3)
+  - Art.33(5)
+  - Art.34(1)
+  - Art.35(1)
+  - Art.35(3)
+  - Art.35(7)
+  - Art.37(1)
+  - Art.37(5)
+  - Art.37(7)
+  - Art.44
+  - Art.46(1)
+groups:
+- id: GDPR
+  title: Regulation (EU) 2016/679 (General Data Protection Regulation), selected articles
+practices:
+- id: PRINCIPLES
+  group: GDPR
+  title: Principles relating to processing (Art.5)
+- id: LAWFULNESS
+  group: GDPR
+  title: Lawfulness, consent and special categories (Art.6, 7, 9)
+- id: RIGHTS
+  group: GDPR
+  title: Transparency and data subject rights (Art.12 to 22)
+- id: CONTROLLER
+  group: GDPR
+  title: Controller and processor duties (Art.24, 25, 28, 30)
+- id: SECURITY
+  group: GDPR
+  title: Security and breach handling (Art.32 to 34)
+- id: ASSESSMENT
+  group: GDPR
+  title: Impact assessment and data protection officer (Art.35, 37)
+- id: TRANSFERS
+  group: GDPR
+  title: Transfers to third countries (Art.44, 46)
+non_claims:
+- riskrated is an aid for software auditors and operations auditors. It reports evidence against checks
+  the project states. It does not certify, attest or claim that anyone complies with the GDPR, and this
+  is not legal advice. A clean result never means the project meets the GDPR.
+- 'This pack covers a chosen subset of the Regulation: Art. 5, 6, 7, 9, 12 to 22 (selected paragraphs),
+  24, 25, 28, 30, 32 to 35, 37, 44 and 46. The other articles (for example Art. 8, 10, 11, 23, 26, 27,
+  29, 31, 36, 38 to 43, 45, 47 onwards and the recitals) have no ledger entry and nothing is claimed about
+  them. Within an article, paragraphs not listed are not covered either.'
+- The ledger keeps no copy of the regulation. Paraphrases are riskrated's own words, written from the
+  text at gdpr-info.eu, and may be wrong or incomplete. Counsel or a data protection officer must check
+  each one against the Official Journal.
+- Nothing a model produces is evidence here. A scaffolded test is not evidence until a person has wired
+  and reviewed it, and a passing generated test shows only what the test does, for a synthetic subject,
+  in the systems its spec lists.
+- A `compiled` clause means a riskrated mechanism produces a fact about it, not that the clause is satisfied.
+  Only the generated-test mappings (`pattern_applied`) are expressed here, and they report that a generated
+  file is present, untouched and wired. They do not run the tests.
+- 'The data-map `privacy:` checks (`rr check data-map`: label, legal-basis pointer, retention, processor
+  agreement pointer, transfer pointer, assessment pointer, rights mapped to register rows) are NOT expressed
+  as compiled mappings. The standards engine has no collector that reports their result, so clauses that
+  rest on them (for example Art. 6(1), 28(3), 35(1), 44) are judgment with a supporting `files_present`
+  fact about the data map file. Those checks verify that a pointer is present and never what it points
+  to. [GAP] A collector such as `data_map_privacy` would let those clauses become compiled; it is not
+  built.'
+- Statements about what each article requires are paraphrases checked against an unofficial transcription
+  only. Anything about adequacy, fairness, lawfulness, necessity, proportionality, security sufficiency
+  or a data protection officer's duties is for a person. Regime-specific content for other laws (UK GDPR,
+  CCPA/CPRA, LGPD) is not in this pack; other laws are added as regime data, not here.
+- The pattern packs `data-subject-rights` and `privacy-controls` are named in the compiled mappings. If
+  a pack of that name is not installed, the collector reports "not applied" and suggests `rr pattern apply`,
+  which fails until the pack exists. [UNVERIFIED] their presence in your install.

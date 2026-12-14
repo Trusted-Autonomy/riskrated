@@ -1,0 +1,11 @@
+{
+  "id": "req-orphan-tag",
+  "description": "a test is tagged req:REQ-9 but REQ-9 does not exist",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "red",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

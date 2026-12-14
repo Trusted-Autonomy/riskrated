@@ -1,0 +1,11 @@
+{
+  "id": "head-baseline-hand-edited",
+  "description": "head baseline value edited without its hash",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

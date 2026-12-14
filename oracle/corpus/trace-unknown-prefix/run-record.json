@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "tool_version": "0.0.1",
+  "git_sha": null,
+  "config_sha256": "7821d034b28d4a474013d769c6e0c70e82e72b42f390c824a8fd27e78912b52e",
+  "register_sha256": "f3a943b21c0a075682869a449c6fc344f4be3caebf25407a34f38739efc942a9",
+  "started_at": "2026-10-21T00:00:00Z",
+  "layers": [
+    {
+      "name": "verification",
+      "kind": "pytest",
+      "command": [
+        "x"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "summary": "frozen",
+      "elapsed_s": 0.1,
+      "output_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "validation",
+      "kind": "manifest",
+      "command": [
+        "x"
+      ],
+      "status": "not-run",
+      "exit_code": null,
+      "summary": "frozen",
+      "elapsed_s": 0.1,
+      "output_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}

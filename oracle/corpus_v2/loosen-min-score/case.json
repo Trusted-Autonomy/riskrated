@@ -1,0 +1,11 @@
+{
+  "id": "loosen-min-score",
+  "description": "min_score 12 -> 20",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

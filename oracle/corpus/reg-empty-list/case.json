@@ -1,0 +1,9 @@
+{
+  "id": "reg-empty-list",
+  "description": "register is []",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "trace-case-mismatch",
+  "description": "citation differs from the real file name only by case",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "red"
+  }
+}

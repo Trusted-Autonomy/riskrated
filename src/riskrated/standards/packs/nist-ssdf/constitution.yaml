@@ -1,0 +1,683 @@
+# Clause ledger for the nist-ssdf pack. Every clause has exactly one disposition:
+#   compiled     -> mapped to real riskrated collectors (every mapping here is UNVERIFIED)
+#   judgment     -> a human answers a rubric; riskrated shows facts, never a verdict
+#   out_of_scope -> software cannot speak to it; reason + approver recorded (approver PENDING)
+# Paraphrases are written in our own words. source_sha256 is a letters-only fingerprint of the NIST
+# task statement (see riskrated.standards.loader.passage_fingerprint).
+schema: rr-standard-constitution
+schema_version: 1
+pack: nist-ssdf
+clauses:
+  # ---------------------------------------------------------------- PO.1
+  - id: PO.1.1
+    practice: PO.1
+    title: "Security requirements for development infrastructure and processes"
+    paraphrase: "Write down what security the organisation's development infrastructure and processes must provide, and keep that list current."
+    source_sha256: "9d7cab26aeca01c3d5226f3f7b2b8145d198d40f3333ad7864b8106861b14dba"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is there a maintained statement of the security requirements that the build, test, release and hosting infrastructure and the development process must meet?"
+      look_for:
+        - "a security policy or requirements document for the development environment, with an owner and a review date"
+        - "evidence the document was updated after a change in tooling or threat picture"
+      gap_signs:
+        - "requirements exist only for the product, none for how it is built and released"
+        - "the document is older than the last major tooling change"
+      reviewer_role: "security lead or engineering manager"
+    context:
+      - {id: PO.1.1.c1, collector: files_present, verification: unverified, rationale: "A security policy file is a fact worth showing the reviewer; its presence says nothing about its quality.", params: {label: "security policy or process docs", any_of: ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md", "docs/*security*policy*", "docs/*development*security*"]}}
+  - id: PO.1.2
+    practice: PO.1
+    title: "Security requirements for the software being developed"
+    paraphrase: "Write down the security requirements the organisation's own software must meet, and keep them current."
+    source_sha256: "c535597e604ab21883ecdc629246d1db595cdeeace65eae5fe1b4bdf38448d8f"
+    id_status: verified
+    disposition: compiled
+    automated_scope: "Shows that a requirements file is configured and loads, that the risk register is rated, and that locked decisions cite requirements the file defines. It does not judge whether the requirements are complete or security-relevant."
+    human_review: "Whether the documented requirements cover the software's real security needs, and whether they are kept current as the software changes."
+    mappings:
+      - {id: PO.1.2.m1, collector: requirements_file, role: required, suggest: true, verification: unverified, rationale: "Requirement ids are the unit riskrated links decisions and tests to; without a requirements file there is nothing to link."}
+      - {id: PO.1.2.m2, collector: register_rows, role: required, suggest: false, verification: unverified, rationale: "The rated risk register is where riskrated records what the software must protect."}
+      - {id: PO.1.2.m3, collector: requirement_links, role: supporting, suggest: false, verification: unverified, rationale: "Decisions that cite requirements show the requirements are used, not just written."}
+  - id: PO.1.3
+    practice: PO.1
+    title: "Requirements communicated to commercial component suppliers"
+    paraphrase: "Tell every third party that supplies commercial components for reuse what security requirements apply to them."
+    source_sha256: "cd9e74b116f5c56a7d061632301b3d563d07955e7cc4d4ab45325cf16ab1c6fa"
+    id_status: verified
+    disposition: out_of_scope
+    reason: "A procurement and supplier-management activity. Nothing in the code, tests, decisions or risk register shows what was said to a supplier."
+    approver: PENDING
+  # ---------------------------------------------------------------- PO.2
+  - id: PO.2.1
+    practice: PO.2
+    title: "Roles and responsibilities across the life cycle"
+    paraphrase: "Define roles, or adjust existing ones, so every part of the development life cycle has an owner, and review them periodically."
+    source_sha256: "d1981d3f4c87a9522ec51d1d36e6a675ad0fd52bb4fb95dcc73f5caf3959fbc1"
+    id_status: verified
+    disposition: out_of_scope
+    reason: "An organisational design activity. Ownership files such as CODEOWNERS are a fact about review routing, not evidence that roles cover the life cycle."
+    approver: PENDING
+  - id: PO.2.2
+    practice: PO.2
+    title: "Role-based security training"
+    paraphrase: "Give the people in secure-development roles training for those roles, and review their proficiency and the training over time."
+    source_sha256: "cb718c5ef0bdf89f6fbf3576ae65371feda4a697960ca95d90469b2ec1ada8a4"
+    id_status: verified
+    disposition: out_of_scope
+    reason: "Personnel training records are not in the code, tests, decisions or risk register."
+    approver: PENDING
+  - id: PO.2.3
+    practice: PO.2
+    title: "Management commitment to secure development"
+    paraphrase: "Get senior management or an authorising official to commit to secure development and make that commitment known to everyone with a development role."
+    source_sha256: "37164c9c3141f39cfbc5047441d9db8d4440039795c5b0dd1fbcc185d76f3e95"
+    id_status: verified
+    disposition: out_of_scope
+    reason: "A governance act. No repository artefact can show it."
+    approver: PENDING
+  # ---------------------------------------------------------------- PO.3
+  - id: PO.3.1
+    practice: PO.3
+    title: "Toolchain composition and integration"
+    paraphrase: "Decide which tools or kinds of tool each toolchain must or should include to reduce identified risks, and how they fit together."
+    source_sha256: "d2d852ec02437eddeab8415fdf191e8d87aa650de39ccc871c652379dcd0e534"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is it written down which tools (analysis, testing, dependency checks, signing) each toolchain must include, tied to the risks they address?"
+      look_for:
+        - "a toolchain specification or CI definition that names the required checks"
+        - "a link from each required tool to a risk it mitigates"
+      gap_signs:
+        - "tools were added ad hoc with no statement of what risk each addresses"
+        - "CI runs checks that are not the ones the organisation said it needs"
+      reviewer_role: "engineering manager or build/release engineer"
+    context:
+      - {id: PO.3.1.c1, collector: files_present, verification: unverified, rationale: "CI configuration is where the toolchain is declared in code.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
+      - {id: PO.3.1.c2, collector: files_present, verification: unverified, rationale: "Pinned dependency lock files show part of the toolchain is controlled.", params: {label: "dependency lock files", any_of: ["uv.lock", "poetry.lock", "Pipfile.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "go.sum"]}}
+  - id: PO.3.2
+    practice: PO.3
+    title: "Secure deployment and operation of tools"
+    paraphrase: "Follow recommended security practice when installing, running and maintaining the development tools and toolchains."
+    source_sha256: "0d3f2a686cbc0df93d35f9ddbd98c6264e3e965d056027df32c820b874a54712"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Are the tools and CI runners themselves deployed and maintained securely (least privilege, updated, access controlled)?"
+      look_for:
+        - "CI jobs run with scoped credentials and without long-lived secrets in the repository"
+        - "a process for updating the build tools and runners"
+      gap_signs:
+        - "CI uses broad shared credentials"
+        - "tool versions are unpinned or never updated"
+      reviewer_role: "build/release engineer or platform engineer"
+    context:
+      - {id: PO.3.2.c1, collector: files_present, verification: unverified, rationale: "CI configuration is the place to inspect tool permissions.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
+  - id: PO.3.3
+    practice: PO.3
+    title: "Tools produce artefacts of their security activity"
+    paraphrase: "Configure the tools so they leave artefacts showing they took part in the secure development practices the organisation defined."
+    source_sha256: "1f0edb0dfe200b6cab0311f3a3a10b019e09fef2ab5a90845f8f7f8a81d81733"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Do the tools leave retained, attributable records (run results, logs, reports) of the secure-development checks they performed?"
+      look_for:
+        - "run records or build logs kept for each release or merge"
+        - "the records identify the source revision and the check that produced them"
+      gap_signs:
+        - "results exist only as transient CI console output"
+        - "records cannot be tied to a specific revision"
+      reviewer_role: "build/release engineer"
+    context:
+      - {id: PO.3.3.c1, collector: run_record, verification: unverified, rationale: "A riskrated run record is one such artefact; the reviewer sees whether it exists and is current.", params: {}}
+  # ---------------------------------------------------------------- PO.4
+  - id: PO.4.1
+    practice: PO.4
+    title: "Criteria for software security checks"
+    paraphrase: "Define the criteria that software security checks must meet, and track them through the life cycle."
+    source_sha256: "0d9cbd44d3ec82ff3ceb05fd3955ac0707c3d99dd7d7ae92d8099a347965e95d"
+    id_status: verified
+    disposition: compiled
+    automated_scope: "Shows the coverage gate threshold, evidence layers and scoring model are configured, and that a control baseline records them and matches the live settings. It does not judge whether the chosen criteria are adequate."
+    human_review: "Whether the criteria (threshold, layers, scoring) are the right ones for the organisation's risk appetite, and who approved them."
+    mappings:
+      - {id: PO.4.1.m1, collector: gate_configured, role: required, suggest: true, verification: unverified, rationale: "The gate configuration is riskrated's statement of the criteria a check must meet."}
+      - {id: PO.4.1.m2, collector: baseline_current, role: required, suggest: true, verification: unverified, rationale: "The control baseline tracks those criteria over time so a loosening is visible."}
+  - id: PO.4.2
+    practice: PO.4
+    title: "Gathering and protecting information for the criteria"
+    paraphrase: "Put processes and mechanisms in place to collect and safeguard the information needed to show the criteria were met."
+    source_sha256: "82da931eb34f7787b9d95c9220e64511c0776c6544a7dcccad25bc22716ed79d"
+    id_status: verified
+    disposition: compiled
+    automated_scope: "Shows a run record exists, is well formed, and names the current config and register hashes. It does not show the record is stored somewhere tamper-resistant."
+    human_review: "Where run records and baselines are retained, who can alter them, and for how long."
+    mappings:
+      - {id: PO.4.2.m1, collector: run_record, role: required, suggest: true, verification: unverified, rationale: "The run record is the information riskrated gathers about which checks ran."}
+      - {id: PO.4.2.m2, collector: baseline_current, role: supporting, suggest: false, verification: unverified, rationale: "The baseline file is the safeguarded copy of the criteria."}
+  # ---------------------------------------------------------------- PO.5
+  - id: PO.5.1
+    practice: PO.5
+    title: "Separate and protect development environments"
+    paraphrase: "Keep each environment used in development separate from the others and protect it."
+    source_sha256: "03d5547c8fe5ac9d93211e147275f619c2c61b4d0b54d268961810d78d6c26fe"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Are development, build, test and production environments separated and each protected (network, identity, secrets)?"
+      look_for:
+        - "distinct configuration and credentials per environment"
+        - "no production data or credentials reachable from development or test"
+      gap_signs:
+        - "one set of secrets or one database shared across environments"
+        - "build runners that also hold production access"
+      reviewer_role: "platform engineer or operations auditor"
+    context:
+      - {id: PO.5.1.c1, collector: files_present, verification: unverified, rationale: "Environment and container definitions show how environments are declared.", params: {label: "environment and container definitions", any_of: ["Dockerfile", "docker-compose*.yml", "docker-compose*.yaml", ".env.example", "infra/*", "terraform/*"]}}
+  - id: PO.5.2
+    practice: PO.5
+    title: "Harden development endpoints"
+    paraphrase: "Secure and harden the machines developers, testers and builders use, with the effort based on risk."
+    source_sha256: "06176c0b5e93ef562bdda101448c7eb3e5943c7ee63d0ca9f1d6efaaab0aa190"
+    id_status: verified
+    disposition: out_of_scope
+    reason: "The state of people's workstations is not visible in the repository, tests, decisions or register."
+    approver: PENDING
+  # ---------------------------------------------------------------- PS.1
+  - id: PS.1.1
+    practice: PS.1
+    title: "Least-privilege access to all code"
+    paraphrase: "Store all code (source, executables and configuration-as-code) so only authorised people, tools and services can reach it, on a least-privilege basis."
+    source_sha256: "a8724a300405908c5689efdba1728d4b95f8a892bccbc921aeee1a1d24d733e6"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Who and what can read and change the code repositories and build outputs, and is that limited to what each needs?"
+      look_for:
+        - "repository permissions reviewed, with branch protection and required review on the default branch"
+        - "service accounts and CI tokens scoped to the repositories they need"
+      gap_signs:
+        - "broad write access, shared accounts or unreviewed direct pushes to the release branch"
+      reviewer_role: "security lead or operations auditor (needs hosting-platform access)"
+    context:
+      - {id: PS.1.1.c1, collector: files_present, verification: unverified, rationale: "A code owners file shows review routing is declared; it does not show enforcement.", params: {label: "code ownership", any_of: ["CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"]}}
+  # ---------------------------------------------------------------- PS.2
+  - id: PS.2.1
+    practice: PS.2
+    title: "Release integrity information for acquirers"
+    paraphrase: "Give anyone who acquires the software the information they need to verify it has not been altered (for example hashes or signatures)."
+    source_sha256: "61212b92cbd03ade28d1b497c456251d86888403963d446088c0169ced07d847"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Can a recipient verify a release artefact is the one the organisation built (signature, published hash, signed provenance)?"
+      look_for:
+        - "published checksums or signatures for each release, and a documented way to verify them"
+        - "signing keys held under the organisation's control, with a rotation process"
+      gap_signs:
+        - "releases carry no integrity information"
+        - "signing key stored where any developer or CI job can read it"
+      reviewer_role: "release engineer"
+    context:
+      - {id: PS.2.1.c1, collector: files_present, verification: unverified, rationale: "Checksum or signature files are the visible trace of release integrity information.", params: {label: "checksum or signature files", any_of: ["*.sig", "*.asc", "*.sha256", "SHA256SUMS*", "checksums*.txt"]}}
+  # ---------------------------------------------------------------- PS.3
+  - id: PS.3.1
+    practice: PS.3
+    title: "Archive each release and its supporting data"
+    paraphrase: "Securely archive the files and supporting data (integrity information, provenance) that must be kept for every release."
+    source_sha256: "63f292a85e45fe7fa6dffbe35f8517618af7a469c8ae8c3e5e11d98fd7f27051"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is each release, with its integrity and provenance data, archived somewhere access-controlled and retained for a defined period?"
+      look_for:
+        - "a retention rule for release artefacts and their build records"
+        - "the archive is access controlled and write-once or otherwise protected from alteration"
+      gap_signs:
+        - "releases can be rebuilt only from a moving branch"
+        - "no defined retention"
+      reviewer_role: "release engineer or operations auditor"
+  - id: PS.3.2
+    practice: PS.3
+    title: "Provenance data for release components"
+    paraphrase: "Collect, protect, keep up to date and share provenance data for every component in each release, for example as a software bill of materials."
+    source_sha256: "d7413b289c2b4ff36da273c02e3d0dce238261eb7e3cd7bc6a71ef0bde61c397"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is there a component inventory (such as an SBOM) for each release, generated by tooling and shared where appropriate?"
+      look_for:
+        - "a machine-readable component list produced in the release pipeline"
+        - "the list matches what was actually shipped"
+      gap_signs:
+        - "no inventory, or one maintained by hand and out of date"
+      reviewer_role: "release engineer"
+    context:
+      - {id: PS.3.2.c1, collector: files_present, verification: unverified, rationale: "SBOM files are the visible trace of provenance data.", params: {label: "SBOM files", any_of: ["sbom*.json", "*.cdx.json", "*.spdx.json", "bom.json", "sbom/*"]}}
+  # ---------------------------------------------------------------- PW.1
+  - id: PW.1.1
+    practice: PW.1
+    title: "Risk modelling of the software"
+    paraphrase: "Use some form of risk modelling (threat modelling, attack modelling, attack-surface mapping) to assess the software's security risk."
+    source_sha256: "21bc141a1df13f190e9e12e7fd01379f9652c45500b530397bf0f568f7ecf3e3"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Was the software's security risk modelled, and does the risk register reflect the result?"
+      look_for:
+        - "a threat model or attack-surface document that predates or accompanies the design"
+        - "register rows that trace to threats the model found, with impact ratings and a named rater"
+      gap_signs:
+        - "register rows were written from memory with no modelling input"
+        - "the model was never revisited after a major design change"
+      reviewer_role: "security architect"
+    context:
+      - {id: PW.1.1.c1, collector: files_present, verification: unverified, rationale: "Threat model documents are the visible trace of risk modelling.", params: {label: "threat model documents", any_of: ["docs/*threat*", "THREAT_MODEL*", "docs/*attack*surface*"]}}
+      - {id: PW.1.1.c2, collector: register_rows, verification: unverified, rationale: "The rated register is where riskrated holds the project's risk picture.", params: {}}
+  - id: PW.1.2
+    practice: PW.1
+    title: "Track security requirements, risks and design decisions"
+    paraphrase: "Keep track of, and keep current, the software's security requirements, its risks and its design decisions."
+    source_sha256: "5fa2dbb63d1d47af7b2eede847cfc6a0a9f79972867ce57aee8118a78f4d5fa2"
+    id_status: verified
+    disposition: compiled
+    automated_scope: "Shows a rated risk register exists, that locked decisions are tracked in a lock that matches the scanned code, and that locked decisions cite requirements. It does not judge whether the risks, requirements or decisions are the right ones."
+    human_review: "Whether the register covers the real risks, whether the decisions that matter are in the lock, and whether entries are maintained as the design changes."
+    mappings:
+      - {id: PW.1.2.m1, collector: register_rows, role: required, suggest: true, verification: unverified, rationale: "The register is riskrated's tracked record of risks."}
+      - {id: PW.1.2.m2, collector: requirement_links, role: required, suggest: true, verification: unverified, rationale: "Requirement links tie design decisions back to the requirements they serve."}
+      - {id: PW.1.2.m3, collector: decision_lock_current, role: supporting, suggest: true, verification: unverified, rationale: "The decision lock is riskrated's tracked record of design decisions in code."}
+  - id: PW.1.3
+    practice: PW.1
+    title: "Use standard security features and services"
+    paraphrase: "Where it makes sense, build in support for standard security features and services (logging, identity, access control, vulnerability management) rather than inventing proprietary ones."
+    source_sha256: "fd97f27d175f86d8158771983cd63307bbaac2d05a63e5ffaf5348b60871c389"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "For security functions such as authentication, authorisation, logging and cryptography, does the software use established libraries and services rather than custom implementations?"
+      look_for:
+        - "named, maintained libraries or platform services for each security function"
+        - "a recorded reason where a custom implementation was chosen"
+      gap_signs:
+        - "custom cryptography, custom session handling or hand-rolled authentication with no recorded reason"
+      reviewer_role: "security architect"
+  # ---------------------------------------------------------------- PW.2
+  - id: PW.2.1
+    practice: PW.2
+    title: "Design review against requirements and risks"
+    paraphrase: "Have someone qualified who was not involved in the design, and/or automated checks in the toolchain, review the design against the security requirements and known risks."
+    source_sha256: "98669423df5ee460258dad1f9beda47acbe05d6d3fa691ca6023ce86929f5d3b"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Was the design reviewed by a qualified person who was not part of it, or by automated checks, against the security requirements and risk information?"
+      look_for:
+        - "a recorded design review naming a reviewer other than the designer"
+        - "review findings and their resolution"
+      gap_signs:
+        - "only the designers reviewed the design"
+        - "review happened once, before major design changes"
+      reviewer_role: "security architect (independent of the design team)"
+    context:
+      - {id: PW.2.1.c1, collector: files_present, verification: unverified, rationale: "Design records show where reviews may be recorded.", params: {label: "design or decision records", any_of: ["docs/adr/*", "docs/decisions/*", "docs/design*", "docs/*architecture*"]}}
+      - {id: PW.2.1.c2, collector: files_present, verification: unverified, rationale: "Code owners show review routing.", params: {label: "code ownership", any_of: ["CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS"]}}
+  # ---------------------------------------------------------------- PW.4
+  - id: PW.4.1
+    practice: PW.4
+    title: "Acquire and maintain well-secured components"
+    paraphrase: "Acquire, and keep up to date, well-secured third-party components (libraries, modules, frameworks) for the software to reuse."
+    source_sha256: "4b9d52e90ab1b28635e38b8e9dbc7a55dda6da85d3d4eb1b52d4c320b6e43ba7"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Are third-party components chosen with security in mind and kept patched, with a way to know what is in use?"
+      look_for:
+        - "pinned dependency versions with a lock file"
+        - "an automated or scheduled process that proposes dependency updates"
+        - "a way to find all uses of a vulnerable component"
+      gap_signs:
+        - "unpinned dependencies"
+        - "components abandoned upstream and still used"
+      reviewer_role: "engineering lead"
+    context:
+      - {id: PW.4.1.c1, collector: files_present, verification: unverified, rationale: "Lock files show versions are controlled.", params: {label: "dependency lock files", any_of: ["uv.lock", "poetry.lock", "Pipfile.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "go.sum"]}}
+      - {id: PW.4.1.c2, collector: files_present, verification: unverified, rationale: "An update bot configuration shows updates are proposed automatically.", params: {label: "dependency update automation", any_of: [".github/dependabot.yml", ".github/dependabot.yaml", "renovate.json", ".renovaterc*"]}}
+  - id: PW.4.2
+    practice: PW.4
+    title: "In-house reusable components built securely"
+    paraphrase: "Where third-party components do not meet an internal need, build and maintain well-secured reusable components in-house following the normal life-cycle process."
+    source_sha256: "ec72d92585346282bac5f0c4de82dd1e3984807fb6cfa6b194f5bac6c9d7d059"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Are shared in-house components developed and maintained under the same secure-development process as products?"
+      look_for:
+        - "shared libraries have owners, tests and a release process"
+      gap_signs:
+        - "copy-pasted helper code with no owner"
+        - "shared components exempt from review and testing"
+      reviewer_role: "engineering lead"
+  - id: PW.4.4
+    practice: PW.4
+    title: "Verify third-party components against requirements"
+    paraphrase: "Check that acquired commercial, open-source and other third-party components meet the organisation's requirements throughout their life."
+    source_sha256: "40cab7331f779fb9fd36cdbaa4b3798fe05c29feadefb1aa1fae0e2b7d18b75f"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Are third-party components checked against the organisation's requirements when adopted and again over their life?"
+      look_for:
+        - "a record of the check made when a component is added"
+        - "recurring checks for vulnerabilities, licence and maintenance status"
+      gap_signs:
+        - "components added with no review"
+        - "no recurring check"
+      reviewer_role: "security lead"
+    context:
+      - {id: PW.4.4.c1, collector: files_present, verification: unverified, rationale: "Lock files are where adopted components become visible.", params: {label: "dependency lock files", any_of: ["uv.lock", "poetry.lock", "Pipfile.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "go.sum"]}}
+      - {id: PW.4.4.c2, collector: files_present, verification: unverified, rationale: "An SBOM lists adopted components.", params: {label: "SBOM files", any_of: ["sbom*.json", "*.cdx.json", "*.spdx.json", "bom.json", "sbom/*"]}}
+  # ---------------------------------------------------------------- PW.5
+  - id: PW.5.1
+    practice: PW.5
+    title: "Secure coding practices followed"
+    paraphrase: "Follow the secure coding practices that fit the languages and environment used, so the organisation's requirements are met."
+    source_sha256: "5de91a77e9edcc10c500af42ec7e979535102c3c42dc96a4fef9575e47bcf2ec"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is there a written secure-coding standard for the languages in use, and is it enforced by review or tooling?"
+      look_for:
+        - "a coding standard that names the language-specific risks (injection, unsafe deserialisation, memory safety, secrets handling)"
+        - "linters or analysers configured to enforce parts of it"
+      gap_signs:
+        - "no written standard"
+        - "a standard exists but no check enforces any part of it"
+      reviewer_role: "engineering lead or security champion"
+    context:
+      - {id: PW.5.1.c1, collector: files_present, verification: unverified, rationale: "Linter and hook configuration shows parts of a standard are enforced by tooling.", params: {label: "linter or hook configuration", any_of: [".pre-commit-config.yaml", "ruff.toml", ".ruff.toml", ".flake8", ".eslintrc*", "eslint.config.*", ".bandit", "bandit.yaml", ".semgrep*", "semgrep.yml"]}}
+  # ---------------------------------------------------------------- PW.6
+  - id: PW.6.1
+    practice: PW.6
+    title: "Build tools with security-improving features"
+    paraphrase: "Use compilers, interpreters and build tools that offer features which improve the security of what they produce."
+    source_sha256: "e51a61e6a7710c1279172ffc9cb1fdae3dcfda9eac877beeba68a2dd38853f17"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Do the chosen compilers, interpreters and build tools provide security-relevant features (hardening flags, reproducible builds, type and bounds checking)?"
+      look_for:
+        - "a record of the toolchain choice and why it was chosen"
+      gap_signs:
+        - "end-of-life compiler or interpreter versions in use"
+      reviewer_role: "build/release engineer"
+    context:
+      - {id: PW.6.1.c1, collector: files_present, verification: unverified, rationale: "CI and build definitions show which tools are used.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
+  - id: PW.6.2
+    practice: PW.6
+    title: "Approved configurations of build tool features"
+    paraphrase: "Decide which build-tool security features to use and how to configure each, then implement and keep using the approved configuration."
+    source_sha256: "a1cf287d1033b89136c2e10c91d50953fae754a5bd03688253efb2e6d6d5649c"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is there an approved configuration for the build tools' security features, and do builds actually use it?"
+      look_for:
+        - "the configuration is in version control and used by the release build"
+        - "a change to it needs review"
+      gap_signs:
+        - "release builds use locally chosen flags that differ from the approved set"
+      reviewer_role: "build/release engineer"
+    context:
+      - {id: PW.6.2.c1, collector: files_present, verification: unverified, rationale: "CI and build definitions show the configuration builds use.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
+  # ---------------------------------------------------------------- PW.7
+  - id: PW.7.1
+    practice: PW.7
+    title: "Decide whether to use code review and/or code analysis"
+    paraphrase: "Decide, per the organisation's definitions, whether code review (a person reads the code) and/or code analysis (tools find issues) will be used."
+    source_sha256: "b9d37634ae117feab69c8562e139e5b79cc958ad38074ee8a56e916b5ffa827b"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Has the organisation decided, in writing, which code must be reviewed by a person and which analysed by tools?"
+      look_for:
+        - "a review policy naming which changes need human review"
+        - "the analysis tools in use and the code they cover"
+      gap_signs:
+        - "review and analysis happen only by habit"
+        - "high-risk code is not distinguished from low-risk code"
+      reviewer_role: "engineering lead or security lead"
+    context:
+      - {id: PW.7.1.c1, collector: decision_scan, verification: unverified, rationale: "Shows whether riskrated's own decision analysis covers the source.", params: {}}
+      - {id: PW.7.1.c2, collector: files_present, verification: unverified, rationale: "Analyser configuration shows tools in use.", params: {label: "static analysis or hook configuration", any_of: [".pre-commit-config.yaml", ".github/workflows/codeql*.yml", ".bandit", "bandit.yaml", ".semgrep*", "semgrep.yml", "sonar-project.properties"]}}
+  - id: PW.7.2
+    practice: PW.7
+    title: "Perform review/analysis and triage the findings"
+    paraphrase: "Carry out the code review and/or analysis against the organisation's secure coding standards, and record and triage each finding and recommended fix in the team's tracker."
+    source_sha256: "aad6c3ba0bd1409d9bb21573f1e9ebd0431593ce10ca8701dddc434fa8ee618e"
+    id_status: verified
+    disposition: compiled
+    automated_scope: "Shows riskrated's decision analysis ran over the source without parse failures, and which guard-shaped decisions (deny, early-return, assert) sit outside every register row. It does not show the code was reviewed against a coding standard, or that findings were triaged."
+    human_review: "That reviews or analysis really took place against the organisation's standard, and that issues were recorded and triaged in the tracker."
+    mappings:
+      - {id: PW.7.2.m1, collector: decision_scan, role: required, suggest: true, verification: unverified, rationale: "A clean decision scan shows the code was analysed for its branching logic."}
+      - {id: PW.7.2.m2, collector: guards_in_register_scope, role: required, suggest: true, verification: unverified, rationale: "A guard no register row covers has not been through risk rating."}
+      - {id: PW.7.2.m3, collector: decision_lock_current, role: supporting, suggest: false, verification: unverified, rationale: "A current lock shows analysed decisions are tracked against change."}
+  # ---------------------------------------------------------------- PW.8
+  - id: PW.8.1
+    practice: PW.8
+    title: "Decide whether and how to test executable code"
+    paraphrase: "Decide whether executable-code testing is needed to find vulnerabilities earlier checks missed, and if so which kinds of testing to use."
+    source_sha256: "cd89c5a614d8ed8edfcdcdcc0885c75a67b08f4a2d2457b635390ac09772a334"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Has the organisation decided which kinds of executable testing (unit, integration, fuzzing, penetration, dynamic scanning) are required and for which risks?"
+      look_for:
+        - "a test strategy that names the test types and the risk each addresses"
+        - "the strategy matches the evidence layers configured in the gate"
+      gap_signs:
+        - "only one test type is used for every risk"
+        - "no test type exists for the highest-rated risks"
+      reviewer_role: "test lead or security lead"
+    context:
+      - {id: PW.8.1.c1, collector: gate_configured, verification: unverified, rationale: "Shows which evidence layers the gate requires.", params: {}}
+      - {id: PW.8.1.c2, collector: files_present, verification: unverified, rationale: "CI configuration shows which tests run automatically.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
+  - id: PW.8.2
+    practice: PW.8
+    title: "Scope, design, perform and document testing"
+    paraphrase: "Scope the testing, design the tests, run them and document the results, recording and triaging each issue found and recommended fix in the team's tracker."
+    source_sha256: "86bb438470801d73f0a74a1308f3e59a7a1b99f6946b197c4d512b7ce10e257c"
+    id_status: verified
+    disposition: compiled
+    automated_scope: "Shows which risk rows at or above the gate threshold cite tests in each layer, whether the citations point at tests that exist and execute the row's code, which gated rows have no discovered tests, and which guard-shaped decisions no test reaches. It does not show the tests are good, or that failures were triaged."
+    human_review: "Whether the tests would actually catch a defect in the code they cover, and that issues found were recorded and triaged."
+    mappings:
+      - {id: PW.8.2.m1, collector: coverage_gate, role: required, suggest: true, verification: unverified, rationale: "The coverage gate is riskrated's check that testing was scoped to the rated risks."}
+      - {id: PW.8.2.m2, collector: citations_resolve, role: required, suggest: true, verification: unverified, rationale: "A cited test that does not exist or does not touch the code is not testing."}
+      - {id: PW.8.2.m3, collector: rows_have_tests, role: required, suggest: true, verification: unverified, rationale: "A gated row with no discovered tests has had no executable testing found for it."}
+      - {id: PW.8.2.m4, collector: guards_tested, role: supporting, suggest: true, verification: unverified, rationale: "Guard decisions are where a missing test most often hides a defect."}
+  # ---------------------------------------------------------------- PW.9
+  - id: PW.9.1
+    practice: PW.9
+    title: "Define a secure default-settings baseline"
+    paraphrase: "Work out how every security-relevant setting should be configured so the defaults are secure and do not weaken what the platform provides."
+    source_sha256: "e8df9e92f6265f748967246b5f97425a1c1f2d1aa1a4f11783751384a4f67789"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is there a list of the security-relevant settings and the secure default chosen for each?"
+      look_for:
+        - "a settings reference that marks security-relevant settings"
+        - "defaults that fail closed (deny, off, strongest option)"
+      gap_signs:
+        - "defaults chosen for convenience and never reviewed for security"
+      reviewer_role: "security architect"
+    context:
+      - {id: PW.9.1.c1, collector: files_present, verification: unverified, rationale: "Example configuration and configuration docs show where defaults are written down.", params: {label: "configuration reference", any_of: [".env.example", "config/*.example", "docs/*configuration*", "docs/*settings*"]}}
+  - id: PW.9.2
+    practice: PW.9
+    title: "Implement and document the default settings"
+    paraphrase: "Ship the secure default settings and document each one for the people who administer the software."
+    source_sha256: "90502a343a7d3368cba33639cf96c8deb1ff243b7f1d95ab140c7275bd507502"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Does the shipped software use the secure defaults, and is each setting documented for administrators?"
+      look_for:
+        - "a test or check that the shipped defaults match the baseline"
+        - "administrator documentation listing each security setting and its effect"
+      gap_signs:
+        - "shipped defaults differ from the documented baseline"
+        - "settings undocumented"
+      reviewer_role: "security architect or technical writer with security review"
+    context:
+      - {id: PW.9.2.c1, collector: files_present, verification: unverified, rationale: "Configuration and administrator docs show where settings are documented.", params: {label: "configuration or administrator docs", any_of: [".env.example", "config/*.example", "docs/*configuration*", "docs/*settings*", "docs/*admin*"]}}
+  # ---------------------------------------------------------------- RV.1
+  - id: RV.1.1
+    practice: RV.1
+    title: "Gather vulnerability reports and investigate"
+    paraphrase: "Collect information on possible vulnerabilities in the software and its third-party components from acquirers, users and public sources, and investigate every credible report."
+    source_sha256: "893dcaa9d1f96c18e47809d36b433d2d6880eb26eea73a5a585b163e8cbd8dd2"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is there an active channel for vulnerability reports and a routine for watching public sources about the software and its components?"
+      look_for:
+        - "a published way to report a vulnerability"
+        - "someone assigned to watch advisories for the components in use"
+        - "records of reports investigated"
+      gap_signs:
+        - "no contact route"
+        - "reports go to a shared inbox nobody owns"
+      reviewer_role: "product security contact or operations auditor"
+    context:
+      - {id: RV.1.1.c1, collector: files_present, verification: unverified, rationale: "A security policy file is where a reporting route is usually published.", params: {label: "security policy", any_of: ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"]}}
+      - {id: RV.1.1.c2, collector: files_present, verification: unverified, rationale: "An update bot configuration shows advisories on components are watched automatically.", params: {label: "dependency update automation", any_of: [".github/dependabot.yml", ".github/dependabot.yaml", "renovate.json", ".renovaterc*"]}}
+  - id: RV.1.2
+    practice: RV.1
+    title: "Review, analyse and test code for undiscovered vulnerabilities"
+    paraphrase: "Review, analyse and/or test the software's code to find, or confirm, vulnerabilities no one has found yet."
+    source_sha256: "e819342e01461f36afcf50e63eb92595272ab0f82ae6e624538b8d57391b9f21"
+    id_status: verified
+    disposition: compiled
+    automated_scope: "Shows which guard-shaped decisions (deny, early-return, assert) have at least one test that reaches them, which sit outside the register, and whether the scan covered the source. It shows reach, not that a test would catch a vulnerability."
+    human_review: "Whether the review, analysis and testing actually looked for vulnerabilities, and whether the tests would fail if a guard were removed."
+    mappings:
+      - {id: RV.1.2.m1, collector: guards_tested, role: required, suggest: false, verification: unverified, rationale: "A guard no test reaches is code where a vulnerability can go unnoticed. Actions for this gap are under PW.8.2."}
+      - {id: RV.1.2.m2, collector: guards_in_register_scope, role: supporting, suggest: false, verification: unverified, rationale: "Guards outside the register are not part of the rated risk picture. Actions are under PW.7.2."}
+      - {id: RV.1.2.m3, collector: decision_scan, role: supporting, suggest: false, verification: unverified, rationale: "The decision scan is the analysis whose coverage is being reported."}
+  - id: RV.1.3
+    practice: RV.1
+    title: "Vulnerability disclosure and remediation policy"
+    paraphrase: "Have a policy covering how vulnerabilities are disclosed and fixed, and put in place the roles, responsibilities and processes it needs."
+    source_sha256: "e74de91ba7aa1338b63ce76c09dadfb4fbeba7a48ca6a7edfb85cc98bc613a2d"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is there a published vulnerability disclosure and remediation policy with named owners and target timelines?"
+      look_for:
+        - "a policy stating how to report, what happens next and expected response times"
+        - "named roles responsible for triage and fixes"
+      gap_signs:
+        - "a policy exists with no owner"
+        - "response times promised but never measured"
+      reviewer_role: "product security contact or operations auditor"
+    context:
+      - {id: RV.1.3.c1, collector: files_present, verification: unverified, rationale: "A security policy file is where such a policy is usually published.", params: {label: "security policy", any_of: ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"]}}
+  # ---------------------------------------------------------------- RV.2
+  - id: RV.2.1
+    practice: RV.2
+    title: "Analyse each vulnerability to plan the response"
+    paraphrase: "Analyse every vulnerability enough to understand its risk and plan how to remediate it or otherwise respond."
+    source_sha256: "3e136a1ba7d0447b56dac09bc7b73d96329fdd0f150f7887cf9173dec18c0367"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is each known vulnerability assessed for risk (reach, exploitability, impact) before a response is chosen, and is the assessment recorded?"
+      look_for:
+        - "a record per vulnerability with a risk assessment and a chosen response"
+        - "the assessment links to the affected risk-register rows"
+      gap_signs:
+        - "vulnerabilities are fixed or deferred with no recorded reasoning"
+      reviewer_role: "product security contact"
+    context:
+      - {id: RV.2.1.c1, collector: register_rows, verification: unverified, rationale: "The rated register is where an assessed vulnerability would be linked.", params: {}}
+  - id: RV.2.2
+    practice: RV.2
+    title: "Plan and implement vulnerability responses"
+    paraphrase: "Plan and carry out a response (fix, mitigation, accepted risk) for each vulnerability."
+    source_sha256: "0250803cf14b46c88182125f5afdef21fae193c345da7e03b7e99862bfc7f3f7"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Does each vulnerability end in a recorded response, with an owner and a date, and is a deferred response an explicit accepted-risk decision?"
+      look_for:
+        - "open vulnerabilities with owners and due dates"
+        - "accepted risks signed by someone with authority"
+        - "regression tests added for fixed vulnerabilities"
+      gap_signs:
+        - "old open items with no owner"
+        - "fixes shipped without a regression test"
+      reviewer_role: "product security contact or engineering manager"
+  # ---------------------------------------------------------------- RV.3
+  - id: RV.3.1
+    practice: RV.3
+    title: "Root-cause analysis of vulnerabilities"
+    paraphrase: "Analyse each vulnerability found to determine its root cause."
+    source_sha256: "91d7974f6577f3c93e38b1f836b0c2445d6e2db6c411b690073da1a8b9fe49fc"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is a root cause recorded for each vulnerability fixed?"
+      look_for:
+        - "post-fix notes or an incident record naming the root cause"
+      gap_signs:
+        - "only the symptom is recorded"
+      reviewer_role: "engineering lead"
+  - id: RV.3.2
+    practice: RV.3
+    title: "Look for patterns across root causes"
+    paraphrase: "Look at root causes over time for patterns, for example a secure coding practice that is not followed consistently."
+    source_sha256: "bf057e66b536c4514eb26583e592201f43dbf87eb9173d44deda5d2e0c57cbb9"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Are root causes reviewed periodically for recurring patterns?"
+      look_for:
+        - "a periodic review of root causes with recorded conclusions"
+      gap_signs:
+        - "each vulnerability is handled in isolation"
+      reviewer_role: "security lead"
+  - id: RV.3.3
+    practice: RV.3
+    title: "Eradicate similar vulnerabilities proactively"
+    paraphrase: "Review the software for other vulnerabilities of the same kind and fix them, instead of waiting for external reports."
+    source_sha256: "96c738e6d87e4729a4875bb46a0243f85479944be1b4343733cb4b1f585b0822"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "After a vulnerability is fixed, is the codebase searched for the same class of defect and are the others fixed?"
+      look_for:
+        - "a record of a class-wide search and its result"
+        - "a test or analyser rule that would catch the class again"
+      gap_signs:
+        - "the single instance is fixed and nothing else is checked"
+      reviewer_role: "engineering lead or security champion"
+  - id: RV.3.4
+    practice: RV.3
+    title: "Improve the life-cycle process after a root cause"
+    paraphrase: "Review the development process and change it where needed so the same root cause does not recur in updates or new software."
+    source_sha256: "0e26e9529f67ba5b1b1728f61270d3e09f4826a55fc70a93ee8bf524c9a67565"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Has the development process been changed in response to root causes, and is the change recorded?"
+      look_for:
+        - "process or checklist changes traceable to a root cause"
+      gap_signs:
+        - "the same root cause recurs in later releases"
+      reviewer_role: "engineering manager"

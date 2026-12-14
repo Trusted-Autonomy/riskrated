@@ -1,0 +1,11 @@
+{
+  "id": "base-hand-edited",
+  "description": "the protected base file was edited without its hash",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

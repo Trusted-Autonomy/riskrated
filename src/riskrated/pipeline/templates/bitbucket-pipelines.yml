@@ -1,0 +1,26 @@
+# riskrated on Bitbucket Pipelines. [UNVERIFIED: not run on Bitbucket Pipelines]
+# Define the repository variable RISKRATED_INSTALL as the command that installs riskrated.
+# Bitbucket has no JUnit or SARIF report slot: read the summary in the artifacts.
+image: python:3.13
+clone:
+  depth: full                   # rr ci pr needs the merge base
+pipelines:
+  pull-requests:
+    "**":
+      - step:
+          name: riskrated pull request
+          script:
+            - eval "$RISKRATED_INSTALL"
+            - git fetch origin "$BITBUCKET_PR_DESTINATION_BRANCH"
+            - rr ci pr
+          artifacts:
+            - .riskrated/ci/**
+  branches:
+    main:
+      - step:
+          name: riskrated publish gate
+          script:
+            - eval "$RISKRATED_INSTALL"
+            - rr ci gate
+          artifacts:
+            - .riskrated/ci/**

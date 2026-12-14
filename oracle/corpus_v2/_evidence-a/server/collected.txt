@@ -1,0 +1,5 @@
+tests/test_alpha.py::test_one
+tests/test_alpha.py::test_two
+tests/test_alpha.py::test_param[1]
+tests/test_alpha.py::test_param[2]
+tests/test_beta.py::test_three

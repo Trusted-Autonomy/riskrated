@@ -1,0 +1,11 @@
+{
+  "id": "req-run-record-bad-layer-name",
+  "description": "the run record's first layer name is a list, not a string",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "red",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

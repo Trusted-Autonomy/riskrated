@@ -1,0 +1,50 @@
+{
+  "format": "rr-vv-harness/1",
+  "emitter": {
+    "name": "hand-emitted",
+    "version": "1",
+    "source": "Invented fixture: three small decisions with hand-written truth tables, concretised so that no cell is 'not evaluated'. Not produced by any real harness."
+  },
+  "decisions": [
+    {
+      "id": "GATE-AND",
+      "name": "gate_and_owner_mismatch_is_rejected",
+      "source": {"file": "tests/test_gates.py", "line": 10},
+      "conditions": ["owner_present", "owner_differs"],
+      "truth_table": "0001",
+      "criterion": "unique-cause",
+      "rows": [
+        {"label": "r1", "tag": "GATE-AND.r1", "values": [true, true], "expected": true},
+        {"label": "r2", "tag": "GATE-AND.r2", "values": [true, false], "expected": false},
+        {"label": "r3", "tag": "GATE-AND.r3", "values": [false, true], "expected": false}
+      ]
+    },
+    {
+      "id": "GATE-OR",
+      "name": "gate_or_disabled_user_is_rejected",
+      "source": {"file": "tests/test_gates.py", "line": 30},
+      "conditions": ["user_missing", "user_not_enabled"],
+      "truth_table": "0111",
+      "criterion": "unique-cause",
+      "rows": [
+        {"label": "r1", "tag": "GATE-OR.r1", "values": [false, false], "expected": false},
+        {"label": "r2", "tag": "GATE-OR.r2", "values": [true, false], "expected": true},
+        {"label": "r3", "tag": "GATE-OR.r3", "values": [false, true], "expected": true}
+      ]
+    },
+    {
+      "id": "SCOPE-3",
+      "name": "scope_mismatch_is_rejected",
+      "source": {"file": "tests/test_scopes.py", "line": 20},
+      "conditions": ["scope_set", "scope_not_wildcard", "scope_differs"],
+      "truth_table": "00000001",
+      "criterion": "unique-cause",
+      "rows": [
+        {"label": "r1", "tag": "SCOPE-3.r1", "values": [true, true, true], "expected": true},
+        {"label": "r2", "tag": "SCOPE-3.r2", "values": [false, true, true], "expected": false},
+        {"label": "r3", "tag": "SCOPE-3.r3", "values": [true, false, true], "expected": false},
+        {"label": "r4", "tag": "SCOPE-3.r4", "values": [true, true, false], "expected": false}
+      ]
+    }
+  ]
+}

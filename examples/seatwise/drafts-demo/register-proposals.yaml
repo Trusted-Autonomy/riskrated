@@ -1,0 +1,112 @@
+schema: rr-draft-proposals
+schema_version: 1
+notice: These are PROPOSED risk rows drafted by a model and checked only for internal consistency with
+  the source (paths, quoted lines, clause ids). They are not evidence, not ratings and not a compliance
+  claim. A person must review each one and add accepted rows to the register by hand.
+evidence_status: not-evidence
+run:
+  id: 20261123T155322Z-1d294e
+  created: '2026-11-23T15:53:40Z'
+  tool_version: 0.0.1
+  provider: claude-cli
+  model_ids:
+  - claude-sonnet-5-5
+  model_claimed_by_host: false
+  prompt_set_sha256: 7c44a6bcd3671942cb0521576bed9af357b4ff1d0d78b93fac009e95f11d477e
+  facts_sha256: f23e1172eb2c5ac342fb8eed72930626f905928a16e905ec2c2c5278e51cfd59
+proposals:
+- id: DR-330fe82c45
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  request: identify:seatwise
+  clause_ids: []
+  draft_row:
+    description: 'No route releases seats, so seat usage can only grow. Harm: Paying customers are blocked
+      from using seats they already own until they buy more. This is a loss of function.'
+    implementation:
+    - src/seatwise/api.py::ROUTES
+    - src/seatwise/quota.py::release_seats
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  outcome: unavailability
+  mechanism: The service defines release_seats, but ROUTES only offers GET and POST /seats. POST /seats
+    only consumes. seats_used never goes down through the API. Once an account reaches its limit, every
+    further request gets 409, even if users have left. Only buying more seats fixes it.
+  damage: Paying customers are blocked from using seats they already own until they buy more. This is
+    a loss of function.
+  quotes:
+  - path: src/seatwise/api.py
+    line: 82
+    text: '    "POST /seats": post_seats,'
+  - path: src/seatwise/quota.py
+    line: 19
+    text: 'def release_seats(account: Account, count: int) -> int:'
+  - path: src/seatwise/quota.py
+    line: 14
+    text: '        raise QuotaExceeded("not enough seats")'
+  assumptions:
+  - Seats are meant to be released during normal use.
+  - No other caller invokes release_seats outside the files shown.
+  open_questions:
+  - Is seat release meant to be done by another component?
+  confidence: low
+  warnings:
+  - possible duplicate of row AVL-02
+  suggested_rating:
+    impact_class: I2
+    likelihood: 3
+    rationale: It is a functional gap that shows up once accounts reach their limit. The code shown may
+      not be the whole system.
+- id: DR-e68fe6d496
+  kind: add_row
+  status: proposed
+  evidence_status: not-evidence
+  request: identify:seatwise
+  clause_ids: []
+  draft_row:
+    description: 'Webhook dedupe memory is in-process only, so a restart lets old events be applied again.
+      Harm: Seats are granted that were paid for once. Revenue is lost. Seat limits can no longer be trusted.'
+    implementation:
+    - src/seatwise/models.py::Store
+    - src/seatwise/webhooks.py::apply_payment_event
+    impact_class: null
+    likelihood: null
+    covering_tests: []
+  outcome: financial-loss
+  mechanism: The set of applied event ids lives only in the in-memory Store. After a restart, or on a
+    second instance, the set is empty. A provider retry or replay of a validly signed seats.purchased
+    event then passes the signature check and is not seen as a duplicate. It adds seats again. Signed
+    events carry no timestamp or expiry, so an old captured event stays valid forever. This differs from
+    FIN-01, which is about the duplicate check itself. This risk is about where the state is kept.
+  damage: Seats are granted that were paid for once. Revenue is lost. Seat limits can no longer be trusted.
+  quotes:
+  - path: src/seatwise/models.py
+    line: 43
+    text: '    processed_events: set[str] = field(default_factory=set)'
+  - path: src/seatwise/webhooks.py
+    line: 37
+    text: '    if event_id in store.processed_events:'
+  - path: src/seatwise/webhooks.py
+    line: 55
+    text: '        account.seat_limit += seats'
+  assumptions:
+  - The Store is the only state and is not persisted elsewhere.
+  - A real deployment restarts or runs more than one instance.
+  open_questions:
+  - Is processed_events persisted in a real deployment? Compare FIN-01.
+  confidence: low
+  warnings: []
+  suggested_rating:
+    impact_class: I2
+    likelihood: 2
+    rationale: It needs a restart or a replay of a signed event. The package describes itself as an in-memory
+      example, so real persistence may live elsewhere.
+rejected: []
+failures: []
+open_questions:
+- No context brief was given, so the intended behaviour is unconfirmed (for example, whether payment.succeeded
+  may lower a plan or shorten paid_through).
+- Is there any concurrency (threads or several workers)? If so, the check-then-update steps in quota.py
+  and webhooks.py need review. FIN-01 and FIN-03 may already cover that.

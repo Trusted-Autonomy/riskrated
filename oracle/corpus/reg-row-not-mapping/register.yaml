@@ -1,0 +1,16 @@
+[
+  {
+    "id": "FIN-01",
+    "domain": "FIN",
+    "description": "money moves twice",
+    "likelihood": 5,
+    "impact": 5,
+    "score": 25,
+    "covering_tests": [
+      "pytest:server/tests/test_alpha.py::test_one",
+      "functional:scenario_a"
+    ],
+    "status": "covered"
+  },
+  "FIN-02"
+]

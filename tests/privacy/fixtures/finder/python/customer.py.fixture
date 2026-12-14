@@ -1,0 +1,33 @@
+"""Fixture (synthetic, fake data only): names the finder should and should not list."""
+import logging
+from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class Customer:
+    email_address: str
+    emailAddress: str
+    emailer: str
+    mailbox: str
+    address_of_function: str
+    phone: str = "+1 555 0100 0199"
+    notes: str = "free text"
+
+
+def register(first_name, surname, *, ip_address=None, **extra):
+    row = {"email": "jane.doe@example.com", "plan": "basic", "date_of_birth": "1990-01-01"}
+    row["postcode"] = "AB1 2CD"
+    customer = Customer(email_address="jane.doe@example.com", emailer="x")
+    username = row.get("username")
+    logger.info("registered %s", first_name)
+    logger.info("user %s", customer.email_address)
+    print(f"phone {customer.phone}")
+    logger.debug("row %s", row)
+    note = """
+    reach jane.doe@example.com
+    on 555-0100
+    """
+    email = note  # was jane.doe@example.com
+    return customer, username

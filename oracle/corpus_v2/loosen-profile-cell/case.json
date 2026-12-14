@@ -1,0 +1,11 @@
+{
+  "id": "loosen-profile-cell",
+  "description": "HIGH validation HR -> R",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

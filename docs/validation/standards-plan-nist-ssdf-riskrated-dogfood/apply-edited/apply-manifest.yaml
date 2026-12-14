@@ -1,0 +1,30 @@
+schema: rr-standards-apply-manifest
+schema_version: 1
+notice: Every generated file is a starting aid; satisfies_gate is false for all.
+plan_sha256: 7a2bc84d4154fde0c614e88cfef843a7e2be0e46b6cc66997e38f081a70c0927
+files: []
+skipped:
+- clause: PW.8.2
+  action: PW.8.2:fix_citations:P2:47c343
+  kind: fix_citations
+  target: ''
+  reason: 'rejected: the cited test drives apply_plan through the CLI dispatch, which the static map cannot
+    follow; verified by hand'
+- clause: PW.8.2
+  action: PW.8.2:scaffold_row_tests:P2:f88b4d
+  kind: scaffold_row_tests
+  target: PLAN-02
+  reason: constraint exclude_rows lists PLAN-02
+inputs_needed:
+- clause: PO.1.2
+  title: Add a requirements file and set [requirements].path
+  why: Requirement ids are what decisions and tests are linked to.
+- clause: PO.4.1
+  title: Record a control baseline (`rr baseline update`)
+  why: The baseline records the gate settings so a later loosening is visible.
+- clause: PO.4.2
+  title: Run the layers and write a run record (`rr run`)
+  why: The run record is the retained evidence that the checks ran.
+- clause: PW.1.2
+  title: Create the decisions lock (`rr scan <root> --update`)
+  why: Without a lock nothing records which decisions were analysed, so a later change cannot be seen.

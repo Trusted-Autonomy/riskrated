@@ -1,0 +1,9 @@
+{
+  "id": "ok-bare-path",
+  "description": "control: citation without the server/ prefix resolves",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "green"
+  }
+}

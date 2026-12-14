@@ -1,0 +1,112 @@
+schema: rr-pattern-proposals
+schema_version: 1
+notice: "PROPOSED ONLY. Nothing in this file is evidence. riskrated did not edit the register; a person must review each row, rate likelihood and impact, and add it themselves. Row ids follow the stable scheme RR-<CONTROL>-<SYSTEM> (upper-cased). No gate reads this file."
+pattern: @@pack.id|json@@
+pattern_version: @@pack.version|json@@
+spec_sha256: @@spec_sha256|json@@
+status: proposed
+evidence_status: not-evidence
+judgment_notes:
+  - id: breach-clock
+    note: "Breach notification is a judgment, not a test: no test is generated. A person should record who decides whether an incident is notifiable, how an incident is detected, who tells the authority and affected people, and the deadline the applicable regime sets (the regime profile may state it as breach_notification hours). UNVERIFIED: any deadline quoted from memory."
+rows:
+#@ if spec.purposes
+#@ if spec.purposes.withdrawal_purposes
+#@ for s in spec.systems
+  - id: "RR-CONSENT-WITHDRAWAL-@@s.id|upper@@"
+    domain: @@spec.register_domain|json@@
+    description: >-
+      Consent withdrawal for the system "@@s.id@@": after a subject withdraws consent for a purpose, processing for that purpose must stop for that subject only. The generated tests check the guard on synthetic subjects; a person judges whether the guard is consulted on every processing path.
+    likelihood: null
+    impact: null
+    score: null
+    status: proposed
+    data_systems:
+#@ for each in spec.systems
+      - @@each.id|json@@
+#@ endfor
+    implementation:
+#@ for path in s.implementation
+      - @@path|json@@
+#@ endfor
+#@ if not s.implementation
+      []
+#@ endif
+    covering_tests:
+      - "pytest:@@out.tests_path@@::test_withdrawal_stops_that_purpose_for_that_subject"
+      - "pytest:@@out.tests_path@@::test_withdrawal_leaves_other_subjects_and_purposes_alone"
+    note: "covering_tests are written relative to the directory you gave --out; adjust them to your layer root. Cite them only after the fixtures are wired and the tests pass."
+#@ endfor
+#@ endif
+#@ endif
+#@ if spec.purposes
+#@ if spec.purposes.limitation_pairs
+#@ for s in spec.systems
+  - id: "RR-PURPOSE-LIMITATION-@@s.id|upper@@"
+    domain: @@spec.register_domain|json@@
+    description: >-
+      Purpose limitation for the system "@@s.id@@": data held for one purpose must not be processed for another purpose the subject was not given. The generated tests check the declared pairs; a person judges whether the pairs are the right ones.
+    likelihood: null
+    impact: null
+    score: null
+    status: proposed
+    data_systems:
+#@ for each in spec.systems
+      - @@each.id|json@@
+#@ endfor
+    implementation:
+#@ for path in s.implementation
+      - @@path|json@@
+#@ endfor
+#@ if not s.implementation
+      []
+#@ endif
+    covering_tests:
+      - "pytest:@@out.tests_path@@::test_guard_refuses_a_purpose_the_subject_was_not_given"
+    note: "covering_tests are written relative to the directory you gave --out; adjust them to your layer root. Cite them only after the fixtures are wired and the tests pass."
+#@ endfor
+#@ endif
+#@ endif
+#@ if spec.log_operations
+#@ for s in spec.systems
+  - id: "RR-LOG-HYGIENE-@@s.id|upper@@"
+    domain: @@spec.register_domain|json@@
+    description: >-
+      Personal data in logs for the system "@@s.id@@": the listed operations must not write a subject's personal data to logs or standard output. The generated tests search captured output on synthetic subjects; a person judges what the capture cannot see.
+    likelihood: null
+    impact: null
+    score: null
+    status: proposed
+    data_systems:
+#@ for each in spec.systems
+      - @@each.id|json@@
+#@ endfor
+    implementation:
+#@ for path in s.implementation
+      - @@path|json@@
+#@ endfor
+#@ if not s.implementation
+      []
+#@ endif
+    covering_tests:
+      - "pytest:@@out.tests_path@@::test_operation_logs_no_personal_data"
+    note: "covering_tests are written relative to the directory you gave --out; adjust them to your layer root. Cite them only after the fixtures are wired and the tests pass."
+#@ endfor
+#@ endif
+#@ for r in spec.retention
+  - id: "RR-RETENTION-@@r.system|upper@@"
+    domain: @@spec.register_domain|json@@
+    description: >-
+      Retention for the system "@@r.system@@": records older than @@r.retention_days@@ days must be removed by the job @@r.job@@, and records inside the limit kept. The generated tests check this at fixed ages on a controlled clock; a person judges whether the period is right and whether backups and copies follow.
+    likelihood: null
+    impact: null
+    score: null
+    status: proposed
+    data_systems:
+      - @@r.system|json@@
+    implementation: []
+    covering_tests:
+      - "pytest:@@out.tests_path@@::test_retention_job_removes_records_older_than_the_limit"
+      - "pytest:@@out.tests_path@@::test_retention_job_keeps_records_inside_the_limit"
+    note: "covering_tests are written relative to the directory you gave --out; adjust them to your layer root. Cite them only after the fixtures are wired and the tests pass."
+#@ endfor

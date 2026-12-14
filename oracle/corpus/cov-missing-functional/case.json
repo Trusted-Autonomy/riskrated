@@ -1,0 +1,9 @@
+{
+  "id": "cov-missing-functional",
+  "description": "score 20, verification only",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "green"
+  }
+}

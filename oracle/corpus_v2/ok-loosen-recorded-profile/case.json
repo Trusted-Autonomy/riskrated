@@ -1,0 +1,11 @@
+{
+  "id": "ok-loosen-recorded-profile",
+  "description": "HIGH validation HR -> R, with a valid change record",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

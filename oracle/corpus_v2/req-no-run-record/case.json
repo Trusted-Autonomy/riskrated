@@ -1,0 +1,11 @@
+{
+  "id": "req-no-run-record",
+  "description": "no run record: pass status is unknown",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "red",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

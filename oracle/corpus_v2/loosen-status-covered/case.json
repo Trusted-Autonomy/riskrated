@@ -1,0 +1,11 @@
+{
+  "id": "loosen-status-covered",
+  "description": "FIN-02 partial -> covered",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

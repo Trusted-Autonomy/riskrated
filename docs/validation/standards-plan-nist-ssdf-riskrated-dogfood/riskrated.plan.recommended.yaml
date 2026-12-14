@@ -1,0 +1,2198 @@
+# riskrated.plan.yaml - a RECOMMENDED coverage plan. It is NOT evidence and NOT a compliance claim.
+#
+# EDIT THIS FILE. What you may change:
+#   constraints:            exclude_paths / exclude_rows / max_effort / min_priority
+#   per clause:             status (recommended | accepted | excluded), owner, notes,
+#                           exclude_reason (REQUIRED when status is excluded)
+#   per action:             status (recommended | accepted | modified | rejected), owner, notes,
+#                           reason (REQUIRED when rejected or modified)
+#   add your own actions:   id U-<anything>, kind custom, status added, title, rationale
+# What you may not change silently: evidence, gap, recommended_action_ids, and an action's
+# kind/title/rationale/targets/priority/effort. Changing one of those needs status: modified plus a
+# reason. Deleting a clause or a recommended action is an error: reject it with a reason instead.
+#
+# Then run `rr plan check` and `rr plan apply`. apply writes scaffold stubs and PROPOSED register
+# changes into an output directory. It never edits the register and never satisfies a gate.
+schema: rr-standards-plan
+schema_version: 1
+schema_status: provisional
+generated:
+  standard:
+    id: nist-ssdf
+    version: 0.1.0
+    pack_sha256: 4421fcd580c6991fbcbd5f0cffc590b8f7f4320e39554f1cabf0f83fdf32f1ab
+    pack_status: unreviewed-draft
+  inputs:
+    config_sha256: e41951ec18f0680b502b556e48a7246ec222e5189562f6e2f65dbed019778ec9
+    register_sha256: 1cc673a6db2efdddab0a014b923008441bd651367e14b89c7439cd6058570b70
+    map_sha256: 5dc459520e0f97f048cef7a901d1baf04391c70c6dd7b5ad4aa98b3ae8775579
+    map_usable: true
+    decisions_root: src
+    scan_sha256: 59c313716a23ab4a4f56801bdf477a7a23f061f0d92386ee31eded9878bf1680
+    scoring_model: legacy-product
+  limits:
+    max_targets_per_action: 25
+  tool_version: 0.0.1
+  generation_hash: ef1c38712b40f2f44f5eb33ce4af5da81b50b504b612751de090a93a94290428
+constraints:
+  exclude_paths: []
+  exclude_rows: []
+  max_effort: L
+  min_priority: P4
+clauses:
+- id: PO.1.1
+  title: Security requirements for development infrastructure and processes
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PO.1.1.c1
+    collector: files_present
+    label: 'security policy or process docs: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching SECURITY.md, .github/SECURITY.md, docs/SECURITY.md, docs/*security*policy*...
+    facts:
+      label: security policy or process docs
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Is there a maintained statement of the security requirements that the build,
+    test, release and hosting infrastructure and the development process must meet?'
+  evidence_hash: afcad03e15195c4d8f06d8e9d9e6de1f883ae32710ea46f6ec5a846b42142070
+  recommended_action_ids:
+  - PO.1.1:judgment_question:P1:7a9719
+  actions:
+  - id: PO.1.1:judgment_question:P1:7a9719
+    kind: judgment_question
+    title: Answer the judgment question for PO.1.1
+    rationale: 'Is there a maintained statement of the security requirements that the build, test, release
+      and hosting infrastructure and the development process must meet? Reviewer role: security lead or
+      engineering manager. Look for: a security policy or requirements document for the development environment,
+      with an owner and a review date; evidence the document was updated after a change in tooling or
+      threat picture. Signs of a gap: requirements exist only for the product, none for how it is built
+      and released; the document is older than the last major tooling change.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: '3253300823383635'
+- id: PO.1.2
+  title: Security requirements for the software being developed
+  disposition: compiled
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: gap
+  evidence:
+  - mapping: PO.1.2.m1
+    collector: requirements_file
+    label: a requirements file is configured and loads
+    role: required
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no requirements file is configured
+    facts: {}
+    links: []
+    links_total: 0
+  - mapping: PO.1.2.m2
+    collector: register_rows
+    label: a risk register is loaded and its rows are rated with a tier
+    role: required
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 5 rated risk row(s), scoring model legacy-product
+    facts:
+      rows: 5
+      tiers:
+        CRITICAL: 1
+        HIGH: 3
+        MEDIUM: 1
+      scoring_model: legacy-product
+    links: []
+    links_total: 0
+  - mapping: PO.1.2.m3
+    collector: requirement_links
+    label: locked decisions cite a requirement the requirements file defines
+    role: supporting
+    verification: unverified
+    status: unavailable
+    strength: none
+    summary: no decisions lockfile, so no decision has a requirement link to check
+    facts: {}
+    links: []
+    links_total: 0
+  context: []
+  gap: 'requirements_file: no requirements file is configured; requirement_links (supporting): no decisions
+    lockfile, so no decision has a requirement link to check'
+  evidence_hash: c64e48b24160ac8727d96609138cf06975630ce613a1f0ee222e07fe26206ba0
+  recommended_action_ids:
+  - PO.1.2:provide_input:P1:828f61
+  actions:
+  - id: PO.1.2:provide_input:P1:828f61
+    kind: provide_input
+    title: Add a requirements file and set [requirements].path
+    rationale: Requirement ids are what decisions and tests are linked to.
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: M
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: e75285e18f172b7d
+- id: PO.1.3
+  title: Requirements communicated to commercial component suppliers
+  disposition: out_of_scope
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: out-of-scope
+  evidence: []
+  context: []
+  gap: 'Not assessed by riskrated: A procurement and supplier-management activity. Nothing in the code,
+    tests, decisions or risk register shows what was said to a supplier.'
+  evidence_hash: 7670e1c2351b5ef6aabd5a39ff0408bc6db8d75f5780b7a7277a6c24dccd9e4d
+  recommended_action_ids: []
+  actions: []
+- id: PO.2.1
+  title: Roles and responsibilities across the life cycle
+  disposition: out_of_scope
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: out-of-scope
+  evidence: []
+  context: []
+  gap: 'Not assessed by riskrated: An organisational design activity. Ownership files such as CODEOWNERS
+    are a fact about review routing, not evidence that roles cover the life cycle.'
+  evidence_hash: 9de132c09c5000386b4ee193c00f7f64266234809f23010f8147a262d5673c6c
+  recommended_action_ids: []
+  actions: []
+- id: PO.2.2
+  title: Role-based security training
+  disposition: out_of_scope
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: out-of-scope
+  evidence: []
+  context: []
+  gap: 'Not assessed by riskrated: Personnel training records are not in the code, tests, decisions or
+    risk register.'
+  evidence_hash: 52986b40972addb8a55a52f096d015fd1a90ae9577fccbf84adc677c5a2a5e21
+  recommended_action_ids: []
+  actions: []
+- id: PO.2.3
+  title: Management commitment to secure development
+  disposition: out_of_scope
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: out-of-scope
+  evidence: []
+  context: []
+  gap: 'Not assessed by riskrated: A governance act. No repository artefact can show it.'
+  evidence_hash: 2fbacf3d62c766536b05431c56a5fa3ff6749e75472e7af635bb079ce8e27711
+  recommended_action_ids: []
+  actions: []
+- id: PO.3.1
+  title: Toolchain composition and integration
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PO.3.1.c1
+    collector: files_present
+    label: 'CI/CD configuration: present'
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 1 file(s) found
+    facts:
+      label: CI/CD configuration
+      matched: 1
+    links:
+    - kind: file
+      id: .github/workflows/ci.yml
+      note: present (a fact, not an assessment)
+    links_total: 1
+  - mapping: PO.3.1.c2
+    collector: files_present
+    label: 'dependency lock files: present'
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 1 file(s) found
+    facts:
+      label: dependency lock files
+      matched: 1
+    links:
+    - kind: file
+      id: uv.lock
+      note: present (a fact, not an assessment)
+    links_total: 1
+  gap: 'Needs a human answer: Is it written down which tools (analysis, testing, dependency checks, signing)
+    each toolchain must include, tied to the risks they address?'
+  evidence_hash: ba4dcad91047b53fb6e27dc18abebd8e8aeb4a6a8524404f2c08ebf7f0ec6bf9
+  recommended_action_ids:
+  - PO.3.1:judgment_question:P1:093263
+  actions:
+  - id: PO.3.1:judgment_question:P1:093263
+    kind: judgment_question
+    title: Answer the judgment question for PO.3.1
+    rationale: 'Is it written down which tools (analysis, testing, dependency checks, signing) each toolchain
+      must include, tied to the risks they address? Reviewer role: engineering manager or build/release
+      engineer. Look for: a toolchain specification or CI definition that names the required checks; a
+      link from each required tool to a risk it mitigates. Signs of a gap: tools were added ad hoc with
+      no statement of what risk each addresses; CI runs checks that are not the ones the organisation
+      said it needs.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: ba5fffb65f561558
+- id: PO.3.2
+  title: Secure deployment and operation of tools
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PO.3.2.c1
+    collector: files_present
+    label: 'CI/CD configuration: present'
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 1 file(s) found
+    facts:
+      label: CI/CD configuration
+      matched: 1
+    links:
+    - kind: file
+      id: .github/workflows/ci.yml
+      note: present (a fact, not an assessment)
+    links_total: 1
+  gap: 'Needs a human answer: Are the tools and CI runners themselves deployed and maintained securely
+    (least privilege, updated, access controlled)?'
+  evidence_hash: a0dbef49c3a15bfff3aa55bacdce39b7403b25fb1d8e46af65989fbd73b6fca5
+  recommended_action_ids:
+  - PO.3.2:judgment_question:P1:2c6d38
+  actions:
+  - id: PO.3.2:judgment_question:P1:2c6d38
+    kind: judgment_question
+    title: Answer the judgment question for PO.3.2
+    rationale: 'Are the tools and CI runners themselves deployed and maintained securely (least privilege,
+      updated, access controlled)? Reviewer role: build/release engineer or platform engineer. Look for:
+      CI jobs run with scoped credentials and without long-lived secrets in the repository; a process
+      for updating the build tools and runners. Signs of a gap: CI uses broad shared credentials; tool
+      versions are unpinned or never updated.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 95da488e385eaa82
+- id: PO.3.3
+  title: Tools produce artefacts of their security activity
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PO.3.3.c1
+    collector: run_record
+    label: a run record exists, is well formed and names the current register and config
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no run record exists
+    facts: {}
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Do the tools leave retained, attributable records (run results, logs, reports)
+    of the secure-development checks they performed?'
+  evidence_hash: 477c40f603bfc452fee30563a5745340a1663916e8d7c32d5ff7701e1a7f245f
+  recommended_action_ids:
+  - PO.3.3:judgment_question:P1:aa79f6
+  actions:
+  - id: PO.3.3:judgment_question:P1:aa79f6
+    kind: judgment_question
+    title: Answer the judgment question for PO.3.3
+    rationale: 'Do the tools leave retained, attributable records (run results, logs, reports) of the
+      secure-development checks they performed? Reviewer role: build/release engineer. Look for: run records
+      or build logs kept for each release or merge; the records identify the source revision and the check
+      that produced them. Signs of a gap: results exist only as transient CI console output; records cannot
+      be tied to a specific revision.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 6e1dda99592b82de
+- id: PO.4.1
+  title: Criteria for software security checks
+  disposition: compiled
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: gap
+  evidence:
+  - mapping: PO.4.1.m1
+    collector: gate_configured
+    label: the coverage gate threshold, evidence layers and scoring model are configured
+    role: required
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: threshold 12 gates 4 row(s) across 1 layer(s)
+    facts:
+      min_score: 12
+      gated_rows: 4
+      layers:
+      - verification
+      scoring_model: legacy-product
+      stage: enforce
+    links:
+    - kind: row
+      id: PLAN-01
+      note: ''
+    - kind: row
+      id: PLAN-02
+      note: ''
+    - kind: row
+      id: SCAF-01
+      note: ''
+    - kind: row
+      id: STD-01
+      note: ''
+    links_total: 4
+  - mapping: PO.4.1.m2
+    collector: baseline_current
+    label: a control baseline file exists and matches the live gate settings
+    role: required
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no control baseline file exists
+    facts: {}
+    links: []
+    links_total: 0
+  context: []
+  gap: 'baseline_current: no control baseline file exists'
+  evidence_hash: 2d1623ae01519f957b16290daf4adcc2b4ddf42fb308978d0c251a7c6e20ff9d
+  recommended_action_ids:
+  - PO.4.1:provide_input:P1:5fa5ce
+  actions:
+  - id: PO.4.1:provide_input:P1:5fa5ce
+    kind: provide_input
+    title: Record a control baseline (`rr baseline update`)
+    rationale: The baseline records the gate settings so a later loosening is visible.
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: M
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: c8061a2eb210692c
+- id: PO.4.2
+  title: Gathering and protecting information for the criteria
+  disposition: compiled
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: gap
+  evidence:
+  - mapping: PO.4.2.m1
+    collector: run_record
+    label: a run record exists, is well formed and names the current register and config
+    role: required
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no run record exists
+    facts: {}
+    links: []
+    links_total: 0
+  - mapping: PO.4.2.m2
+    collector: baseline_current
+    label: a control baseline file exists and matches the live gate settings
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no control baseline file exists
+    facts: {}
+    links: []
+    links_total: 0
+  context: []
+  gap: 'run_record: no run record exists; baseline_current (supporting): no control baseline file exists'
+  evidence_hash: 8279758483082c7c336796db9556afc43842b5b413ab7e4ee1fb37743b018d03
+  recommended_action_ids:
+  - PO.4.2:provide_input:P1:bb1f11
+  actions:
+  - id: PO.4.2:provide_input:P1:bb1f11
+    kind: provide_input
+    title: Run the layers and write a run record (`rr run`)
+    rationale: The run record is the retained evidence that the checks ran.
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: M
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 38a4c509c8e2151d
+- id: PO.5.1
+  title: Separate and protect development environments
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PO.5.1.c1
+    collector: files_present
+    label: 'environment and container definitions: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching Dockerfile, docker-compose*.yml, docker-compose*.yaml, .env.example...
+    facts:
+      label: environment and container definitions
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Are development, build, test and production environments separated and each
+    protected (network, identity, secrets)?'
+  evidence_hash: f89951636e906bcb13f5afe6f07fef46ddbb7526c6b4898666de5e4552e3b1b4
+  recommended_action_ids:
+  - PO.5.1:judgment_question:P1:8b981f
+  actions:
+  - id: PO.5.1:judgment_question:P1:8b981f
+    kind: judgment_question
+    title: Answer the judgment question for PO.5.1
+    rationale: 'Are development, build, test and production environments separated and each protected
+      (network, identity, secrets)? Reviewer role: platform engineer or operations auditor. Look for:
+      distinct configuration and credentials per environment; no production data or credentials reachable
+      from development or test. Signs of a gap: one set of secrets or one database shared across environments;
+      build runners that also hold production access.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: b61ae2c62ea483be
+- id: PO.5.2
+  title: Harden development endpoints
+  disposition: out_of_scope
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: out-of-scope
+  evidence: []
+  context: []
+  gap: 'Not assessed by riskrated: The state of people''s workstations is not visible in the repository,
+    tests, decisions or register.'
+  evidence_hash: 7f9551855f4e22b9d778f3dafdfbd04926ec07d7187d03b034cb5a53ac4fb619
+  recommended_action_ids: []
+  actions: []
+- id: PS.1.1
+  title: Least-privilege access to all code
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PS.1.1.c1
+    collector: files_present
+    label: 'code ownership: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching CODEOWNERS, .github/CODEOWNERS, docs/CODEOWNERS
+    facts:
+      label: code ownership
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Who and what can read and change the code repositories and build outputs,
+    and is that limited to what each needs?'
+  evidence_hash: 0e40e3bdc3c28d03dde623659bacf54180ad4f05319ed0854f96a57c02f7a9ad
+  recommended_action_ids:
+  - PS.1.1:judgment_question:P1:d502ea
+  actions:
+  - id: PS.1.1:judgment_question:P1:d502ea
+    kind: judgment_question
+    title: Answer the judgment question for PS.1.1
+    rationale: 'Who and what can read and change the code repositories and build outputs, and is that
+      limited to what each needs? Reviewer role: security lead or operations auditor (needs hosting-platform
+      access). Look for: repository permissions reviewed, with branch protection and required review on
+      the default branch; service accounts and CI tokens scoped to the repositories they need. Signs of
+      a gap: broad write access, shared accounts or unreviewed direct pushes to the release branch.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 6ad53b0ae3d196d4
+- id: PS.2.1
+  title: Release integrity information for acquirers
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PS.2.1.c1
+    collector: files_present
+    label: 'checksum or signature files: present'
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 2 file(s) found
+    facts:
+      label: checksum or signature files
+      matched: 2
+    links:
+    - kind: file
+      id: oracle/corpus/MANIFEST.sha256
+      note: present (a fact, not an assessment)
+    - kind: file
+      id: oracle/corpus_v2/MANIFEST.sha256
+      note: present (a fact, not an assessment)
+    links_total: 2
+  gap: 'Needs a human answer: Can a recipient verify a release artefact is the one the organisation built
+    (signature, published hash, signed provenance)?'
+  evidence_hash: 1f5058943c88b16c25930869095df77901671ac6a7fe4d6bb3c6c7e6c25117be
+  recommended_action_ids:
+  - PS.2.1:judgment_question:P1:684efd
+  actions:
+  - id: PS.2.1:judgment_question:P1:684efd
+    kind: judgment_question
+    title: Answer the judgment question for PS.2.1
+    rationale: 'Can a recipient verify a release artefact is the one the organisation built (signature,
+      published hash, signed provenance)? Reviewer role: release engineer. Look for: published checksums
+      or signatures for each release, and a documented way to verify them; signing keys held under the
+      organisation''s control, with a rotation process. Signs of a gap: releases carry no integrity information;
+      signing key stored where any developer or CI job can read it.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 4e506560678789a0
+- id: PS.3.1
+  title: Archive each release and its supporting data
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context: []
+  gap: 'Needs a human answer: Is each release, with its integrity and provenance data, archived somewhere
+    access-controlled and retained for a defined period?'
+  evidence_hash: 4392c5ab780372185aefcf7786400ad5a50dc8486208b1fb8f166ec8d547f828
+  recommended_action_ids:
+  - PS.3.1:judgment_question:P1:0860e1
+  actions:
+  - id: PS.3.1:judgment_question:P1:0860e1
+    kind: judgment_question
+    title: Answer the judgment question for PS.3.1
+    rationale: 'Is each release, with its integrity and provenance data, archived somewhere access-controlled
+      and retained for a defined period? Reviewer role: release engineer or operations auditor. Look for:
+      a retention rule for release artefacts and their build records; the archive is access controlled
+      and write-once or otherwise protected from alteration. Signs of a gap: releases can be rebuilt only
+      from a moving branch; no defined retention.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 4133b27b4f5c826b
+- id: PS.3.2
+  title: Provenance data for release components
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PS.3.2.c1
+    collector: files_present
+    label: 'SBOM files: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching sbom*.json, *.cdx.json, *.spdx.json, bom.json...
+    facts:
+      label: SBOM files
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Is there a component inventory (such as an SBOM) for each release, generated
+    by tooling and shared where appropriate?'
+  evidence_hash: e1c3c3d2b30f073754f462fa595e046721be42fe4de8a0311dfa5deb890bac0d
+  recommended_action_ids:
+  - PS.3.2:judgment_question:P1:4671a9
+  actions:
+  - id: PS.3.2:judgment_question:P1:4671a9
+    kind: judgment_question
+    title: Answer the judgment question for PS.3.2
+    rationale: 'Is there a component inventory (such as an SBOM) for each release, generated by tooling
+      and shared where appropriate? Reviewer role: release engineer. Look for: a machine-readable component
+      list produced in the release pipeline; the list matches what was actually shipped. Signs of a gap:
+      no inventory, or one maintained by hand and out of date.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 4cbb26ececb0202d
+- id: PW.1.1
+  title: Risk modelling of the software
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.1.1.c1
+    collector: files_present
+    label: 'threat model documents: present'
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 1 file(s) found
+    facts:
+      label: threat model documents
+      matched: 1
+    links:
+    - kind: file
+      id: docs/plans/08-library-threat-model.md
+      note: present (a fact, not an assessment)
+    links_total: 1
+  - mapping: PW.1.1.c2
+    collector: register_rows
+    label: a risk register is loaded and its rows are rated with a tier
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 5 rated risk row(s), scoring model legacy-product
+    facts:
+      rows: 5
+      tiers:
+        CRITICAL: 1
+        HIGH: 3
+        MEDIUM: 1
+      scoring_model: legacy-product
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Was the software''s security risk modelled, and does the risk register reflect
+    the result?'
+  evidence_hash: 2fba1337a891b2fdcefa6bf7bc71d4080561f43bf77d18c652459acb26e1cec6
+  recommended_action_ids:
+  - PW.1.1:judgment_question:P1:512b38
+  actions:
+  - id: PW.1.1:judgment_question:P1:512b38
+    kind: judgment_question
+    title: Answer the judgment question for PW.1.1
+    rationale: 'Was the software''s security risk modelled, and does the risk register reflect the result?
+      Reviewer role: security architect. Look for: a threat model or attack-surface document that predates
+      or accompanies the design; register rows that trace to threats the model found, with impact ratings
+      and a named rater. Signs of a gap: register rows were written from memory with no modelling input;
+      the model was never revisited after a major design change.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: b019ef36306c6865
+- id: PW.1.2
+  title: Track security requirements, risks and design decisions
+  disposition: compiled
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: input-missing
+  evidence:
+  - mapping: PW.1.2.m1
+    collector: register_rows
+    label: a risk register is loaded and its rows are rated with a tier
+    role: required
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 5 rated risk row(s), scoring model legacy-product
+    facts:
+      rows: 5
+      tiers:
+        CRITICAL: 1
+        HIGH: 3
+        MEDIUM: 1
+      scoring_model: legacy-product
+    links: []
+    links_total: 0
+  - mapping: PW.1.2.m2
+    collector: requirement_links
+    label: locked decisions cite a requirement the requirements file defines
+    role: required
+    verification: unverified
+    status: unavailable
+    strength: none
+    summary: no decisions lockfile, so no decision has a requirement link to check
+    facts: {}
+    links: []
+    links_total: 0
+  - mapping: PW.1.2.m3
+    collector: decision_lock_current
+    label: a decisions lock exists and matches the scanned decisions
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no decisions lockfile exists
+    facts: {}
+    links: []
+    links_total: 0
+  context: []
+  gap: 'requirement_links: no decisions lockfile, so no decision has a requirement link to check; decision_lock_current
+    (supporting): no decisions lockfile exists'
+  evidence_hash: 75f4226d8d249b65d179ba80a1c0618f1f1d4f2d73ad41c91a9dd87a44fb3209
+  recommended_action_ids:
+  - PW.1.2:provide_input:P1:1f834c
+  actions:
+  - id: PW.1.2:provide_input:P1:1f834c
+    kind: provide_input
+    title: Create the decisions lock (`rr scan <root> --update`)
+    rationale: Without a lock nothing records which decisions were analysed, so a later change cannot
+      be seen.
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: M
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 040ceec9096475b3
+- id: PW.1.3
+  title: Use standard security features and services
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context: []
+  gap: 'Needs a human answer: For security functions such as authentication, authorisation, logging and
+    cryptography, does the software use established libraries and services rather than custom implementations?'
+  evidence_hash: 8e78897584f222b15d9989c537d69f0c4c65d5477406b1324f464b982f17e47c
+  recommended_action_ids:
+  - PW.1.3:judgment_question:P1:f0c428
+  actions:
+  - id: PW.1.3:judgment_question:P1:f0c428
+    kind: judgment_question
+    title: Answer the judgment question for PW.1.3
+    rationale: 'For security functions such as authentication, authorisation, logging and cryptography,
+      does the software use established libraries and services rather than custom implementations? Reviewer
+      role: security architect. Look for: named, maintained libraries or platform services for each security
+      function; a recorded reason where a custom implementation was chosen. Signs of a gap: custom cryptography,
+      custom session handling or hand-rolled authentication with no recorded reason.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: dcb5bdc66f5656e1
+- id: PW.2.1
+  title: Design review against requirements and risks
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.2.1.c1
+    collector: files_present
+    label: 'design or decision records: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching docs/adr/*, docs/decisions/*, docs/design*, docs/*architecture*
+    facts:
+      label: design or decision records
+      matched: 0
+    links: []
+    links_total: 0
+  - mapping: PW.2.1.c2
+    collector: files_present
+    label: 'code ownership: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching CODEOWNERS, .github/CODEOWNERS, docs/CODEOWNERS
+    facts:
+      label: code ownership
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Was the design reviewed by a qualified person who was not part of it, or
+    by automated checks, against the security requirements and risk information?'
+  evidence_hash: c4a679932716ba049f8f990ed67b73d85cf49b4ec78ef4cdd9c03ac31511a245
+  recommended_action_ids:
+  - PW.2.1:judgment_question:P1:572055
+  actions:
+  - id: PW.2.1:judgment_question:P1:572055
+    kind: judgment_question
+    title: Answer the judgment question for PW.2.1
+    rationale: 'Was the design reviewed by a qualified person who was not part of it, or by automated
+      checks, against the security requirements and risk information? Reviewer role: security architect
+      (independent of the design team). Look for: a recorded design review naming a reviewer other than
+      the designer; review findings and their resolution. Signs of a gap: only the designers reviewed
+      the design; review happened once, before major design changes.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 87ce59dbbce5baea
+- id: PW.4.1
+  title: Acquire and maintain well-secured components
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.4.1.c1
+    collector: files_present
+    label: 'dependency lock files: present'
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 1 file(s) found
+    facts:
+      label: dependency lock files
+      matched: 1
+    links:
+    - kind: file
+      id: uv.lock
+      note: present (a fact, not an assessment)
+    links_total: 1
+  - mapping: PW.4.1.c2
+    collector: files_present
+    label: 'dependency update automation: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching .github/dependabot.yml, .github/dependabot.yaml, renovate.json, .renovaterc*
+    facts:
+      label: dependency update automation
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Are third-party components chosen with security in mind and kept patched,
+    with a way to know what is in use?'
+  evidence_hash: 5ab8ea0b25ceb4731fb021b2cca80fcd7527a93a62064ff76f423e0788a5510e
+  recommended_action_ids:
+  - PW.4.1:judgment_question:P1:309081
+  actions:
+  - id: PW.4.1:judgment_question:P1:309081
+    kind: judgment_question
+    title: Answer the judgment question for PW.4.1
+    rationale: 'Are third-party components chosen with security in mind and kept patched, with a way to
+      know what is in use? Reviewer role: engineering lead. Look for: pinned dependency versions with
+      a lock file; an automated or scheduled process that proposes dependency updates; a way to find all
+      uses of a vulnerable component. Signs of a gap: unpinned dependencies; components abandoned upstream
+      and still used.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 83cebed684f8e97c
+- id: PW.4.2
+  title: In-house reusable components built securely
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context: []
+  gap: 'Needs a human answer: Are shared in-house components developed and maintained under the same secure-development
+    process as products?'
+  evidence_hash: 195f75e96e21efad51eddefe0643699dfa08aa463a9ebbb4b2488511ad9c8905
+  recommended_action_ids:
+  - PW.4.2:judgment_question:P1:2bad34
+  actions:
+  - id: PW.4.2:judgment_question:P1:2bad34
+    kind: judgment_question
+    title: Answer the judgment question for PW.4.2
+    rationale: 'Are shared in-house components developed and maintained under the same secure-development
+      process as products? Reviewer role: engineering lead. Look for: shared libraries have owners, tests
+      and a release process. Signs of a gap: copy-pasted helper code with no owner; shared components
+      exempt from review and testing.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: ba5979f0aebe5c6c
+- id: PW.4.4
+  title: Verify third-party components against requirements
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.4.4.c1
+    collector: files_present
+    label: 'dependency lock files: present'
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 1 file(s) found
+    facts:
+      label: dependency lock files
+      matched: 1
+    links:
+    - kind: file
+      id: uv.lock
+      note: present (a fact, not an assessment)
+    links_total: 1
+  - mapping: PW.4.4.c2
+    collector: files_present
+    label: 'SBOM files: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching sbom*.json, *.cdx.json, *.spdx.json, bom.json...
+    facts:
+      label: SBOM files
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Are third-party components checked against the organisation''s requirements
+    when adopted and again over their life?'
+  evidence_hash: ae0bd40155e58dcdf40084939857a6eba7606d45ec425fac084594d8f070a73b
+  recommended_action_ids:
+  - PW.4.4:judgment_question:P1:5d2abf
+  actions:
+  - id: PW.4.4:judgment_question:P1:5d2abf
+    kind: judgment_question
+    title: Answer the judgment question for PW.4.4
+    rationale: 'Are third-party components checked against the organisation''s requirements when adopted
+      and again over their life? Reviewer role: security lead. Look for: a record of the check made when
+      a component is added; recurring checks for vulnerabilities, licence and maintenance status. Signs
+      of a gap: components added with no review; no recurring check.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: de4e3cc9b1faf5e2
+- id: PW.5.1
+  title: Secure coding practices followed
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.5.1.c1
+    collector: files_present
+    label: 'linter or hook configuration: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching .pre-commit-config.yaml, ruff.toml, .ruff.toml, .flake8...
+    facts:
+      label: linter or hook configuration
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Is there a written secure-coding standard for the languages in use, and
+    is it enforced by review or tooling?'
+  evidence_hash: 6534f36517f3bfaa23a6301cf16161677fab1ae6d35df2b0f986e482ab08a103
+  recommended_action_ids:
+  - PW.5.1:judgment_question:P1:79b851
+  actions:
+  - id: PW.5.1:judgment_question:P1:79b851
+    kind: judgment_question
+    title: Answer the judgment question for PW.5.1
+    rationale: 'Is there a written secure-coding standard for the languages in use, and is it enforced
+      by review or tooling? Reviewer role: engineering lead or security champion. Look for: a coding standard
+      that names the language-specific risks (injection, unsafe deserialisation, memory safety, secrets
+      handling); linters or analysers configured to enforce parts of it. Signs of a gap: no written standard;
+      a standard exists but no check enforces any part of it.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 0dd8be3abd33f064
+- id: PW.6.1
+  title: Build tools with security-improving features
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.6.1.c1
+    collector: files_present
+    label: 'CI/CD configuration: present'
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 1 file(s) found
+    facts:
+      label: CI/CD configuration
+      matched: 1
+    links:
+    - kind: file
+      id: .github/workflows/ci.yml
+      note: present (a fact, not an assessment)
+    links_total: 1
+  gap: 'Needs a human answer: Do the chosen compilers, interpreters and build tools provide security-relevant
+    features (hardening flags, reproducible builds, type and bounds checking)?'
+  evidence_hash: 6ad691a91d227c7efc9bc6dbfe30c1fc9342a0a2e1b9419d06a2192b75c9930c
+  recommended_action_ids:
+  - PW.6.1:judgment_question:P1:40f85c
+  actions:
+  - id: PW.6.1:judgment_question:P1:40f85c
+    kind: judgment_question
+    title: Answer the judgment question for PW.6.1
+    rationale: 'Do the chosen compilers, interpreters and build tools provide security-relevant features
+      (hardening flags, reproducible builds, type and bounds checking)? Reviewer role: build/release engineer.
+      Look for: a record of the toolchain choice and why it was chosen. Signs of a gap: end-of-life compiler
+      or interpreter versions in use.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: b3cd17299576e0a8
+- id: PW.6.2
+  title: Approved configurations of build tool features
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.6.2.c1
+    collector: files_present
+    label: 'CI/CD configuration: present'
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 1 file(s) found
+    facts:
+      label: CI/CD configuration
+      matched: 1
+    links:
+    - kind: file
+      id: .github/workflows/ci.yml
+      note: present (a fact, not an assessment)
+    links_total: 1
+  gap: 'Needs a human answer: Is there an approved configuration for the build tools'' security features,
+    and do builds actually use it?'
+  evidence_hash: 12e70ed27d7b97295770f154ba30fbe6170f6230cd5de75b3c32744547e37ac0
+  recommended_action_ids:
+  - PW.6.2:judgment_question:P1:9d0a4b
+  actions:
+  - id: PW.6.2:judgment_question:P1:9d0a4b
+    kind: judgment_question
+    title: Answer the judgment question for PW.6.2
+    rationale: 'Is there an approved configuration for the build tools'' security features, and do builds
+      actually use it? Reviewer role: build/release engineer. Look for: the configuration is in version
+      control and used by the release build; a change to it needs review. Signs of a gap: release builds
+      use locally chosen flags that differ from the approved set.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: f2e02a61619aeef5
+- id: PW.7.1
+  title: Decide whether to use code review and/or code analysis
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.7.1.c1
+    collector: decision_scan
+    label: the decision scan ran over the source with no parse failure
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: strong
+    summary: 743 decision(s) in 96 file(s), none unparsed
+    facts:
+      files: 96
+      decisions: 743
+      unanalyzable: 35
+      parse_failures: 0
+      root: src
+    links: []
+    links_total: 0
+  - mapping: PW.7.1.c2
+    collector: files_present
+    label: 'static analysis or hook configuration: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching .pre-commit-config.yaml, .github/workflows/codeql*.yml, .bandit, bandit.yaml...
+    facts:
+      label: static analysis or hook configuration
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Has the organisation decided, in writing, which code must be reviewed by
+    a person and which analysed by tools?'
+  evidence_hash: 049b90374b19e775f345880f287e886681a5402e3efc2fd38713ed7de63132d0
+  recommended_action_ids:
+  - PW.7.1:judgment_question:P1:e95c78
+  actions:
+  - id: PW.7.1:judgment_question:P1:e95c78
+    kind: judgment_question
+    title: Answer the judgment question for PW.7.1
+    rationale: 'Has the organisation decided, in writing, which code must be reviewed by a person and
+      which analysed by tools? Reviewer role: engineering lead or security lead. Look for: a review policy
+      naming which changes need human review; the analysis tools in use and the code they cover. Signs
+      of a gap: review and analysis happen only by habit; high-risk code is not distinguished from low-risk
+      code.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 0eb0bc6c79ab7af0
+- id: PW.7.2
+  title: Perform review/analysis and triage the findings
+  disposition: compiled
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: gap
+  evidence:
+  - mapping: PW.7.2.m1
+    collector: decision_scan
+    label: the decision scan ran over the source with no parse failure
+    role: required
+    verification: unverified
+    status: ok
+    strength: strong
+    summary: 743 decision(s) in 96 file(s), none unparsed
+    facts:
+      files: 96
+      decisions: 743
+      unanalyzable: 35
+      parse_failures: 0
+      root: src
+    links: []
+    links_total: 0
+  - mapping: PW.7.2.m2
+    collector: guards_in_register_scope
+    label: guard-shaped decisions sit inside a register row's implementation
+    role: required
+    verification: unverified
+    status: gap
+    strength: none
+    summary: 83 of 83 guard-shaped decision(s) sit outside every row
+    facts:
+      guards: 83
+      outside_every_row: 83
+    links:
+    - kind: decision
+      id: riskrated/assurance/baseline.py::parse_baseline::1
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/baseline.py::parse_baseline::2
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/baseline.py::parse_baseline::3
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/baseline.py::parse_baseline::4
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/baseline.py::parse_baseline::5
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/calibration.py::load_ratings_file::1
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/calibration.py::load_ratings_file::2
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/calibration.py::load_ratings_file::3
+      note: outside every row
+    links_total: 83
+  - mapping: PW.7.2.m3
+    collector: decision_lock_current
+    label: a decisions lock exists and matches the scanned decisions
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no decisions lockfile exists
+    facts: {}
+    links: []
+    links_total: 0
+  context: []
+  gap: 'guards_in_register_scope: 83 of 83 guard-shaped decision(s) sit outside every row; decision_lock_current
+    (supporting): no decisions lockfile exists'
+  evidence_hash: 8cf704197ed6fb66f9b30f938b53073b4b0f600ac7a94b30f7e197b80e7599e0
+  recommended_action_ids:
+  - PW.7.2:propose_rows:P2:a68de5
+  actions:
+  - id: PW.7.2:propose_rows:P2:a68de5
+    kind: propose_rows
+    title: Review guards no register row covers and add or extend rows
+    rationale: A guard outside the register has not been rated. riskrated proposes a draft row per source
+      function (status `proposed`, never written to the register). Showing 25 of 83 targets (the limit
+      is a recommend option).
+    targets:
+    - riskrated/assurance/baseline.py::parse_baseline::1
+    - riskrated/assurance/baseline.py::parse_baseline::2
+    - riskrated/assurance/baseline.py::parse_baseline::3
+    - riskrated/assurance/baseline.py::parse_baseline::4
+    - riskrated/assurance/baseline.py::parse_baseline::5
+    - riskrated/assurance/calibration.py::load_ratings_file::1
+    - riskrated/assurance/calibration.py::load_ratings_file::2
+    - riskrated/assurance/calibration.py::load_ratings_file::3
+    - riskrated/assurance/calibration.py::load_ratings_file::4
+    - riskrated/assurance/calibration.py::load_ratings_file::5
+    - riskrated/assurance/calibration.py::map_legacy::1
+    - riskrated/assurance/cli.py::_cmd_assurance::1
+    - riskrated/assurance/cli.py::_record_problems::1
+    - riskrated/assurance/context.py::read_lock::1
+    - riskrated/assurance/model.py::derive_tier::1
+    - riskrated/assurance/profilegate.py::_layer_for::1
+    - riskrated/assurance/profilegate.py::validate_profile_against_config::1
+    - riskrated/assurance/profiles.py::validate_cell::1
+    - riskrated/assurance/profiles.py::validate_cell::2
+    - riskrated/assurance/ratchet.py::load_ratchet::1
+    - riskrated/assurance/ratchet.py::load_ratchet::2
+    - riskrated/assurance/ratchet.py::load_ratchet::3
+    - riskrated/assurance/ratchet.py::load_ratchet::5
+    - riskrated/assurance/ratings.py::_RowReader.classification::1
+    - riskrated/assurance/ratings.py::_RowReader.clauses::1
+    targets_total: 83
+    priority: P2
+    priority_basis: 'target outside every register row, so it has no rating: treated as HIGH until a person
+      rates it'
+    effort: L
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 187a1258608af168
+- id: PW.8.1
+  title: Decide whether and how to test executable code
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.8.1.c1
+    collector: gate_configured
+    label: the coverage gate threshold, evidence layers and scoring model are configured
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: threshold 12 gates 4 row(s) across 1 layer(s)
+    facts:
+      min_score: 12
+      gated_rows: 4
+      layers:
+      - verification
+      scoring_model: legacy-product
+      stage: enforce
+    links:
+    - kind: row
+      id: PLAN-01
+      note: ''
+    - kind: row
+      id: PLAN-02
+      note: ''
+    - kind: row
+      id: SCAF-01
+      note: ''
+    - kind: row
+      id: STD-01
+      note: ''
+    links_total: 4
+  - mapping: PW.8.1.c2
+    collector: files_present
+    label: 'CI/CD configuration: present'
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 1 file(s) found
+    facts:
+      label: CI/CD configuration
+      matched: 1
+    links:
+    - kind: file
+      id: .github/workflows/ci.yml
+      note: present (a fact, not an assessment)
+    links_total: 1
+  gap: 'Needs a human answer: Has the organisation decided which kinds of executable testing (unit, integration,
+    fuzzing, penetration, dynamic scanning) are required and for which risks?'
+  evidence_hash: 5f780cba6f48dd8d43fd0ec2016ad05f44c0f7fd8227a3f0c1367fa6c5a166e0
+  recommended_action_ids:
+  - PW.8.1:judgment_question:P1:2a911e
+  actions:
+  - id: PW.8.1:judgment_question:P1:2a911e
+    kind: judgment_question
+    title: Answer the judgment question for PW.8.1
+    rationale: 'Has the organisation decided which kinds of executable testing (unit, integration, fuzzing,
+      penetration, dynamic scanning) are required and for which risks? Reviewer role: test lead or security
+      lead. Look for: a test strategy that names the test types and the risk each addresses; the strategy
+      matches the evidence layers configured in the gate. Signs of a gap: only one test type is used for
+      every risk; no test type exists for the highest-rated risks.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 7c31980e2447ba8c
+- id: PW.8.2
+  title: Scope, design, perform and document testing
+  disposition: compiled
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: gap
+  evidence:
+  - mapping: PW.8.2.m1
+    collector: coverage_gate
+    label: every register row at or above the gate threshold cites evidence in every layer
+    role: required
+    verification: unverified
+    status: gap
+    strength: partial
+    summary: 1 of 4 gated row(s) lack evidence in a layer
+    facts:
+      gated_rows: 4
+      rows_missing_evidence: 1
+    links:
+    - kind: row
+      id: SCAF-01
+      note: missing evidence in a layer
+    links_total: 1
+  - mapping: PW.8.2.m2
+    collector: citations_resolve
+    label: cited tests exist and execute the row's code (needs an `rr map` result)
+    role: required
+    verification: unverified
+    status: gap
+    strength: partial
+    summary: 0 dead and 1 suspect citation(s) of 6
+    facts:
+      citations: 6
+      dead: 0
+      suspect: 1
+    links:
+    - kind: row
+      id: PLAN-02
+      note: dead or suspect citation
+    links_total: 1
+  - mapping: PW.8.2.m3
+    collector: rows_have_tests
+    label: gated rows have discovered tests, not only cited ones (needs an `rr map` result)
+    role: required
+    verification: unverified
+    status: gap
+    strength: partial
+    summary: 1 of 4 gated row(s) have no discovered test
+    facts:
+      gated_rows: 4
+      gated_rows_with_no_discovered_test: 1
+    links:
+    - kind: row
+      id: PLAN-02
+      note: no discovered test
+    links_total: 1
+  - mapping: PW.8.2.m4
+    collector: guards_tested
+    label: guard-shaped decisions are reached by at least one test (needs `rr map` with a lock)
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: all 0 mapped guard(s) are reached by a test; 83 not in the map's decision set
+    facts:
+      guards: 83
+      with_a_test: 0
+      without_a_test: 0
+      not_in_map: 83
+    links: []
+    links_total: 0
+  context: []
+  gap: 'coverage_gate: 1 of 4 gated row(s) lack evidence in a layer; citations_resolve: 0 dead and 1 suspect
+    citation(s) of 6; rows_have_tests: 1 of 4 gated row(s) have no discovered test'
+  evidence_hash: 29ce043db722eadfe1a9426a685900139c2645f18133c359589bc5e3ada678ad
+  recommended_action_ids:
+  - PW.8.2:fix_citations:P2:47c343
+  - PW.8.2:promote_tests:P2:39c633
+  - PW.8.2:scaffold_row_tests:P2:f88b4d
+  actions:
+  - id: PW.8.2:fix_citations:P2:47c343
+    kind: fix_citations
+    title: Review citations whose test never reaches the row's code
+    rationale: A suspect citation names a test that exists but was not seen executing (or referring to)
+      the row's implementation.
+    targets:
+    - PLAN-02 <- pytest:tests/plan/test_apply.py::test_the_register_config_and_project_are_never_written
+    targets_total: 1
+    priority: P2
+    priority_basis: target row(s) rated HIGH (legacy-product)
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 18bb5aa9dc9dce52
+  - id: PW.8.2:promote_tests:P2:39c633
+    kind: promote_tests
+    title: Review and promote discovered tests into these rows' audit suite
+    rationale: These gated rows cite nothing in a required layer. `rr map` found existing tests that execute
+      the row's code but are not cited. Each is a PROPOSED covering_tests entry for a human to review.
+    targets:
+    - SCAF-01
+    targets_total: 1
+    priority: P2
+    priority_basis: target row(s) rated HIGH (legacy-product)
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: cf6a6319254f93d8
+  - id: PW.8.2:scaffold_row_tests:P2:f88b4d
+    kind: scaffold_row_tests
+    title: Write tests for rows with no discoverable test
+    rationale: These gated rows have no discovered tests. No existing test was found for them, so riskrated
+      can only emit a failing stub (never evidence) for a person to fill.
+    targets:
+    - PLAN-02
+    targets_total: 1
+    priority: P2
+    priority_basis: target row(s) rated HIGH (legacy-product)
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: b6d6fcfd21a730ce
+- id: PW.9.1
+  title: Define a secure default-settings baseline
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.9.1.c1
+    collector: files_present
+    label: 'configuration reference: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching .env.example, config/*.example, docs/*configuration*, docs/*settings*
+    facts:
+      label: configuration reference
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Is there a list of the security-relevant settings and the secure default
+    chosen for each?'
+  evidence_hash: f76f11a6b8a438c40548ebb90a3e44d23b234f423acee43bb010da6c1401c0c1
+  recommended_action_ids:
+  - PW.9.1:judgment_question:P1:f03222
+  actions:
+  - id: PW.9.1:judgment_question:P1:f03222
+    kind: judgment_question
+    title: Answer the judgment question for PW.9.1
+    rationale: 'Is there a list of the security-relevant settings and the secure default chosen for each?
+      Reviewer role: security architect. Look for: a settings reference that marks security-relevant settings;
+      defaults that fail closed (deny, off, strongest option). Signs of a gap: defaults chosen for convenience
+      and never reviewed for security.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: a47b56e6514c6a9d
+- id: PW.9.2
+  title: Implement and document the default settings
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: PW.9.2.c1
+    collector: files_present
+    label: 'configuration or administrator docs: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching .env.example, config/*.example, docs/*configuration*, docs/*settings*...
+    facts:
+      label: configuration or administrator docs
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Does the shipped software use the secure defaults, and is each setting documented
+    for administrators?'
+  evidence_hash: 9e167dc7a64098781e0b4e1c9e289f8b325c545e7fe36daeebf48eab5e349517
+  recommended_action_ids:
+  - PW.9.2:judgment_question:P1:da277d
+  actions:
+  - id: PW.9.2:judgment_question:P1:da277d
+    kind: judgment_question
+    title: Answer the judgment question for PW.9.2
+    rationale: 'Does the shipped software use the secure defaults, and is each setting documented for
+      administrators? Reviewer role: security architect or technical writer with security review. Look
+      for: a test or check that the shipped defaults match the baseline; administrator documentation listing
+      each security setting and its effect. Signs of a gap: shipped defaults differ from the documented
+      baseline; settings undocumented.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: e03cfc2e93dd4201
+- id: RV.1.1
+  title: Gather vulnerability reports and investigate
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: RV.1.1.c1
+    collector: files_present
+    label: 'security policy: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching SECURITY.md, .github/SECURITY.md, docs/SECURITY.md
+    facts:
+      label: security policy
+      matched: 0
+    links: []
+    links_total: 0
+  - mapping: RV.1.1.c2
+    collector: files_present
+    label: 'dependency update automation: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching .github/dependabot.yml, .github/dependabot.yaml, renovate.json, .renovaterc*
+    facts:
+      label: dependency update automation
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Is there an active channel for vulnerability reports and a routine for watching
+    public sources about the software and its components?'
+  evidence_hash: 739fd6f45755ce3bc662d7cd0c1e2ca864768dc47f1112007e36d9fcce7879b0
+  recommended_action_ids:
+  - RV.1.1:judgment_question:P1:c9b019
+  actions:
+  - id: RV.1.1:judgment_question:P1:c9b019
+    kind: judgment_question
+    title: Answer the judgment question for RV.1.1
+    rationale: 'Is there an active channel for vulnerability reports and a routine for watching public
+      sources about the software and its components? Reviewer role: product security contact or operations
+      auditor. Look for: a published way to report a vulnerability; someone assigned to watch advisories
+      for the components in use; records of reports investigated. Signs of a gap: no contact route; reports
+      go to a shared inbox nobody owns.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 98afa3117998fa86
+- id: RV.1.2
+  title: Review, analyse and test code for undiscovered vulnerabilities
+  disposition: compiled
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: evidence-found
+  evidence:
+  - mapping: RV.1.2.m1
+    collector: guards_tested
+    label: guard-shaped decisions are reached by at least one test (needs `rr map` with a lock)
+    role: required
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: all 0 mapped guard(s) are reached by a test; 83 not in the map's decision set
+    facts:
+      guards: 83
+      with_a_test: 0
+      without_a_test: 0
+      not_in_map: 83
+    links: []
+    links_total: 0
+  - mapping: RV.1.2.m2
+    collector: guards_in_register_scope
+    label: guard-shaped decisions sit inside a register row's implementation
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: 83 of 83 guard-shaped decision(s) sit outside every row
+    facts:
+      guards: 83
+      outside_every_row: 83
+    links:
+    - kind: decision
+      id: riskrated/assurance/baseline.py::parse_baseline::1
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/baseline.py::parse_baseline::2
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/baseline.py::parse_baseline::3
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/baseline.py::parse_baseline::4
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/baseline.py::parse_baseline::5
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/calibration.py::load_ratings_file::1
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/calibration.py::load_ratings_file::2
+      note: outside every row
+    - kind: decision
+      id: riskrated/assurance/calibration.py::load_ratings_file::3
+      note: outside every row
+    links_total: 83
+  - mapping: RV.1.2.m3
+    collector: decision_scan
+    label: the decision scan ran over the source with no parse failure
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: strong
+    summary: 743 decision(s) in 96 file(s), none unparsed
+    facts:
+      files: 96
+      decisions: 743
+      unanalyzable: 35
+      parse_failures: 0
+      root: src
+    links: []
+    links_total: 0
+  context: []
+  gap: 'guards_in_register_scope (supporting): 83 of 83 guard-shaped decision(s) sit outside every row'
+  evidence_hash: 9aedaa1339619427e62b389250acfe62c2a7c3d27f18a1ed7ee27cdb91a907fb
+  recommended_action_ids: []
+  actions: []
+- id: RV.1.3
+  title: Vulnerability disclosure and remediation policy
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: RV.1.3.c1
+    collector: files_present
+    label: 'security policy: none found'
+    role: supporting
+    verification: unverified
+    status: gap
+    strength: none
+    summary: no file matching SECURITY.md, .github/SECURITY.md, docs/SECURITY.md
+    facts:
+      label: security policy
+      matched: 0
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Is there a published vulnerability disclosure and remediation policy with
+    named owners and target timelines?'
+  evidence_hash: 10de8ade55dfedc075bacfd97b47ac9426891aa5e358df4a7dab1a12d77922b2
+  recommended_action_ids:
+  - RV.1.3:judgment_question:P1:bf7274
+  actions:
+  - id: RV.1.3:judgment_question:P1:bf7274
+    kind: judgment_question
+    title: Answer the judgment question for RV.1.3
+    rationale: 'Is there a published vulnerability disclosure and remediation policy with named owners
+      and target timelines? Reviewer role: product security contact or operations auditor. Look for: a
+      policy stating how to report, what happens next and expected response times; named roles responsible
+      for triage and fixes. Signs of a gap: a policy exists with no owner; response times promised but
+      never measured.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 2e04254cf91d0514
+- id: RV.2.1
+  title: Analyse each vulnerability to plan the response
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context:
+  - mapping: RV.2.1.c1
+    collector: register_rows
+    label: a risk register is loaded and its rows are rated with a tier
+    role: supporting
+    verification: unverified
+    status: ok
+    strength: partial
+    summary: 5 rated risk row(s), scoring model legacy-product
+    facts:
+      rows: 5
+      tiers:
+        CRITICAL: 1
+        HIGH: 3
+        MEDIUM: 1
+      scoring_model: legacy-product
+    links: []
+    links_total: 0
+  gap: 'Needs a human answer: Is each known vulnerability assessed for risk (reach, exploitability, impact)
+    before a response is chosen, and is the assessment recorded?'
+  evidence_hash: 56e93676d6c849d483df7ae71d030edeaabbfe0bd80644170f2ac66508190e9a
+  recommended_action_ids:
+  - RV.2.1:judgment_question:P1:1e048d
+  actions:
+  - id: RV.2.1:judgment_question:P1:1e048d
+    kind: judgment_question
+    title: Answer the judgment question for RV.2.1
+    rationale: 'Is each known vulnerability assessed for risk (reach, exploitability, impact) before a
+      response is chosen, and is the assessment recorded? Reviewer role: product security contact. Look
+      for: a record per vulnerability with a risk assessment and a chosen response; the assessment links
+      to the affected risk-register rows. Signs of a gap: vulnerabilities are fixed or deferred with no
+      recorded reasoning.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: e6ce0522d422783e
+- id: RV.2.2
+  title: Plan and implement vulnerability responses
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context: []
+  gap: 'Needs a human answer: Does each vulnerability end in a recorded response, with an owner and a
+    date, and is a deferred response an explicit accepted-risk decision?'
+  evidence_hash: 48f099b0d0048cafdaa55f4110dcf5d76823437490e6d344c9fe90b75599020e
+  recommended_action_ids:
+  - RV.2.2:judgment_question:P1:4d911f
+  actions:
+  - id: RV.2.2:judgment_question:P1:4d911f
+    kind: judgment_question
+    title: Answer the judgment question for RV.2.2
+    rationale: 'Does each vulnerability end in a recorded response, with an owner and a date, and is a
+      deferred response an explicit accepted-risk decision? Reviewer role: product security contact or
+      engineering manager. Look for: open vulnerabilities with owners and due dates; accepted risks signed
+      by someone with authority; regression tests added for fixed vulnerabilities. Signs of a gap: old
+      open items with no owner; fixes shipped without a regression test.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 69c15d8d99fadb83
+- id: RV.3.1
+  title: Root-cause analysis of vulnerabilities
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context: []
+  gap: 'Needs a human answer: Is a root cause recorded for each vulnerability fixed?'
+  evidence_hash: ba0ae99382707dd137d4dcd2949581ab2b07d04de8f83278f693c57d68c825a1
+  recommended_action_ids:
+  - RV.3.1:judgment_question:P1:9bc3e5
+  actions:
+  - id: RV.3.1:judgment_question:P1:9bc3e5
+    kind: judgment_question
+    title: Answer the judgment question for RV.3.1
+    rationale: 'Is a root cause recorded for each vulnerability fixed? Reviewer role: engineering lead.
+      Look for: post-fix notes or an incident record naming the root cause. Signs of a gap: only the symptom
+      is recorded.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 6bc537543b236916
+- id: RV.3.2
+  title: Look for patterns across root causes
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context: []
+  gap: 'Needs a human answer: Are root causes reviewed periodically for recurring patterns?'
+  evidence_hash: 4842c9f1c3b4c7ed414bbaccaf6ed666dfae4a94cda83c4fd054a1df6eea8978
+  recommended_action_ids:
+  - RV.3.2:judgment_question:P1:304909
+  actions:
+  - id: RV.3.2:judgment_question:P1:304909
+    kind: judgment_question
+    title: Answer the judgment question for RV.3.2
+    rationale: 'Are root causes reviewed periodically for recurring patterns? Reviewer role: security
+      lead. Look for: a periodic review of root causes with recorded conclusions. Signs of a gap: each
+      vulnerability is handled in isolation.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 5de03483a351422e
+- id: RV.3.3
+  title: Eradicate similar vulnerabilities proactively
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context: []
+  gap: 'Needs a human answer: After a vulnerability is fixed, is the codebase searched for the same class
+    of defect and are the others fixed?'
+  evidence_hash: 7dfb243c47811fc933af02723c56e444ebd5b4b500da2379a8790a445761a99c
+  recommended_action_ids:
+  - RV.3.3:judgment_question:P1:e1f803
+  actions:
+  - id: RV.3.3:judgment_question:P1:e1f803
+    kind: judgment_question
+    title: Answer the judgment question for RV.3.3
+    rationale: 'After a vulnerability is fixed, is the codebase searched for the same class of defect
+      and are the others fixed? Reviewer role: engineering lead or security champion. Look for: a record
+      of a class-wide search and its result; a test or analyser rule that would catch the class again.
+      Signs of a gap: the single instance is fixed and nothing else is checked.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 651c447fa48fa362
+- id: RV.3.4
+  title: Improve the life-cycle process after a root cause
+  disposition: judgment
+  status: recommended
+  exclude_reason: ''
+  owner: ''
+  notes: ''
+  evidence_state: needs-human-judgment
+  evidence: []
+  context: []
+  gap: 'Needs a human answer: Has the development process been changed in response to root causes, and
+    is the change recorded?'
+  evidence_hash: 106f88b16fd64663cceee15799bcb13e506879dd5b1ed7c86af8fa079b4a0523
+  recommended_action_ids:
+  - RV.3.4:judgment_question:P1:81d5af
+  actions:
+  - id: RV.3.4:judgment_question:P1:81d5af
+    kind: judgment_question
+    title: Answer the judgment question for RV.3.4
+    rationale: 'Has the development process been changed in response to root causes, and is the change
+      recorded? Reviewer role: engineering manager. Look for: process or checklist changes traceable to
+      a root cause. Signs of a gap: the same root cause recurs in later releases.'
+    targets: []
+    targets_total: 0
+    priority: P1
+    priority_basis: 'project-level action: the highest tier among the gated rows is CRITICAL (scoring
+      model legacy-product)'
+    effort: S
+    status: recommended
+    reason: ''
+    owner: ''
+    notes: ''
+    fingerprint: 301735460dcacf22

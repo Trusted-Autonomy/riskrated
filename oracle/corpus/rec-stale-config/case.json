@@ -1,0 +1,9 @@
+{
+  "id": "rec-stale-config",
+  "description": "run record config hash differs from riskrated.toml",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

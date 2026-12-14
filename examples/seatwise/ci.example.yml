@@ -1,0 +1,45 @@
+# [UNVERIFIED] A generic sketch of a CI job for a project wired to riskrated, in a neutral shape.
+# It has NOT been run on any CI service. The key names (`job`, `steps`, `run`) are placeholders:
+# translate them to whatever your CI uses. What matters is the order of the commands and which
+# ones must pass.
+#
+# Notes for an adopter:
+#   * Check out full git history (the run record is bound to the commit, and `rr check routes
+#     --base-ref` needs the base commit).
+#   * `rr check coverage` and `rr check trace` FAIL in CI unless `rr run` ran first in the same
+#     job on the same checkout. They also refuse `--allow-missing-run` when CI is detected.
+#   * `rr check authz` is left out below because the Seatwise example ships with two known
+#     authorization-vector gaps (README, "Gap demo"). Add it once your own gaps are closed.
+#   * The scenario runner is your own command; riskrated only lists scenarios, it never runs them.
+#   * Installing riskrated: [UNVERIFIED] `pip install` from a checkout of the riskrated
+#     repository; no package index release is assumed here.
+
+job: riskrated-gates
+runs_on: any linux runner with python 3.11 or newer
+steps:
+  - name: checkout with full history
+    run: "# use your CI's own checkout step and ask it for full history"
+
+  - name: install riskrated and your test dependencies
+    run: |
+      python -m pip install pytest
+      python -m pip install /path/to/riskrated-checkout
+
+  - name: run your own unit tests and scenarios
+    run: |
+      python -m pytest -q
+      python scenarios/run_scenarios.py
+
+  - name: riskrated, in this order
+    run: |
+      rr run
+      rr check coverage
+      rr check trace
+      rr check routes
+      rr scan --check .
+
+  - name: keep the working papers for a human reviewer
+    run: |
+      rr matrix --report-version 0.1.0 --out reports/traceability-matrix.md
+      rr report --report-version 0.1.0 --out reports/coverage-report.md
+    keep: reports/

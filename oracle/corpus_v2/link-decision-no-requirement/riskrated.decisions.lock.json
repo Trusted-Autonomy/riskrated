@@ -1,0 +1,50 @@
+{
+  "config": {
+    "criterion": "unique-cause"
+  },
+  "decisions": [
+    {
+      "analyzable": true,
+      "conditions": [],
+      "coupling_class": "none",
+      "expression": {},
+      "function": "f",
+      "id": "D-1",
+      "language": "python",
+      "path": "server/app.py",
+      "requirement_ids": [
+        "REQ-1"
+      ],
+      "source_hash": "h-D-1"
+    },
+    {
+      "analyzable": true,
+      "conditions": [],
+      "coupling_class": "none",
+      "expression": {},
+      "function": "f",
+      "id": "D-2",
+      "language": "python",
+      "path": "server/app.py",
+      "requirement_ids": [
+        "REQ-2"
+      ],
+      "source_hash": "h-D-2"
+    },
+    {
+      "analyzable": true,
+      "conditions": [],
+      "coupling_class": "none",
+      "expression": {},
+      "function": "f",
+      "id": "D-3",
+      "language": "python",
+      "path": "server/app.py",
+      "requirement_ids": [],
+      "source_hash": "h-D-3"
+    }
+  ],
+  "schema_status": "provisional",
+  "schema_version": 1,
+  "scope": []
+}

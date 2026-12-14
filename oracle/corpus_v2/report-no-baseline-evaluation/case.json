@@ -1,0 +1,12 @@
+{
+  "id": "report-no-baseline-evaluation",
+  "description": "a real report generated without --base: loosening never evaluated",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green",
+    "report": "red"
+  }
+}

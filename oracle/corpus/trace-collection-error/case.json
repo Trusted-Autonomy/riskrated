@@ -1,0 +1,9 @@
+{
+  "id": "trace-collection-error",
+  "description": "evidence set B: tests/test_broken.py fails to import, so its tests are not real",
+  "evidence": "b",
+  "expect": {
+    "coverage": "green",
+    "trace": "red"
+  }
+}

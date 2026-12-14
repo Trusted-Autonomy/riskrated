@@ -1,0 +1,48 @@
+schema: rr-pattern-proposals
+schema_version: 1
+notice: "PROPOSED ONLY. Nothing in this file is evidence. riskrated did not edit the register; a person must review each row, rate likelihood and impact, assign an id, and add it themselves. No gate reads this file."
+pattern: @@pack.id|json@@
+pattern_version: @@pack.version|json@@
+spec_sha256: @@spec_sha256|json@@
+status: proposed
+evidence_status: not-evidence
+rows:
+#@ for r in spec.resources
+  - id: null
+    suggested_slug: "bola-@@r.resource@@"
+    domain: @@spec.register_domain|json@@
+    description: >-
+      Object-level authorization for @@r.resource@@ (BOLA / IDOR): one account must not read,
+      change or delete another account's @@r.resource@@, nor learn that it exists. The routes
+      that take an object id must answer 404 (not 403, not 2xx) to a foreign account and 401 to an
+      anonymous caller.
+    likelihood: null
+    impact: null
+    score: null
+    status: proposed
+    implementation:
+#@ for path in r.implementation
+      - @@path|json@@
+#@ endfor
+#@ if not r.implementation
+      []
+#@ endif
+    routes:
+#@ for route in r.routes
+      - "@@route.method@@ @@route.path@@"
+#@ endfor
+    covering_tests:
+      - "pytest:@@out.tests_path@@::test_owner_reaches_own_object"
+      - "pytest:@@out.tests_path@@::test_foreign_object_is_404_not_403_not_2xx"
+      - "pytest:@@out.tests_path@@::test_foreign_object_looks_like_a_missing_one"
+      - "pytest:@@out.tests_path@@::test_unauthenticated_caller_is_rejected"
+#@ if r.list_route
+      - "pytest:@@out.tests_path@@::test_list_never_shows_the_other_accounts_ids"
+#@ endif
+#@ if spec.state_probe
+#@ if derived.write_routes
+      - "pytest:@@out.tests_path@@::test_refused_write_changes_nothing"
+#@ endif
+#@ endif
+    note: "covering_tests are written relative to the directory you gave --out; adjust them to your layer root. Cite them only after the fixtures are wired and the tests pass, and drop the ones that do not cover this row (test_refused_write_changes_nothing covers only resources with a write route)."
+#@ endfor

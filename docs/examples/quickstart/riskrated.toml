@@ -1,0 +1,28 @@
+schema_version = 1
+
+[project]
+name = "shopkit quickstart"
+
+[register]
+path = "risk_register.yaml"
+format = "legacy-v0"
+
+[gate]
+min_score = 12
+
+[[layers]]
+name = "verification"
+prefix = "pytest:"
+kind = "pytest"
+description = "unit tests proving the code is built right"
+
+[[layers]]
+name = "validation"
+prefix = "functional:"
+kind = "manifest"
+command = ["python", "-c", "print(open('functional/scenarios.txt').read())"]
+source = "functional/scenarios.txt"
+description = "end-to-end scenarios"
+
+[domains]
+PRC = "Pricing"

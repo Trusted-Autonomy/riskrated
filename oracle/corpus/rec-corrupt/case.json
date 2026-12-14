@@ -1,0 +1,9 @@
+{
+  "id": "rec-corrupt",
+  "description": "run record is not JSON",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

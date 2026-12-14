@@ -1,0 +1,11 @@
+{
+  "id": "score-band-tampered",
+  "description": "FIN-02 recorded score 25 but ratings derive HIGH",
+  "expect": {
+    "scoring": "red",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

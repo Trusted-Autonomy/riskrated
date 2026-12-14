@@ -1,0 +1,24 @@
+schema_version = 1
+
+[register]
+path = "register.yaml"
+format = "legacy-v0"
+
+[gate]
+min_score = 12
+
+[[layers]]
+name = "verification"
+prefix = "pytest:"
+kind = "pytest"
+root = "server"
+
+[[layers]]
+name = "validation"
+prefix = "functional:"
+kind = "manifest"
+root = "server"
+command = ["python", "-c", "import sys; sys.stdout.write(open('scenarios.txt').read())"]
+
+[run]
+record = "run-record.json"

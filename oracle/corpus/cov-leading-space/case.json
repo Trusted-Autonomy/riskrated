@@ -1,0 +1,9 @@
+{
+  "id": "cov-leading-space",
+  "description": "citation with a leading space is not a prefix match",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

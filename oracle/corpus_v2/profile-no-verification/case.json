@@ -1,0 +1,11 @@
+{
+  "id": "profile-no-verification",
+  "description": "FIN-01 (CRITICAL) cites no verification evidence",
+  "expect": {
+    "scoring": "green",
+    "profile": "red",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "green"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "profile-no-requirement",
+  "description": "REQ-2 stops naming FIN-02: a HIGH row with no requirement",
+  "expect": {
+    "scoring": "green",
+    "profile": "red",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "counts": {
+    "added_actions": 0,
+    "clauses": 42,
+    "excluded_clauses": 0,
+    "rejected_actions": 1
+  },
+  "generation_hash": "ef1c38712b40f2f44f5eb33ce4af5da81b50b504b612751de090a93a94290428",
+  "pack_sha256": "4421fcd580c6991fbcbd5f0cffc590b8f7f4320e39554f1cabf0f83fdf32f1ab",
+  "plan_sha256": "7a2bc84d4154fde0c614e88cfef843a7e2be0e46b6cc66997e38f081a70c0927",
+  "problems": [],
+  "schema": "rr-plan-check",
+  "schema_version": 1,
+  "verdict": "pass",
+  "warnings": [
+    "pack status is unreviewed-draft: its mappings and rubrics are UNVERIFIED",
+    "42 clause(s) still have status recommended (not yet reviewed)"
+  ]
+}

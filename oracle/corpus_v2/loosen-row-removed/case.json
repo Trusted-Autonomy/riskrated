@@ -1,0 +1,11 @@
+{
+  "id": "loosen-row-removed",
+  "description": "row AUD-01 removed",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

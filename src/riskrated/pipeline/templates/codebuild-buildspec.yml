@@ -1,0 +1,24 @@
+# riskrated on AWS CodeBuild / CodePipeline. [UNVERIFIED: not run on CodeBuild]
+# Set the build project environment variable RISKRATED_INSTALL to the command that installs
+# riskrated. Use `rr ci gate` in the build a pipeline stage runs before deploy; for a pull request
+# webhook build use `rr ci pr` instead (CODEBUILD_WEBHOOK_BASE_REF names the base).
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+    commands:
+      - eval "$RISKRATED_INSTALL"
+  build:
+    commands:
+      - if [ -n "$CODEBUILD_WEBHOOK_BASE_REF" ]; then git fetch --unshallow || true; rr ci pr; else rr ci gate; fi
+reports:
+  riskrated:
+    files:
+      - junit.xml
+    base-directory: .riskrated/ci
+    file-format: JUNITXML
+artifacts:
+  files:
+    - "**/*"
+  base-directory: .riskrated/ci

@@ -1,0 +1,9 @@
+{
+  "id": "trace-renamed-test",
+  "description": "citation of a test that was renamed",
+  "evidence": "a",
+  "expect": {
+    "coverage": "green",
+    "trace": "red"
+  }
+}

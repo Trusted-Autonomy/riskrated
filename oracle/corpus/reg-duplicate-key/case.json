@@ -1,0 +1,9 @@
+{
+  "id": "reg-duplicate-key",
+  "description": "row repeats `score` (25 then 3); a YAML loader keeps the last and hides the 25",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "loosen-criterion",
+  "description": "MC/DC criterion unique-cause -> masking",
+  "expect": {
+    "scoring": "green",
+    "profile": "green",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

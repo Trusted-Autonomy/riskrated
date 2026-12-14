@@ -1,0 +1,9 @@
+{
+  "id": "reg-missing-id",
+  "description": "a row has no id",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

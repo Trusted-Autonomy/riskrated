@@ -1,0 +1,9 @@
+{
+  "id": "reg-covering-entry-not-string",
+  "description": "a covering_tests entry is the number 123",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

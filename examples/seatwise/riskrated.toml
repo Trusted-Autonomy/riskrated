@@ -1,0 +1,58 @@
+# riskrated configuration for the Seatwise example. Unknown keys are errors.
+schema_version = 1
+
+[project]
+name = "Seatwise (example)"
+
+[register]
+path = "register.yaml"
+format = "legacy-v0"
+
+# Rows scoring 12 or more must cite evidence in every layer below.
+[gate]
+min_score = 12
+
+# Layer 1: verification. riskrated runs `python -m pytest --collect-only -q` here to list the
+# tests, and `rr run` runs the suite.
+[[layers]]
+name = "verification"
+prefix = "pytest:"
+kind = "pytest"
+root = "."
+command = ["python", "-m", "pytest", "-p", "no:cacheprovider"]
+description = "unit tests under tests/"
+
+# Layer 2: validation. A manifest layer: the command prints one scenario name per line.
+# riskrated checks the names; it does not run them (scenarios/run_scenarios.py does).
+[[layers]]
+name = "validation"
+prefix = "functional:"
+kind = "manifest"
+root = "."
+command = ["python", "scenarios/run_scenarios.py", "--list"]
+source = "scenarios/run_scenarios.py --list"
+description = "end-to-end scenarios driven through the dispatcher"
+
+[domains]
+SEC = "Security"
+FIN = "Financial"
+AVL = "Availability"
+
+[report]
+out_dir = "reports"
+
+# Decisions that are authorization gates (used by `rr authz list` and `rr check authz`).
+[authz]
+source_root = "src"
+tests = ["tests"]
+functions = [
+  "seatwise/auth.py::require_active",
+  "seatwise/tenants.py::require_same_account",
+  "seatwise/entitlements.py::plan_is_current",
+  "seatwise/entitlements.py::can_use_feature",
+]
+
+# Which files hold route handlers, and what counts as a security row for them.
+[routes]
+globs = ["src/seatwise/api.py"]
+security_domains = ["SEC"]

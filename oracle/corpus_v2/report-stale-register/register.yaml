@@ -1,0 +1,64 @@
+[
+  {
+    "id": "FIN-01",
+    "domain": "FIN",
+    "description": "corpus risk FIN-01",
+    "likelihood": 5,
+    "impact": 5,
+    "score": 25,
+    "status": "covered",
+    "impact_class": "I4",
+    "rater": "rater-one",
+    "rated_on": "2026-10-01",
+    "rationale": "I4 by the rubric for FIN-01",
+    "covering_tests": [
+      "pytest:server/tests/test_alpha.py::test_one",
+      "functional:scenario_a"
+    ]
+  },
+  {
+    "id": "FIN-02",
+    "domain": "FIN",
+    "description": "corpus risk FIN-02",
+    "likelihood": 3,
+    "impact": 4,
+    "score": 12,
+    "status": "partial",
+    "impact_class": "I3",
+    "rater": "rater-one",
+    "rated_on": "2026-10-01",
+    "rationale": "I3 by the rubric for FIN-02",
+    "covering_tests": [
+      "pytest:server/tests/test_alpha.py::test_two",
+      "functional:scenario_a"
+    ]
+  },
+  {
+    "id": "AUD-01",
+    "domain": "AUD",
+    "description": "reworded",
+    "likelihood": 2,
+    "impact": 3,
+    "score": 6,
+    "status": "covered",
+    "impact_class": "I2",
+    "rater": "rater-one",
+    "rated_on": "2026-10-01",
+    "rationale": "I2 by the rubric for AUD-01",
+    "covering_tests": []
+  },
+  {
+    "id": "LOW-01",
+    "domain": "LOW",
+    "description": "corpus risk LOW-01",
+    "likelihood": 1,
+    "impact": 1,
+    "score": 1,
+    "status": "covered",
+    "impact_class": "I1",
+    "rater": "rater-one",
+    "rated_on": "2026-10-01",
+    "rationale": "I1 by the rubric for LOW-01",
+    "covering_tests": []
+  }
+]

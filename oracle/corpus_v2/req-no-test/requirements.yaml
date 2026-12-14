@@ -1,0 +1,37 @@
+[
+  {
+    "id": "REQ-1",
+    "text": "never pay twice",
+    "rows": [
+      "FIN-01"
+    ],
+    "tests": [
+      "pytest:server/tests/test_alpha.py::test_one"
+    ],
+    "decisions": [
+      "D-1"
+    ]
+  },
+  {
+    "id": "REQ-2",
+    "text": "audit trail kept",
+    "rows": [
+      "FIN-02"
+    ],
+    "tests": [
+      "pytest:server/tests/test_alpha.py::test_two"
+    ],
+    "decisions": [
+      "D-2"
+    ]
+  },
+  {
+    "id": "REQ-3",
+    "text": "extra",
+    "rows": [
+      "AUD-01"
+    ],
+    "tests": [],
+    "decisions": []
+  }
+]

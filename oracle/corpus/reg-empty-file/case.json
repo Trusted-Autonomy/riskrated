@@ -1,0 +1,9 @@
+{
+  "id": "reg-empty-file",
+  "description": "register file is empty",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "red"
+  }
+}

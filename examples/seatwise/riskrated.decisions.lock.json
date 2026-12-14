@@ -1,0 +1,1660 @@
+{
+  "config": {
+    "analyzer": "python-ast-v3",
+    "condition_cap": 12,
+    "criterion": "masking",
+    "hash_scheme": "rr-expr-v1",
+    "model": "short-circuit"
+  },
+  "decisions": [
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "route_method == method"
+        },
+        {
+          "id": "B",
+          "normalized": "found"
+        }
+      ],
+      "consequence": "then: return",
+      "coupling_class": "uncoupled",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "and": [
+          "A",
+          "B"
+        ]
+      },
+      "expression_text": "route_method == method and found",
+      "form": "if",
+      "function": "match_route",
+      "id": "src/seatwise/api.py::match_route::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/api.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "97e7aad75513f2022aa325d9dd1c96145f6a2e305d28cd92de92eacbe6baf18c",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "request.body is None"
+        },
+        {
+          "id": "B",
+          "normalized": "'count' not in request.body"
+        }
+      ],
+      "consequence": "then: raise BadRequest",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          "A",
+          "B"
+        ]
+      },
+      "expression_text": "request.body is None or 'count' not in request.body",
+      "form": "if",
+      "function": "post_seats",
+      "id": "src/seatwise/api.py::post_seats::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/api.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "91d1ccb860df0e6f1d29ec3a8bc606d89d5beff7e82f056eb1a39be075968cb5",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "U"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "F"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "header is None"
+        },
+        {
+          "id": "B",
+          "normalized": "header.startswith('Bearer ')"
+        }
+      ],
+      "consequence": "then: raise AuthError",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          "A",
+          {
+            "not": "B"
+          }
+        ]
+      },
+      "expression_text": "header is None or not header.startswith('Bearer ')",
+      "form": "if",
+      "function": "parse_bearer",
+      "id": "src/seatwise/auth.py::parse_bearer::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/auth.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "718f4f03b0b0405981ee535150832bec5a1d24e23d91a8914ade2a137f14f2ab",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "U"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "F"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "account.status == 'suspended'"
+        },
+        {
+          "id": "B",
+          "normalized": "account.status == 'closed'"
+        }
+      ],
+      "consequence": "then: raise AccountBlocked",
+      "coupling_class": "value-coupled",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          "A",
+          "B"
+        ]
+      },
+      "expression_text": "account.status == 'suspended' or account.status == 'closed'",
+      "form": "if",
+      "function": "require_active",
+      "id": "src/seatwise/auth.py::require_active::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/auth.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "444f6d08be797b913cc68aec24749087fc6f4733fd9e46caabddc934d94b1db0",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "U"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "F"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "token"
+        },
+        {
+          "id": "B",
+          "normalized": "token.count('.') != 1"
+        }
+      ],
+      "consequence": "then: raise AuthError",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          {
+            "not": "A"
+          },
+          "B"
+        ]
+      },
+      "expression_text": "not token or token.count('.') != 1",
+      "form": "if",
+      "function": "verify_token",
+      "id": "src/seatwise/auth.py::verify_token::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/auth.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "573b636534fdaebebb62cbd75a1f04f25cca735c10dc8b6ab458f001ab43b179",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "isinstance(subject, str)"
+        },
+        {
+          "id": "B",
+          "normalized": "isinstance(expires_at, int)"
+        },
+        {
+          "id": "C",
+          "normalized": "isinstance(expires_at, bool)"
+        }
+      ],
+      "consequence": "then: raise AuthError",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          {
+            "not": "A"
+          },
+          {
+            "not": "B"
+          },
+          "C"
+        ]
+      },
+      "expression_text": "not isinstance(subject, str) or not isinstance(expires_at, int) or isinstance(expires_at, bool)",
+      "form": "if",
+      "function": "verify_token",
+      "id": "src/seatwise/auth.py::verify_token::2",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 2,
+      "path": "src/seatwise/auth.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v4",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "C",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "0ce058b9da0ea95e14163fdfd81683f71e8faab331ef831cdf752ad1b60afa4c",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "T",
+            "C": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "T",
+            "C": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "F",
+            "C": "U"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v4",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "U",
+            "C": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "feature in FEATURES.get(account.plan, frozenset())"
+        },
+        {
+          "id": "B",
+          "normalized": "plan_is_current(account, now)"
+        }
+      ],
+      "consequence": "returned to caller",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "and": [
+          "A",
+          "B"
+        ]
+      },
+      "expression_text": "feature in FEATURES.get(account.plan, frozenset()) and plan_is_current(account, now)",
+      "form": "return",
+      "function": "can_use_feature",
+      "id": "src/seatwise/entitlements.py::can_use_feature::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/entitlements.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "2f8a31ed3745208d947f62e2c28a04bc5dc8e42e3f024e1bfbac90300205b490",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "account.trial_ends_at is not None"
+        },
+        {
+          "id": "B",
+          "normalized": "now < account.trial_ends_at"
+        }
+      ],
+      "consequence": "returned to caller",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "and": [
+          "A",
+          "B"
+        ]
+      },
+      "expression_text": "account.trial_ends_at is not None and now < account.trial_ends_at",
+      "form": "return",
+      "function": "plan_is_current",
+      "id": "src/seatwise/entitlements.py::plan_is_current::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/entitlements.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "b020c2e214d78770ccc1984dbdaa126d521d423c18eeac13b7495f618fbf1d5a",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "account.paid_through is not None"
+        },
+        {
+          "id": "B",
+          "normalized": "now <= account.paid_through + GRACE_SECONDS"
+        }
+      ],
+      "consequence": "returned to caller",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "and": [
+          "A",
+          "B"
+        ]
+      },
+      "expression_text": "account.paid_through is not None and now <= account.paid_through + GRACE_SECONDS",
+      "form": "return",
+      "function": "plan_is_current",
+      "id": "src/seatwise/entitlements.py::plan_is_current::2",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 2,
+      "path": "src/seatwise/entitlements.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "e7c88430dca443bdb8ab74937efe7e531cf68a60d8bd8eea0b507c2eec237ef1",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "isinstance(requested, bool)"
+        },
+        {
+          "id": "B",
+          "normalized": "isinstance(requested, int)"
+        },
+        {
+          "id": "C",
+          "normalized": "requested <= 0"
+        }
+      ],
+      "consequence": "then: raise BadRequest",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          "A",
+          {
+            "not": "B"
+          },
+          "C"
+        ]
+      },
+      "expression_text": "isinstance(requested, bool) or not isinstance(requested, int) or requested <= 0",
+      "form": "if",
+      "function": "consume_seats",
+      "id": "src/seatwise/quota.py::consume_seats::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/quota.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v4",
+          "true_vector": "v3",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "C",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "0adb3a2838a96c41147f2cc3d4a12c94ec2450103ef49ae459e2c768527f02fb",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "U",
+            "C": "U"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "T",
+            "C": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "T",
+            "C": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v4",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "F",
+            "C": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "isinstance(count, bool)"
+        },
+        {
+          "id": "B",
+          "normalized": "isinstance(count, int)"
+        },
+        {
+          "id": "C",
+          "normalized": "count <= 0"
+        }
+      ],
+      "consequence": "then: raise BadRequest",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          "A",
+          {
+            "not": "B"
+          },
+          "C"
+        ]
+      },
+      "expression_text": "isinstance(count, bool) or not isinstance(count, int) or count <= 0",
+      "form": "if",
+      "function": "release_seats",
+      "id": "src/seatwise/quota.py::release_seats::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/quota.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v4",
+          "true_vector": "v3",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "C",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "82953855b7ebde0f9c2a211a7227c778177ae689fae5bb73e299522130e3bd0e",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "U",
+            "C": "U"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "T",
+            "C": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "T",
+            "C": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v4",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "F",
+            "C": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "caller.account_id == notebook.account_id"
+        },
+        {
+          "id": "B",
+          "normalized": "caller.role == 'support'"
+        },
+        {
+          "id": "C",
+          "normalized": "notebook.shared_with_support"
+        }
+      ],
+      "consequence": "then: return",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          "A",
+          {
+            "and": [
+              "B",
+              "C"
+            ]
+          }
+        ]
+      },
+      "expression_text": "caller.account_id == notebook.account_id or (caller.role == 'support' and notebook.shared_with_support)",
+      "form": "if",
+      "function": "require_same_account",
+      "id": "src/seatwise/tenants.py::require_same_account::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/tenants.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v4",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "C",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "adddb8d849f1be800e204f633584e48677d192611bcc08a2d8b954105436c770",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "U",
+            "C": "U"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "T",
+            "C": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "T",
+            "C": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v4",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "F",
+            "C": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "isinstance(value, int)"
+        },
+        {
+          "id": "B",
+          "normalized": "isinstance(value, bool)"
+        }
+      ],
+      "consequence": "returned to caller",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "and": [
+          "A",
+          {
+            "not": "B"
+          }
+        ]
+      },
+      "expression_text": "isinstance(value, int) and not isinstance(value, bool)",
+      "form": "return",
+      "function": "_is_int",
+      "id": "src/seatwise/webhooks.py::_is_int::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/webhooks.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "c22c39bdf18e790152a1367315bf0fa523cc6cb046a1a0081a8789b181b98ddf",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "isinstance(signature, str)"
+        },
+        {
+          "id": "B",
+          "normalized": "hmac.compare_digest(sign_event(store.webhook_secret, event).encode('ascii'), signature.encode('utf-8'))"
+        }
+      ],
+      "consequence": "then: raise BadSignature",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          {
+            "not": "A"
+          },
+          {
+            "not": "B"
+          }
+        ]
+      },
+      "expression_text": "not isinstance(signature, str) or not hmac.compare_digest(sign_event(store.webhook_secret, event).encode('ascii'), signature.encode('utf-8'))",
+      "form": "if",
+      "function": "apply_payment_event",
+      "id": "src/seatwise/webhooks.py::apply_payment_event::1",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 1,
+      "path": "src/seatwise/webhooks.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "c4cb7e9635222ebe2d86a020d2d5ce35cc63e67e1a08aad3e1e894a3882a724e",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "isinstance(event_id, str)"
+        },
+        {
+          "id": "B",
+          "normalized": "event_id"
+        }
+      ],
+      "consequence": "then: raise BadRequest",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          {
+            "not": "A"
+          },
+          {
+            "not": "B"
+          }
+        ]
+      },
+      "expression_text": "not isinstance(event_id, str) or not event_id",
+      "form": "if",
+      "function": "apply_payment_event",
+      "id": "src/seatwise/webhooks.py::apply_payment_event::2",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 2,
+      "path": "src/seatwise/webhooks.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "eeac7396f91d40b86af1cc002598fbe37252519b1f1cbf13ed103decb2793e55",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "_is_int(period_end)"
+        },
+        {
+          "id": "B",
+          "normalized": "plan not in FEATURES"
+        }
+      ],
+      "consequence": "then: raise BadRequest",
+      "coupling_class": "uncoupled",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          {
+            "not": "A"
+          },
+          "B"
+        ]
+      },
+      "expression_text": "not _is_int(period_end) or plan not in FEATURES",
+      "form": "if",
+      "function": "apply_payment_event",
+      "id": "src/seatwise/webhooks.py::apply_payment_event::3",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 3,
+      "path": "src/seatwise/webhooks.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "61d7f53a24e3d6f8bed2b81ee27f9e7655eff988501056bd46fa9ee790f5adf4",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "U"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "account.paid_through"
+        },
+        {
+          "id": "B",
+          "normalized": "0"
+        }
+      ],
+      "consequence": "passed to max",
+      "coupling_class": "uncoupled",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          "A",
+          "B"
+        ]
+      },
+      "expression_text": "account.paid_through or 0",
+      "form": "argument",
+      "function": "apply_payment_event",
+      "id": "src/seatwise/webhooks.py::apply_payment_event::4",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 4,
+      "path": "src/seatwise/webhooks.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "369e5ee2fff1dda3fea68933f572461e4d5fdd737db268fc5321a5c6086e122b",
+      "uncovered_conditions": [],
+      "value_select": true,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "U"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "F",
+            "B": "F"
+          }
+        }
+      ]
+    },
+    {
+      "analyzable": true,
+      "conditions": [
+        {
+          "id": "A",
+          "normalized": "_is_int(seats)"
+        },
+        {
+          "id": "B",
+          "normalized": "seats <= 0"
+        }
+      ],
+      "consequence": "then: raise BadRequest",
+      "coupling_class": "shared-variable",
+      "criterion_applied": "masking",
+      "criterion_requested": "masking",
+      "expression": {
+        "or": [
+          {
+            "not": "A"
+          },
+          "B"
+        ]
+      },
+      "expression_text": "not _is_int(seats) or seats <= 0",
+      "form": "if",
+      "function": "apply_payment_event",
+      "id": "src/seatwise/webhooks.py::apply_payment_event::5",
+      "language": "python",
+      "minimality": "minimum",
+      "model": "short-circuit",
+      "non_feasible_vectors_not_selected": [],
+      "notes": [],
+      "ordinal": 5,
+      "path": "src/seatwise/webhooks.py",
+      "required_pairs": [
+        {
+          "condition": "A",
+          "false_vector": "v3",
+          "true_vector": "v2",
+          "uses_unknown_feasibility": false
+        },
+        {
+          "condition": "B",
+          "false_vector": "v2",
+          "true_vector": "v1",
+          "uses_unknown_feasibility": false
+        }
+      ],
+      "requirement_ids": [],
+      "source_hash": "07fee54c3820705952c26b693021dceb4f09a933332ce64c22b123f8578d82f5",
+      "uncovered_conditions": [],
+      "value_select": false,
+      "vectors": [
+        {
+          "feasibility": "feasible",
+          "id": "v1",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "T",
+            "B": "T"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v2",
+          "note": "",
+          "outcome": false,
+          "values": {
+            "A": "T",
+            "B": "F"
+          }
+        },
+        {
+          "feasibility": "feasible",
+          "id": "v3",
+          "note": "",
+          "outcome": true,
+          "values": {
+            "A": "F",
+            "B": "U"
+          }
+        }
+      ]
+    }
+  ],
+  "schema_status": "provisional",
+  "schema_version": 1,
+  "scope": [
+    {
+      "path": "src/**"
+    }
+  ]
+}

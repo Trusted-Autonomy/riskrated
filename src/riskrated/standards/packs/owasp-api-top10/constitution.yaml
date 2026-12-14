@@ -1,0 +1,222 @@
+# Clause ledger for the owasp-api-top10 pack. Every clause has exactly one disposition:
+#   compiled     -> mapped to real riskrated collectors (every mapping here is UNVERIFIED)
+#   judgment     -> a human answers a rubric; riskrated shows facts, never a verdict
+#   out_of_scope -> software cannot speak to it (none here: each risk gets a mapping or a question)
+# Paraphrases are written in our own words. source_sha256 is a letters-only fingerprint of the
+# one-sentence description OWASP gives each risk in its 2023 table (see
+# riskrated.standards.loader.passage_fingerprint). The Top 10 has exactly ten ids; open redirect
+# and error leakage are not among them and appear only as context mappings and rubric items.
+schema: rr-standard-constitution
+schema_version: 1
+pack: owasp-api-top10
+clauses:
+  # ---------------------------------------------------------------- API1
+  - id: "API1:2023"
+    practice: ACCESS
+    title: "Broken Object Level Authorization"
+    paraphrase: "An endpoint that takes an object identifier from the caller must check, on every function that reads or changes that object, that this caller is allowed to touch this object. A missing or inconsistent check lets one account reach another account's data."
+    source_sha256: "832891fe1ebb5d52bce97b70be09e93dd884db9230d7503a010500f2be75a836"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "For every route that takes an object id, is there a per-object authorization check, and is there a test in which one account tries to use another account's object and is refused?"
+      look_for:
+        - "a list of the routes that take an object id, each with the check that ties the object to the caller"
+        - "tests where account A names account B's object on every verb and the answer is 404 (not 403, not 200) with a body that does not differ from a non-existent id"
+        - "list routes that are filtered by the caller, with a test that another account's ids never appear"
+        - "register rows for the object types, citing those tests"
+      gap_signs:
+        - "authorization is checked on some verbs of a route but not others"
+        - "tests only exercise one account, or only the object's owner"
+        - "403 for a foreign object (confirms it exists) or a different body for foreign and non-existent ids"
+        - "an object route with no register row"
+      reviewer_role: "application security engineer or senior backend engineer"
+    context:
+      - {id: "API1:2023.c1", collector: pattern_applied, suggest: true, verification: unverified, rationale: "The cross-tenant-object-auth pattern pack writes tests for exactly this weakness (owner succeeds, other account gets 404, indistinguishable from a missing id, anonymous gets 401, lists do not leak). Showing whether its generated file is present, untouched and wired tells the reviewer whether that starting aid was used; it never shows that the routes are covered.", params: {pack: cross-tenant-object-auth, label: "cross-tenant object authorization pattern"}}
+      - {id: "API1:2023.c2", collector: files_present, verification: unverified, rationale: "Hand-written tests whose file names mention cross-tenant, BOLA or IDOR are a fact worth showing the reviewer; their presence says nothing about which routes they cover.", params: {label: "cross-tenant or object-level authorization tests", any_of: ["*test_*cross_tenant*", "*test_*bola*", "*test_*idor*", "*test_*tenant_isolation*", "*test_*object_level*"]}}
+      - {id: "API1:2023.c3", collector: guards_tested, verification: unverified, rationale: "Authorization checks are often boolean decisions in code. How many guard-shaped decisions are exercised by tests is context for the reviewer, not a statement about object-level checks specifically.", params: {}}
+  # ---------------------------------------------------------------- API2
+  - id: "API2:2023"
+    practice: ACCESS
+    title: "Broken Authentication"
+    paraphrase: "Authentication that is built wrongly lets an attacker steal or forge credentials or tokens, or exploit a flaw to act as someone else for a while or for good. When the service cannot reliably tell who is calling, every other protection weakens."
+    source_sha256: "0f0fb25e03c6141d50d9ff775827a9539924044316e51f5cea184ef34f5fbc6c"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is every way of proving identity (login, token issue, token refresh, password reset, API key) described, and does a test show that bad, expired, replayed and missing credentials are refused?"
+      look_for:
+        - "an inventory of authentication entry points and credential types"
+        - "tests for expired, tampered, replayed and absent tokens, and for repeated failed logins"
+        - "a decision on token lifetime, rotation and revocation, written down"
+      gap_signs:
+        - "one authentication path was tested and others were not"
+        - "tokens or keys are accepted with no expiry or cannot be revoked"
+        - "credential recovery flows have no tests"
+      reviewer_role: "application security engineer"
+    context:
+      - {id: "API2:2023.c1", collector: files_present, verification: unverified, rationale: "Tests whose file names mention authentication, login or tokens are a fact for the reviewer; the names say nothing about which attacks they try.", params: {label: "authentication or token tests", any_of: ["*test_*auth*", "*test_*login*", "*test_*token*", "*test_*session*", "*test_*password*"]}}
+  # ---------------------------------------------------------------- API3
+  - id: "API3:2023"
+    practice: ACCESS
+    title: "Broken Object Property Level Authorization"
+    paraphrase: "Authorization must also hold for individual fields of an object: a caller who may see or edit an object may still not be allowed to see or set every property of it. Missing property-level checks cause fields to leak in responses or be set through a request body."
+    source_sha256: "2241abb8a14f0f04978b3e0921ef62afaf4624216acd6d605b929e25e242a005"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Do responses return only the fields the caller may see, and do write routes accept only the fields the caller may set, with tests that try to read and set the forbidden ones?"
+      look_for:
+        - "explicit response models or field allow-lists rather than returning whole records"
+        - "tests that send privileged fields (role, owner, price, status) in a write body and show they are ignored or refused"
+        - "tests that check sensitive fields are absent from responses for ordinary callers"
+      gap_signs:
+        - "handlers return the stored record as it is"
+        - "request bodies are copied onto the stored object without a field list"
+      reviewer_role: "application security engineer or senior backend engineer"
+    context:
+      - {id: "API3:2023.c1", collector: files_present, verification: unverified, rationale: "Tests named for mass assignment or field-level checks are a fact for the reviewer, not proof that the fields that matter are covered.", params: {label: "mass-assignment or property-level tests", any_of: ["*test_*mass_assign*", "*test_*property_level*", "*test_*field_level*", "*test_*excessive_data*", "*test_*response_model*"]}}
+  # ---------------------------------------------------------------- API4
+  - id: "API4:2023"
+    practice: ABUSE
+    title: "Unrestricted Resource Consumption"
+    paraphrase: "Serving a request costs bandwidth, processor time, memory, storage and sometimes paid third-party calls such as SMS or e-mail. Without limits, an attacker can exhaust the service or run up the bill."
+    source_sha256: "789712a24a6b0dbe6be44a0f879fbb5d2d6498ccf6693548b8656dd3153e106a"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Are there stated limits on request rate, body size, page size, upload size, expensive operations and paid third-party calls, and does a test show each limit is enforced?"
+      look_for:
+        - "limits configured at the gateway or in code, with the values written down"
+        - "tests that exceed a limit and see a refusal (for example 429 or 413) rather than a timeout"
+        - "a cap on pagination size and on batch or bulk operations"
+        - "a budget or alert on metered third-party services"
+      gap_signs:
+        - "limits exist only in the infrastructure and nobody tested them"
+        - "an endpoint that triggers a paid call has no per-caller cap"
+        - "page size or upload size is taken from the request without a ceiling"
+      reviewer_role: "operations engineer or application security engineer"
+    context:
+      - {id: "API4:2023.c1", collector: files_present, verification: unverified, rationale: "Tests named for rate limits, quotas or payload size are a fact for the reviewer; they do not show every expensive route is limited.", params: {label: "rate-limit or resource-limit tests", any_of: ["*test_*rate_limit*", "*test_*throttl*", "*test_*quota*", "*test_*pagination*", "*test_*payload_size*", "*test_*body_size*"]}}
+  # ---------------------------------------------------------------- API5
+  - id: "API5:2023"
+    practice: ACCESS
+    title: "Broken Function Level Authorization"
+    paraphrase: "Access rules with several roles, groups and levels, and a blurred line between administrative and ordinary functions, tend to contain mistakes. Exploiting them lets an attacker use administrative functions or reach other users' resources."
+    source_sha256: "4a5e3234f263da44343df95a160ddc2bed52e984e430d2e7a7f2d856a5e8a356"
+    id_status: verified
+    disposition: compiled
+    automated_scope: "Shows that the decision scan ran over the source, that guard-shaped decisions found in it are exercised by tests, and that the register has rows for the files that hold them. riskrated does not decide which decisions are authorization decisions, which roles may call which function, or whether a guard is correct."
+    human_review: "Whether every function has the right role check, whether the administrative functions are separated from ordinary ones, and whether the guarded decisions riskrated found are the authorization ones."
+    mappings:
+      - {id: "API5:2023.m1", collector: decision_scan, role: required, suggest: true, verification: unverified, rationale: "A clean decision scan shows the code's branching logic, including role and permission checks, was analysed."}
+      - {id: "API5:2023.m2", collector: guards_tested, role: required, suggest: true, verification: unverified, rationale: "A guard-shaped decision no test reaches may be a role check nobody exercises."}
+      - {id: "API5:2023.m3", collector: guards_in_register_scope, role: required, suggest: true, verification: unverified, rationale: "A guard that no register row covers has not been through risk rating."}
+  # ---------------------------------------------------------------- API6
+  - id: "API6:2023"
+    practice: ABUSE
+    title: "Unrestricted Access to Sensitive Business Flows"
+    paraphrase: "An API can expose a business flow, such as buying a ticket or posting a comment, whose automated overuse harms the business even though no code is wrong. The risk is that nobody considered how the flow could be abused at volume."
+    source_sha256: "61c6d9d02f6e140d79f8e9c2c7b5e87d87c5104c2f82e122433651855aeebd33"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Have the business flows that would hurt the business if automated at volume been identified, and is there a control (limit, friction, detection) for each, with a test or an alert?"
+      look_for:
+        - "a short list of sensitive flows (purchase, signup, reservation, referral, comment) with an owner"
+        - "for each, the chosen control and the reasoning, even when the control is accepted risk"
+        - "tests or monitoring that would show the flow being driven at abnormal volume"
+      gap_signs:
+        - "flows were never listed, so no control was chosen"
+        - "the only protection is a generic rate limit that was not sized for the flow"
+      reviewer_role: "product owner with application security engineer"
+    context:
+      - {id: "API6:2023.c1", collector: files_present, verification: unverified, rationale: "Tests named for abuse or business flows are a fact for the reviewer; the name does not say which flow is covered.", params: {label: "abuse or business-flow tests", any_of: ["*test_*abuse*", "*test_*business_flow*", "*test_*anti_automation*", "*test_*captcha*"]}}
+  # ---------------------------------------------------------------- API7
+  - id: "API7:2023"
+    practice: OUTBOUND
+    title: "Server Side Request Forgery"
+    paraphrase: "When the service fetches a remote resource from an address the caller supplied and does not validate it, the caller can make the service send crafted requests to places it should not reach, even behind a firewall or VPN."
+    source_sha256: "6e2a896cd2d15c42dd2a7e67f24f08901b12e09958deeff9d54b38b339291936"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Which features make the server request a URL that came from the caller (webhooks, imports, previews, redirects), and for each is the destination validated against an allow-list and tested with internal and redirecting addresses?"
+      look_for:
+        - "an inventory of features that fetch caller-supplied URLs or follow caller-supplied redirects"
+        - "an allow-list of schemes, hosts and ports, applied after DNS resolution and again after each redirect"
+        - "tests that submit loopback, link-local and private addresses and see them refused"
+        - "for redirects the service itself issues from a caller-supplied target (open redirect): a check that the target is relative or on an allow-list, with a test"
+      gap_signs:
+        - "a URL field is fetched as given, or only its text is checked and not what it resolves to"
+        - "redirects are followed automatically to unchecked destinations"
+        - "the service's own redirect endpoint sends the browser wherever the parameter says"
+      reviewer_role: "application security engineer"
+    context:
+      - {id: "API7:2023.c1", collector: files_present, verification: unverified, rationale: "Tests whose names mention SSRF, URL validation or redirects (open redirect belongs here as a caller-supplied destination, not as a separate Top 10 risk) are a fact for the reviewer; the names do not show which fetch paths are covered.", params: {label: "SSRF, URL-validation or open-redirect tests", any_of: ["*test_*ssrf*", "*test_*redirect*", "*test_*url_valid*", "*test_*allowlist*", "*test_*allow_list*"]}}
+  # ---------------------------------------------------------------- API8
+  - id: "API8:2023"
+    practice: OPERATE
+    title: "Security Misconfiguration"
+    paraphrase: "APIs and the systems under them carry many settings, and people who build and run them miss some or ignore good practice. The gaps (open defaults, verbose errors, missing hardening) open the door to a range of attacks."
+    source_sha256: "65509c3d24fb2c64d89e5181c7d678a60d2bbc9c43593051878f4e444737d95c"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Are the secure settings for each deployment written down and checked (transport security, cross-origin rules, security headers, debug switches, default accounts), and do error responses avoid exposing internals?"
+      look_for:
+        - "a hardened baseline for each environment, with a check that production matches it"
+        - "tests that an unhandled error returns a generic body with no stack trace, path, query text, library version or internal id (error leakage belongs here as a facet of misconfiguration, not as a separate Top 10 risk)"
+        - "tests or scans for debug mode, default credentials, permissive cross-origin rules and missing security headers"
+        - "a patch and configuration review cadence with an owner"
+      gap_signs:
+        - "error handlers pass exception text to the caller"
+        - "debug or documentation endpoints are reachable in production"
+        - "settings differ between environments with no record of why"
+      reviewer_role: "operations engineer or application security engineer"
+    context:
+      - {id: "API8:2023.c1", collector: files_present, verification: unverified, rationale: "Tests whose names mention error leakage, stack traces, cross-origin rules or security headers are a fact for the reviewer; the names do not show which responses were checked.", params: {label: "error-leakage or hardening tests", any_of: ["*test_*error_leak*", "*test_*stack_trace*", "*test_*verbose_error*", "*test_*error_response*", "*test_*cors*", "*test_*security_header*", "*test_*debug*"]}}
+      - {id: "API8:2023.c2", collector: gate_configured, verification: unverified, rationale: "A configured coverage gate shows how the project states its own checking criteria; it is not a hardening baseline for the deployment.", params: {}}
+  # ---------------------------------------------------------------- API9
+  - id: "API9:2023"
+    practice: OPERATE
+    title: "Improper Inventory Management"
+    paraphrase: "APIs expose many endpoints, so up-to-date documentation matters. Without an accurate inventory of hosts and deployed API versions, old versions and debug endpoints stay reachable and unmaintained."
+    source_sha256: "37b32c71217929a06e22a113d93425cef9dd0dc7d4feddc547a72fd46f9748e6"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is there a current inventory of every host, API version and endpoint that is deployed, with owners, and is anything not in the inventory shut off?"
+      look_for:
+        - "an API description (for example an OpenAPI file) generated from or checked against the code"
+        - "a list of hosts and versions in production, with retirement dates for old versions"
+        - "a check that routes in the code appear in the description, and that debug endpoints are absent in production"
+      gap_signs:
+        - "the published description lags behind the routes"
+        - "old versions run with no owner or no retirement plan"
+        - "routes exist that the register and the description never mention"
+      reviewer_role: "platform or operations engineer"
+    context:
+      - {id: "API9:2023.c1", collector: files_present, verification: unverified, rationale: "An API description file is a fact worth showing the reviewer; its presence does not show it matches the deployed routes.", params: {label: "API description (OpenAPI or Swagger)", any_of: ["openapi.yaml", "openapi.yml", "openapi.json", "*/openapi.yaml", "*/openapi.yml", "*/openapi.json", "swagger.yaml", "swagger.json", "*/swagger.yaml", "*/swagger.json"]}}
+  # ---------------------------------------------------------------- API10
+  - id: "API10:2023"
+    practice: OUTBOUND
+    title: "Unsafe Consumption of APIs"
+    paraphrase: "Developers tend to trust what third-party APIs send back more than what users send, and hold the integration to a weaker standard. Attackers therefore target the integrated service to reach the API behind it."
+    source_sha256: "d9ee4f861fd689b174ee78ac5cdcefb53d4dd966e7a897dd45c59a03bc5cf77c"
+    id_status: verified
+    disposition: judgment
+    rubric:
+      question: "Is data received from each third-party API validated like user input (schema, size, encoding), over verified transport, with timeouts and a defined behaviour when the third party misbehaves?"
+      look_for:
+        - "an inventory of third-party APIs and webhooks the service consumes"
+        - "schema validation of their responses and signature checks on inbound callbacks"
+        - "tests with malformed, oversized or hostile upstream responses, and with timeouts"
+        - "redirect and certificate handling configured on the outbound client"
+      gap_signs:
+        - "upstream responses are written to storage or rendered without validation"
+        - "callbacks are accepted without checking a signature"
+        - "no timeout, so an upstream stall holds the service"
+      reviewer_role: "application security engineer or senior backend engineer"
+    context:
+      - {id: "API10:2023.c1", collector: files_present, verification: unverified, rationale: "Tests named for upstream or third-party behaviour and webhook signatures are a fact for the reviewer; the names do not show which integrations are covered.", params: {label: "third-party or upstream-response tests", any_of: ["*test_*third_party*", "*test_*upstream*", "*test_*webhook*", "*test_*signature*", "*test_*response_valid*"]}}

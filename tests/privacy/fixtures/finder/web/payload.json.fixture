@@ -1,0 +1,6 @@
+{
+  "name": "synthetic",
+  "email": "jane.doe@example.com",
+  "emailer": true,
+  "billing": {"iban": "GB00TEST00000000000000", "currency": "EUR"}
+}

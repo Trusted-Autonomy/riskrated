@@ -1,0 +1,77 @@
+# The question bank for `rr draft groom`. Format and rules: docs/groom.md and groom_bank.py.
+# Every question is closed (yes/no here) and must be answerable from the evidence sections it
+# lists. The context sent to the server holds only those sections. What each answer means for the
+# outcome is fixed in code (the signal names); the model never decides the outcome.
+schema: rr-groom-bank
+version: 1
+questions:
+  - id: reachable
+    text: >-
+      Using the CODE and the CALLER SEARCH, can code outside tests reach the function or type
+      this RISK is about?
+    schema: yesno
+    evidence: [candidate, snippet, callers]
+    categories: ["*"]
+    signal: {"yes": reachable, "no": unreachable}
+
+  - id: documented_intent
+    text: >-
+      Do the COMMENTS AND DOCUMENTATION HITS say that the behaviour the RISK describes is
+      intended or accepted?
+    schema: yesno
+    evidence: [candidate, snippet, docs_intent]
+    categories: ["*"]
+    signal: {"yes": intended, "no": not_intended}
+
+  - id: mitigated_nearby
+    text: >-
+      Does the CODE already contain a check or guard that prevents the harm in the RISK?
+    schema: yesno
+    evidence: [candidate, snippet]
+    categories: ["*"]
+    signal: {"yes": mitigated, "no": not_mitigated}
+
+  - id: same_risk_as
+    text: >-
+      Do RISK A and RISK B describe the same defect in the same code, so that fixing one fixes
+      the other?
+    schema: yesno
+    evidence: [candidate, other_candidate, snippet, other_snippet]
+    categories: ["*"]
+    pairwise: true
+    signal: {"yes": same_risk, "no": different_risk}
+
+  - id: crosses_trust_boundary
+    text: >-
+      Can input from outside the program's own trust boundary (a user, a network peer, an agent,
+      a plugin, or a file someone else controls) reach the code in this RISK?
+    schema: yesno
+    evidence: [candidate, snippet]
+    categories: [SEC]
+    signal: {"yes": crosses_boundary, "no": internal_only}
+
+  - id: record_can_be_wrong
+    text: >-
+      Can the record or log in the RISK end up missing or wrong because of the code shown in
+      the CODE?
+    schema: yesno
+    evidence: [candidate, snippet]
+    categories: [AUD]
+    signal: {"yes": record_unreliable, "no": record_reliable}
+
+  - id: unbounded_resource
+    text: >-
+      Does the CODE let a caller make a resource (memory, time, disk, connections or a queue)
+      grow without any limit?
+    schema: yesno
+    evidence: [candidate, snippet]
+    categories: [AVAIL]
+    signal: {"yes": unbounded, "no": bounded}
+
+  - id: amount_agent_controlled
+    text: >-
+      Can the party the RISK is about choose or change the amount that is charged or counted?
+    schema: yesno
+    evidence: [candidate, snippet]
+    categories: [FIN]
+    signal: {"yes": amount_controlled, "no": amount_fixed}

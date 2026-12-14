@@ -1,0 +1,9 @@
+{
+  "id": "cov-no-evidence",
+  "description": "score 25, empty covering_tests",
+  "evidence": "a",
+  "expect": {
+    "coverage": "red",
+    "trace": "green"
+  }
+}

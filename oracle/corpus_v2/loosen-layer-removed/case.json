@@ -1,0 +1,11 @@
+{
+  "id": "loosen-layer-removed",
+  "description": "validation layer removed",
+  "expect": {
+    "scoring": "green",
+    "profile": "red",
+    "requirements": "green",
+    "req-links": "green",
+    "baseline": "red"
+  }
+}

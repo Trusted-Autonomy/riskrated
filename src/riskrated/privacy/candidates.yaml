@@ -1,0 +1,95 @@
+# Name rules for `rr privacy candidates` (schema rr-privacy-candidates, version 1).
+#
+# category -> names. A name is written in lowercase snake_case and is matched against the WORDS of
+# an identifier, column or key: `email_address`, `emailAddress` and `user_email` all contain the
+# word `email`; `emailer` is one different word and does not match. A multi-word name such as
+# `first_name` matches only when its words appear next to each other, in that order. A trailing
+# `s` or `es` on a word is ignored (`emails`, `addresses`). Words that are glued together in
+# source (`firstname`) match only when they are listed here, which is why a few are.
+#
+# When one identifier matches more than one name, the name with more words wins (`ip_address` is
+# online-id, not contact), then the one that appears first in the identifier.
+#
+# Categories are neutral labels (they say what kind of data a name usually holds, not which law
+# cares about it): identity, contact, government-id, financial, health, biometric, location,
+# online-id, date-of-birth, other. A name may appear under one category only.
+#
+# To extend: add names here, or pass your own file of the same shape with
+# `rr privacy candidates --names FILE` (its names are added to these). See
+# docs/how-it-finds-personal-data.md.
+schema: rr-privacy-candidates
+schema_version: 1
+categories:
+  identity:
+    - first_name
+    - last_name
+    - full_name
+    - given_name
+    - family_name
+    - surname
+    - username
+    - firstname
+    - lastname
+    - fullname
+  contact:
+    - email
+    - phone
+    - telephone
+    - mobile
+    - address
+    - street
+    - postcode
+    - postal_code
+    - zip
+    - zipcode
+    - emailaddress
+    - phonenumber
+  government-id:
+    - ssn
+    - social_security
+    - passport
+    - national_id
+    - driver_licence
+    - driver_license
+    - drivers_license
+    - tax_id
+  financial:
+    - iban
+    - card_number
+    - credit_card
+    - account_number
+    - bank_account
+    - sort_code
+    - salary
+  health:
+    - diagnosis
+    - diagnoses
+    - medication
+    - patient
+    - medical
+    - health_record
+  biometric:
+    - fingerprint
+    - face_id
+    - voiceprint
+    - biometric
+  location:
+    - latitude
+    - longitude
+    - geolocation
+    - geo_location
+    - gps
+  online-id:
+    - ip_address
+    - ipaddress
+    - mac_address
+    - device_id
+    - deviceid
+    - cookie_id
+    - advertising_id
+  date-of-birth:
+    - dob
+    - birth_date
+    - birthdate
+    - date_of_birth
+    - dateofbirth
