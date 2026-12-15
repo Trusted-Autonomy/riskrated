@@ -116,3 +116,29 @@ def test_flags_come_out_in_a_fixed_order() -> None:
                      flags=[gc.TEST_ONLY, gc.NO_CALLERS])
     assert list(out.flags) == [gc.NO_CALLERS, gc.TEST_ONLY, gc.SNIPPET_TRUNCATED,
                                gc.QUESTION_ERROR]
+
+
+def test_unwired_public_code_is_needs_human_with_a_reason_and_never_a_demotion() -> None:
+    out = gc.combine([], flags=[gc.NO_CALLERS, gc.UNWIRED_PUBLIC])
+    assert out.groom == gc.NEEDS_HUMAN and out.confidence == 0.5
+    assert out.flags == ("no_callers", "unwired_public")
+    assert "unwired" in out.reason and "not yet called" in out.reason
+
+
+def test_unwired_public_plus_an_unreachable_answer_is_still_needs_human() -> None:
+    # the model sees the same context as the caller search, so it is not a second signal here
+    out = gc.combine([ask("unreachable", "reach", evidence=("snippet", "callers"))],
+                     flags=[gc.NO_CALLERS, gc.UNWIRED_PUBLIC])
+    assert out.groom == gc.NEEDS_HUMAN and "unwired" in out.reason
+
+
+def test_unwired_public_does_not_block_a_demotion_two_other_signals_earn() -> None:
+    out = gc.combine([ask("intended", "doc", evidence=("docs_intent",)),
+                      ask("internal_only", "boundary", evidence=("snippet",))],
+                     flags=[gc.NO_CALLERS, gc.UNWIRED_PUBLIC])
+    assert out.groom == "likely-by-design" and "unwired_public" in out.flags
+
+
+def test_a_problem_still_beats_the_unwired_note() -> None:
+    out = gc.combine([], [gc.EVIDENCE_MISSING], flags=[gc.NO_CALLERS, gc.UNWIRED_PUBLIC])
+    assert out.groom == gc.NEEDS_HUMAN and "could not look properly" in out.reason

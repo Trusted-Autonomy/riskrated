@@ -4,7 +4,7 @@ The package is `riskrated` and the command is `rr`.
 
 RiskRated checks that the risks you say matter are backed by tests that exist and pass, and it finds every compound decision in your code (conditions joined with and/or) and shows which test cases each one needs. You keep a risk register; RiskRated re-checks it against your tests on every change.
 
-Status: pre-release (0.1.0a1). Reviewed by AI only; no human practitioner has reviewed it.
+Status: pre-release (0.1.0a1). Reviewed by AI only; no human practitioner has reviewed it. What a person has to check: [docs/review-checklist.md](docs/review-checklist.md).
 
 License: Apache-2.0.
 
@@ -105,4 +105,5 @@ agree with (`tests/test_oracle_corpus.py`).
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The license disclaims all warranty.
 Contributions are accepted under Apache-2.0 section 5.
 
-Contributions: policy to be announced before the first outside contribution is accepted.
+Contributing: sign off every commit (`git commit -s`, the Developer Certificate of Origin); see
+[CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).

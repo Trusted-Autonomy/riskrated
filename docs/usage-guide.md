@@ -307,8 +307,7 @@ Separate from the two gates; none is in the quickstart. Python unless said other
 
 Limits of `rr scan` (current behaviour, not fixed):
 
-* It does not load `riskrated.toml` by itself (`rr trace` does). Pass `--config riskrated.toml`, or a `[scan] languages` setting is ignored and the lock can come out with 0 decisions.
-* It does not skip `.riskrated/` or `target/`. After `rr trace run`, `rr scan --check .` reports the instrumented copies as new decisions or parse failures. Always pass `--include 'src/**/*.ext'`.
+* It loads `riskrated.toml` from the scanned directory (else the working directory) when there is one; `--config FILE` names another. Folders it skips and how to allow-list: [folders.md](folders.md).
 * A language that is not enabled, or has no analyzer (Go, C#, SQL), gives `0 compound decisions in 0 files` plus a line `N source files not analysed: ...`; `rr scan decisions` exits 0, `rr scan --check` fails for a language that has an analyzer but is not enabled. That is not a clean result. Run `rr draft languages` to see what is in your tree, and pass `--languages`.
 * A `kind = "manifest"` layer is the only route for a language without a test adapter (for example Go: `go test -list`). It checks that the scenario is listed, not that it ran or passed (section 8).
 

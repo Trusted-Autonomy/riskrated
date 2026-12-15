@@ -4,7 +4,10 @@ For each candidate (a drafted risk) this reads the source tree the candidate cit
 
 * a snippet: the cited lines (`path:line`) with a few lines around them, scrubbed;
 * `no_callers`: the function or type the cited lines sit in is not named anywhere else in the
-  tree, outside test code (a token search, not a call graph);
+  tree, outside test code (a token search, not a call graph). Each cited definition also gets a
+  visibility read from its definition line (`public`). No callers for a public, exported or
+  unknown-visibility definition is `unwired_public` (ready but not wired in yet), not dead code;
+  only a private one with no callers can argue for `likely-dead-code`;
 * `test_only`: every cited line is inside test code;
 * `docs_intent`: nearby comments and repo docs that say "by design", "intentional", "not a
   security boundary", "out of scope", "known limitation", "TODO" and a few more, with the phrase
@@ -29,10 +32,9 @@ from typing import Any
 
 from riskrated.decisions.suffixes import LANGUAGES
 from riskrated.llm.egress import scrub
-from riskrated.plan.facts import SKIP_DIRS
+from riskrated.skipdirs import draft_names
 
 SOURCE_SUFFIXES = frozenset(LANGUAGES) - {".sql"}
-EXTRA_SKIP_DIRS = frozenset({"target", "vendor", "third_party", "site-packages", "__pypackages__"})
 MAX_FILE_BYTES = 1_000_000
 DOC_SUFFIXES = frozenset({".md", ".rst", ".txt"})
 DOC_ROOT_NAMES = ("readme", "architecture", "security", "design", "contributing")
@@ -270,7 +272,7 @@ class SourceTree:
     def _walk(self) -> tuple[list[str], list[str]]:
         files: list[str] = []
         docs: list[str] = []
-        skip = SKIP_DIRS | EXTRA_SKIP_DIRS
+        skip = draft_names()
         for dirpath, dirnames, filenames in os.walk(self.root):
             dirnames[:] = sorted(d for d in dirnames if d not in skip)
             rel_dir = Path(dirpath).relative_to(self.root)
@@ -481,6 +483,53 @@ class DefInfo:
     path: str
     line: int
     in_test: bool
+    public: bool = True  # False only when the definition line says it is private
+
+
+_C_FAMILY = frozenset({".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx"})
+_JS_FAMILY = frozenset({".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"})
+_RUST_PUB = re.compile(r"^\s*pub\b")
+_RUST_TRAIT_BLOCK = re.compile(
+    r"^\s*(?:unsafe\s+)?(?:impl\b.*\bfor\b|(?:pub(?:\([^)]*\))?\s+)?trait\b)"
+)
+_JS_EXPORT = re.compile(r"^\s*export\b")
+_JS_MODULE_EXPORTS = re.compile(r"\bmodule\.exports\b")
+
+
+def is_public_definition(lines: Sequence[str], at: int, name: str, suffix: str) -> bool:
+    """Whether the definition at 1-based line `at` can be used from outside its file or module,
+    read from that line only (plus the lines that name an export, or the trait block a Rust
+    method sits in). Anything not recognised is public: a wrong `False` would let unwired code be
+    called dead, a wrong `True` only keeps a person in the loop."""
+    line = lines[at - 1]
+    if suffix == ".rs":
+        if _RUST_PUB.match(line):
+            return True
+        base = _indent(line)
+        if base == 0:
+            return False
+        for i in range(at - 2, max(0, at - 1 - DEF_SCAN_LINES) - 1, -1):
+            text = lines[i]
+            if text.strip() and _indent(text) < base:
+                # a method of a trait or of a trait impl is reached through the trait
+                return bool(_RUST_TRAIT_BLOCK.match(text))
+        return False
+    if suffix in (".py", ".pyi"):
+        return not name.startswith("_") or (name.startswith("__") and name.endswith("__"))
+    if suffix in _JS_FAMILY:
+        if _JS_EXPORT.match(line):
+            return True
+        named = re.compile(rf"\bexport\s*\{{[^}}]*\b{re.escape(name)}\b|\bexport\s+default\s+"
+                           rf"{re.escape(name)}\b|\bexports\.{re.escape(name)}\b")
+        return any(_JS_MODULE_EXPORTS.search(t) or named.search(t) for t in lines)
+    if suffix in _C_FAMILY:
+        if _indent(line) > 0:  # a member of a class or struct, not a file-scope function
+            return True
+        if re.search(r"\bstatic\b", line):
+            return False
+        prev = lines[at - 2].rstrip() if at >= 2 else ""
+        return not (re.search(r"\bstatic\b", prev) and not prev.endswith((";", "{", "}")))
+    return True
 
 
 @dataclass
@@ -492,6 +541,16 @@ class CallerResult:
     names_checked: dict[str, list[str]] = field(default_factory=dict)  # name -> first path:line
     counts: dict[str, int] = field(default_factory=dict)
     unresolved: list[str] = field(default_factory=list)  # why a cited place could not be checked
+
+    @property
+    def unwired_public(self) -> bool:
+        """No callers, but a cited definition is public, exported or of unknown visibility."""
+        return self.flag and any(d.public for d in self.defs)
+
+    @property
+    def private_no_callers(self) -> bool:
+        """No callers, and every cited definition is private: the only case that may be dead."""
+        return self.flag and not any(d.public for d in self.defs)
 
 
 def cited_definitions(tree: SourceTree, quotes: Sequence[Quote]) -> tuple[
@@ -513,7 +572,11 @@ def cited_definitions(tree: SourceTree, quotes: Sequence[Quote]) -> tuple[
         if (q.path, name) in seen:
             continue
         seen.add((q.path, name))
-        defs.append(DefInfo(name, q.path, at, tree.is_test_line(q.path, q.line)))
+        suffix = PurePosixPath(q.path).suffix
+        defs.append(DefInfo(
+            name, q.path, at, tree.is_test_line(q.path, q.line),
+            is_public_definition(lines, at, name, suffix),
+        ))
     return defs, unresolved
 
 

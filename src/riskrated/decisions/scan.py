@@ -24,24 +24,7 @@ from riskrated.decisions.ir import Decision, render
 from riskrated.decisions.lockfile import Lock, build_entry
 from riskrated.decisions.scope import ScopeSelection, glob_match, select_scope
 from riskrated.decisions.suffixes import cpp_project, language_of
-
-DEFAULT_EXCLUDE_DIRS = frozenset(
-    {
-        ".git",
-        ".hg",
-        ".venv",
-        "venv",
-        "node_modules",
-        "__pycache__",
-        ".mypy_cache",
-        ".ruff_cache",
-        ".pytest_cache",
-        ".tox",
-        ".eggs",
-        "build",
-        "dist",
-    }
-)
+from riskrated.skipdirs import FolderPolicy
 
 
 @dataclass(slots=True)
@@ -54,26 +37,20 @@ class ScanResult:
     languages: list[str] = field(default_factory=lambda: list(langs.DEFAULT_LANGUAGES))
     # Source files seen in a language that has an analyzer but was not enabled: (path, language).
     skipped: list[tuple[str, str]] = field(default_factory=list)
-    # Source files in a language no analyzer exists for (for example Go): (path, language).
+    # Source files in a language no analyzer exists for (for example Java): (path, language).
     unsupported: list[tuple[str, str]] = field(default_factory=list)
     # Files in an enabled language that are deliberately out of scope (for example TypeScript
     # declaration files): one explanatory note each. Not failures; not in `files`.
     notes: list[str] = field(default_factory=list)
+    # One line naming the folders the folder policy skipped (None when it skipped none).
+    skipped_folders: str | None = None
 
 
-def _walk_files(target: Path, exclude_dirs: Iterable[str]) -> list[Path]:
-    """Every file under `target` outside the excluded directories, sorted. A file is itself."""
+def _walk_files(target: Path, policy: FolderPolicy | None = None) -> list[Path]:
+    """Every file under `target` the folder policy reads, sorted. A file is itself."""
     if target.is_file():
         return [target]
-    excluded = set(exclude_dirs)
-    found = []
-    for path in sorted(target.rglob("*")):
-        if not path.is_file():
-            continue
-        if any(part in excluded for part in path.relative_to(target).parts[:-1]):
-            continue
-        found.append(path)
-    return found
+    return (policy or FolderPolicy(target)).walk()
 
 
 def _by_suffix(files: Iterable[Path], supports: Sequence[langs.LanguageSupport]) -> list[Path]:
@@ -84,19 +61,17 @@ def _by_suffix(files: Iterable[Path], supports: Sequence[langs.LanguageSupport])
 def iter_source_files(
     target: Path,
     supports: Sequence[langs.LanguageSupport] | None = None,
-    exclude_dirs: Iterable[str] = DEFAULT_EXCLUDE_DIRS,
+    policy: FolderPolicy | None = None,
 ) -> list[Path]:
     """Files whose suffix belongs to one of the enabled languages (default: Python only)."""
     chosen = langs.enabled(None) if supports is None else list(supports)
     if target.is_file():
         return [target]
-    return _by_suffix(_walk_files(target, exclude_dirs), chosen)
+    return _by_suffix(_walk_files(target, policy), chosen)
 
 
-def iter_python_files(
-    target: Path, exclude_dirs: Iterable[str] = DEFAULT_EXCLUDE_DIRS
-) -> list[Path]:
-    return iter_source_files(target, [langs.get("python")], exclude_dirs)
+def iter_python_files(target: Path, policy: FolderPolicy | None = None) -> list[Path]:
+    return iter_source_files(target, [langs.get("python")], policy)
 
 
 def scan_path(
@@ -104,12 +79,19 @@ def scan_path(
     root: Path | None = None,
     condition_cap: int = 12,
     languages: Sequence[str] | None = None,
+    policy: FolderPolicy | None = None,
 ) -> ScanResult:
+    """`policy` decides which folders are read; it defaults to the built-in skip table over
+    `target` with no allow-list. Its include/exclude paths are relative to `target`."""
     target = target.resolve()
     base = (root or (target if target.is_dir() else target.parent)).resolve()
     supports = langs.enabled(languages)
     result = ScanResult(root=base, languages=langs.names_of(supports))
-    everything = _walk_files(target, DEFAULT_EXCLUDE_DIRS)
+    if policy is None and target.is_dir():
+        policy = FolderPolicy(target)
+    everything = _walk_files(target, policy)
+    if policy is not None:
+        result.skipped_folders = policy.skipped_line()
     for path in _by_suffix(everything, supports) if target.is_dir() else everything:
         rel = path.relative_to(base).as_posix()
         support = langs.get_by_path(rel)

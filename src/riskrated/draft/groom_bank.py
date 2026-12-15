@@ -67,6 +67,7 @@ class SignalDef:
 
 SIGNALS: Mapping[str, SignalDef] = {
     # deterministic (code) signals
+    # only for private definitions; public ones with no callers get the flag `unwired_public`
     "no_callers": SignalDef(DEAD, "reachable", 0.7),
     "test_only": SignalDef(DEAD, None, 0.9),
     "near_duplicate": SignalDef(DUP, "different_risk", 0.7),

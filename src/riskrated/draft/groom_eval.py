@@ -181,8 +181,16 @@ def evaluate(
         k: {**dict(v), "accuracy": _ratio(v["right"], v["answered"])}
         for k, v in sorted(calib.items())
     }
+    # --- unwired public code: groomed files from before the flag existed simply have none
+    unwired = [r for r in scored if "unwired_public" in r.get("flags", ())]
+    unwired_by_verdict = Counter(verdict_kind(verdicts[r["id"]]) for r in unwired)
+    unwired_public = {
+        "flagged": len(unwired), "demoted": sum(1 for r in unwired if groom_class(r["groom"])),
+        "by_verdict": dict(sorted(unwired_by_verdict.items())),
+    }
     return {
         "scored": len(scored), "records": len(records),
+        "unwired_public": unwired_public,
         "not_in_review": len(records) - len(scored),
         "review_rows_not_groomed": len(set(verdicts) - ids),
         "matrix": {k: dict(v) for k, v in sorted(matrix.items())},
@@ -281,6 +289,12 @@ def render(ev: Mapping[str, Any]) -> str:
     lines.append("  " + f"{'':<20}" + "".join(f"{c:>18}" for c in cols))
     for k, row in ev["matrix"].items():
         lines.append("  " + f"{k:<20}" + "".join(f"{row.get(c, 0):>18}" for c in cols))
+    uw = ev["unwired_public"]
+    if uw["flagged"]:
+        lines += ["", "UNWIRED PUBLIC CODE (public or exported, no callers: needs-human, not dead)",
+                  f"  {uw['flagged']} scored candidates carry `unwired_public`; "
+                  "by reviewer verdict: "
+                  + ", ".join(f"{k} {n}" for k, n in uw["by_verdict"].items())]
     lines += ["", "PER QUESTION (did the answer point the way the reviewer went)"]
     for k, q in ev["per_question"].items():
         lines.append(

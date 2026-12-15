@@ -106,7 +106,7 @@ def test_user_deny_wins_over_allow() -> None:
 
 
 def test_default_deny_is_a_tuple_of_globs() -> None:
-    assert ".env" in DEFAULT_DENY and ".git/**" in DEFAULT_DENY
+    assert ".env" in DEFAULT_DENY and "**/.git/**" in DEFAULT_DENY
 
 
 PEM = "-----BEGIN RSA PRIVATE KEY-----\nMIIEabc\nxyz\n-----END RSA PRIVATE KEY-----"

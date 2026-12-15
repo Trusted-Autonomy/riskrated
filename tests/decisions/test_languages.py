@@ -79,6 +79,7 @@ def test_python_and_rust_are_registered_with_their_analyzer_ids() -> None:
     assert langs.get("rust").analyzer_id == "rust-ts-v1"
     assert langs.get_by_path("pkg/x.PY").language == "python"
     assert langs.get_by_path("src/lib.rs").language == "rust"
+    assert langs.get_by_path("pkg/x.go").language == "go"
     assert langs.get_by_path("README.md") is None
     assert langs.get_by_path("Makefile") is None
 
@@ -252,9 +253,10 @@ def test_scan_table_is_optional_and_strict() -> None:
     assert parse_scan_settings({}) is None
     ok = parse_scan_settings({"scan": {"languages": ["rust", "python"]}})
     assert ok is not None and ok.languages == ("python", "rust")
+    only_folders = parse_scan_settings({"scan": {"exclude": ["gen"]}})
+    assert only_folders is not None and only_folders.languages is None
     for bad in (
         {"scan": {"languages": ["python"], "extra": 1}},
-        {"scan": {}},
         {"scan": {"languages": []}},
         {"scan": {"languages": "python"}},
         {"scan": {"languages": ["python", "python"]}},

@@ -13,16 +13,16 @@ import fnmatch
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from riskrated.assurance import baseline as baseline_mod
 from riskrated.assurance.reqlinks import check_requirement_links
 from riskrated.patterns.apply import is_unwired, parse_header
 from riskrated.runrecord import check_record
+from riskrated.skipdirs import FolderPolicy
 from riskrated.standards.collector_specs import COLLECTOR_SPECS
 
-from .facts import SKIP_DIRS, Guard, ProjectFacts
+from .facts import Guard, ProjectFacts
 
 OK = "ok"
 GAP = "gap"
@@ -635,12 +635,8 @@ def run_record(facts: ProjectFacts, params: Mapping[str, Any]) -> CollectorResul
 def _repo_files(facts: ProjectFacts) -> list[str]:
     if facts.repo_files is not None:
         return facts.repo_files
-    found: list[str] = []
-    for current, dirs, files in os.walk(facts.root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
-        base = Path(current).relative_to(facts.root)
-        for name in sorted(files):
-            found.append((base / name).as_posix())
+    policy = FolderPolicy.for_settings(facts.root, facts.config.scan)
+    found = [p.relative_to(policy.root).as_posix() for p in policy.walk()]
     facts.repo_files = found
     return found
 

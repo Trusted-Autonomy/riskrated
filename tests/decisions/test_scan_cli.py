@@ -57,7 +57,8 @@ def test_decisions_text_output_lists_vectors(
     out = capsys.readouterr().out
     assert "auth/gate.py::gate::1" in out and "auth/gate.py::gate::2" in out
     assert "util.py::u::1" in out
-    assert ".venv" not in out
+    assert "ignored.py" not in out
+    assert "skipped by default: .venv" in out
     assert "3 compound decisions in 2 files" in out
     assert "pair A:" in out
 

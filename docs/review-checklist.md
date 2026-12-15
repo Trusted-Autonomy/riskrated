@@ -1,0 +1,49 @@
+# Review checklist: what a person has to check before RiskRated goes public
+
+Everything in this repository so far was written and checked by AI agents and the owner's direction;
+no independent human practitioner has reviewed it. The status line says so. This page lists what a
+person has to do, in order, with a "done when" for each. Tick as you go. Times are guesses
+**[UNVERIFIED]**.
+
+## A. Owner actions (about half a day)
+
+| # | Task | Done when |
+|---|---|---|
+| A1 | Walk the quickstart on a repository you know: [start-here.md](start-here.md), then `rr scan`, `rr plan check`, `rr report`. Write down every place you got stuck. | You finished it, and the stuck points are filed as issues. (45 min) |
+| A2 | Read the [what-is-riskrated.md](what-is-riskrated.md) status block and the "does not claim" lists. Do they say only what is true? | You agree or have edited them. (20 min) |
+| A3 | Confirm the contribution rule: DCO ([CONTRIBUTING.md](../CONTRIBUTING.md)). If you ever want a closed or dual-licensed edition that includes outside code, switch to a CLA **before** the first outside pull request is merged. | Decision recorded in PLAN.md phase v0.0.0.12. (10 min) |
+| A4 | Repository settings (GitHub): enable "private vulnerability reporting" (SECURITY.md promises it); make the `dco` workflow a required status check on `main`; require pull-request review; enable secret scanning and push protection; set description and topics. Optional: install the DCO GitHub App as well. | Settings screen matches. (15 min) |
+| A5 | Counsel: read [NOTICE](../NOTICE) and the standards-pack paraphrase statements; confirm you own what you are releasing (employer or contract claims); the third-party licences of the tree-sitter grammars and other dependencies (run `pip-licenses` in a venv with every extra and read the list; **not done**); and the position on copyright in AI-written code. | Written OK from counsel, or changes made. |
+| A6 | Adopters: pin them to the new repository at a commit with the P0 fixes, re-run their gates, re-record; then archive the old internal repository (PLAN.md v0.0.0.5). | Nothing installs from the old repository; it is archived, not deleted. |
+| A7 | Go public: `gh repo edit Trusted-Autonomy/riskrated --visibility public`. Then publish: `uv build && uv publish` (the name `riskrated` was free on 2026-12-13), tag `v0.1.0a1`, and change the install lines in [start-here.md](start-here.md), [usage-guide.md](usage-guide.md) and [languages.md](languages.md) to `pip install --pre riskrated`. | `pip install --pre riskrated` works in a fresh venv. |
+
+Do A7 last. Do not make the repository public while the status line says "Reviewed by AI only" unless
+you have decided that is acceptable for an alpha.
+
+## B. Practitioner review (a person who builds or audits assurance for a living; 1 to 2 days)
+
+Give this person the repository and these questions. Each finding goes in an issue; "I could not tell"
+is a valid answer and a finding.
+
+| # | Read | Question |
+|---|---|---|
+| B1 | [how-it-checks-coverage.md](how-it-checks-coverage.md), `rr check coverage` | Does "covered (cited, not executed)" mislead anyone? Is `--require-executed` the right default for a gate? |
+| B2 | [ci/](ci/) and `src/riskrated/pipeline/` (`rr ci pr`, base-versus-head config) | Can a pull request still loosen its own gate? Try: change `riskrated.toml`, the workflow file, the register path, the base ref. |
+| B3 | [how-it-scans.md](how-it-scans.md), [how-it-traces.md](how-it-traces.md) | Is the structural-coverage claim (condition vectors, independence pairs) stated the way your standard would state it? |
+| B4 | [scoring-and-baseline.md](scoring-and-baseline.md), [domains.md](domains.md) | Are the likelihood and impact scales and the domain table sensible? |
+| B5 | [how-it-drafts.md](how-it-drafts.md), [groom.md](groom.md) | Is "provisional, no gate counts it" honest in every command that reads a register? Does groom ever lose a real risk? |
+| B6 | Each pack in `src/riskrated/standards/packs/` (NIST SSDF, GDPR, OWASP API Top 10) and [adding-a-standard.md](adding-a-standard.md) | Does each clause mapping say something true? Paraphrases only, no copied text, no invented ids. A practitioner of that standard must sign off per pack. |
+| B7 | [how-it-finds-personal-data.md](how-it-finds-personal-data.md), `rr scan` scrubber (`src/riskrated/privacy/`) | A privacy officer: the scrubber redacts labelled DOB, MRN and health-id values only. Names, addresses, diagnoses and unlabelled ids still go to a model. Is that acceptable as documented? |
+| B8 | [languages.md](languages.md) | Pick one language you know. Are the listed limits complete? The corpora are labelled by their author; label ten new cases yourself and compare. Java and Kotlin corpora were never compiled (no JDK or `kotlinc` was available): compile them. Go, Java and Kotlin have no tracer. |
+| B9 | [folders.md](folders.md) | Does the skip table (`target`, `build`, `dist`, `vendor` skipped only with a build file beside them) lose a real source folder in a repository you know? Run `rr scan` and read the "skipped by default" line. |
+| B10 | [groom.md](groom.md), "Latent" rule | The rule "a public function nobody calls is `needs-human`, not dead" is **not re-measured** on real drafts. Re-run `rr draft groom eval` on a labelled set if you have one. |
+
+## C. A newcomer test (1 hour)
+
+A developer who has never seen the project, on a clean machine: clone, `uv sync --extra dev`, run the
+README commands. Record the time to the first report and every confusing sentence.
+
+## D. After the review
+
+Remove "Reviewed by AI only" from the status line only when B1 to B7 have a named human reviewer and
+their findings are closed or filed. Say who reviewed what and when in the README.

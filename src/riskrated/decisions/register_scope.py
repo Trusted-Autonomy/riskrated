@@ -145,15 +145,13 @@ def _not_enabled_reason(language: str) -> str:
 
 def _not_enabled_in_dir(directory: Path, supports: Sequence[langs.LanguageSupport]) -> list[str]:
     """One reason per registered-but-not-enabled language that has files under ``directory``."""
-    from riskrated.decisions.scan import DEFAULT_EXCLUDE_DIRS
+    from riskrated.skipdirs import FolderPolicy
 
     enabled_names = {s.language for s in supports}
     found: dict[str, int] = {}
-    for path in sorted(directory.rglob("*")):
+    for path in FolderPolicy(directory).walk():
         support = langs.get_by_path(path.name)
         if support is None or support.language in enabled_names or not path.is_file():
-            continue
-        if any(part in DEFAULT_EXCLUDE_DIRS for part in path.relative_to(directory).parts[:-1]):
             continue
         found[support.language] = found.get(support.language, 0) + 1
     return [

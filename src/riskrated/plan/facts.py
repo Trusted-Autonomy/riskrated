@@ -23,6 +23,7 @@ from riskrated.errors import ConfigError
 from riskrated.gates import CoverageResult, check_coverage
 from riskrated.provisional import load_register_noticed
 from riskrated.register import Register, Row
+from riskrated.skipdirs import FolderPolicy
 from riskrated.standards.yamlio import canonical_json
 
 MAP_SCHEMA = "rr-test-mapping"
@@ -32,10 +33,6 @@ TIER_PRIORITY = {"CRITICAL": "P1", "HIGH": "P2", "MEDIUM": "P3", "LOW": "P4"}
 PRIORITY_RANK = {"P1": 0, "P2": 1, "P3": 2, "P4": 3}
 GUARD_RAISE_PREFIXES = ("then: raise", "then: re-raise")
 GUARD_ASSERT_PREFIX = "raise AssertionError"
-SKIP_DIRS = frozenset(
-    {".git", ".hg", ".venv", "venv", "node_modules", "__pycache__", ".mypy_cache", ".ruff_cache",
-     ".pytest_cache", ".tox", ".eggs", "build", "dist", ".riskrated"}
-)  # fmt: skip
 
 
 def sha256_bytes(raw: bytes) -> str:
@@ -243,7 +240,9 @@ def load_facts(
             )
         if not target.is_dir():
             raise ConfigError(f"decisions root {rel_root!r} is not a directory under {config.root}")
-        scanned = scan_path(target, target)
+        scanned = scan_path(
+            target, target, policy=FolderPolicy.for_settings(target, config.scan)
+        )
         decisions = tuple(sorted(scanned.decisions, key=lambda d: d.id))
         files = len(scanned.files)
         failures = tuple(sorted(scanned.failures))

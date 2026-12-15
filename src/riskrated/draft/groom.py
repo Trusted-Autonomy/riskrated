@@ -335,11 +335,15 @@ def _det_hits(
     hits: list[gc.Hit] = []
     flags: list[str] = []
     if f.callers.flag:
-        names = ", ".join(f"`{n}`" for n in f.callers.names_checked)
-        hits.append(gc.Hit(
-            "no_callers", "flag:no_callers", SIGNALS["no_callers"].strength, True,
-            frozenset({"callers"}), f"{names} not named elsewhere outside tests"))
         flags.append(gc.NO_CALLERS)
+        if f.callers.unwired_public:
+            # public, exported or unknown visibility: unwired, not dead; no demotion signal
+            flags.append(gc.UNWIRED_PUBLIC)
+        else:
+            names = ", ".join(f"`{n}`" for n in f.callers.names_checked)
+            hits.append(gc.Hit(
+                "no_callers", "flag:no_callers", SIGNALS["no_callers"].strength, True,
+                frozenset({"callers"}), f"private {names} not named elsewhere outside tests"))
     if f.test_only:
         hits.append(gc.Hit(
             "test_only", "flag:test_only", SIGNALS["test_only"].strength, True,
@@ -538,8 +542,10 @@ def groom_one(
         "features": {
             "no_callers": {
                 "flag": f.callers.flag,
+                "unwired_public": f.callers.unwired_public,
                 "definitions": [
-                    {"name": d.name, "path": d.path, "line": d.line, "test": d.in_test}
+                    {"name": d.name, "path": d.path, "line": d.line, "test": d.in_test,
+                     "public": d.public}
                     for d in f.callers.defs
                 ],
                 "other_occurrences": f.callers.counts,
@@ -567,6 +573,7 @@ def groom_one(
 def run_key(bank: Bank, settings: GroomSettings, source: Path) -> str:
     doc = {
         "version": __version__, "bank": bank.sha256, "source": str(source.resolve()),
+        "dead_code_rule": 2,  # 2: no callers for public code is `unwired_public`, not a demotion
         "min_confidence": settings.min_confidence, "context_lines": settings.context_lines,
         "max_context_chars": settings.max_context_chars, "max_pairs": settings.max_pairs,
         "model_label": settings.model_label,

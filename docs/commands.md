@@ -10,6 +10,7 @@ Exit codes: `0` pass, `1` a gate failed, `2` configuration, register or run-reco
 rr scan decisions DIR [--languages L]  list the decisions and the vectors a test set must show (static; docs/languages.md)
 rr scan --update . --include GLOB      write the decisions lock
 rr scan --check .                      fail if decisions changed since the lock
+                                       (skipped folders and [scan] include/exclude: docs/folders.md)
 rr trace run [--language L] [--python P]  run your tests and record which vectors they showed (python, rust, typescript, c, cpp)
 rr trace check|report|mutate           re-verify, re-render or mutation-check a stored trace run
 rr run                                 run each layer's suite, write .riskrated/run-record.json
@@ -22,7 +23,7 @@ rr report --report-version 1.0.0       audit working-paper report (hashes, tool 
 rr --provisional CMD                   try run, check, report, matrix or register render with model-drafted rows counted; marked NOT a verdict (docs/how-it-drafts.md)
 ```
 
-Language extras: `rust`, `typescript`, `c`, `cpp` (from a checkout: `pip install '.[rust]'`; see [languages.md](languages.md)).
+Language extras: `rust`, `typescript`, `c`, `cpp`, `go` (from a checkout: `pip install '.[rust]'`; see [languages.md](languages.md)).
 
 ## Pull requests and CI
 

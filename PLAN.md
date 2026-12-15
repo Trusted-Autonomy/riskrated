@@ -34,20 +34,20 @@ Apache-2.0 with NOTICE; `rr ci pr` uses the stricter of base and head config; un
 Adopters pin the public repository at a commit that has the P0 fixes, re-run their gates and re-record; then the old internal repository is archived (read-only), not deleted. Install docs show the PyPI form once the package is published.
 
 ### v0.0.0.6 — One folder policy for scan, plan and draft
-<!-- status: pending -->
+<!-- status: done -->
 One shared set of skipped folders with defaults (VCS, virtualenvs, dependency and build output, `.riskrated/`), a configurable allowlist (`[scan] include`), per-folder suggestions from `rr draft languages` when a folder looks generated or built, and `rr scan` reading `riskrated.toml` without a flag. Today `scan`, `plan` and `draft` each keep their own list.
 
-### v0.0.0.7 — Go decision analyzer and tracer
-<!-- status: pending -->
-`rr scan --languages go`: the decision forms, `go test` tracing, corpus and docs/languages.md row. Scoped in the assessment of 2026-12-14.
+### v0.0.0.7 — Go decision analyzer
+<!-- status: done -->
+`rr scan --languages go` (`go-ts-v1`, extra `go`): decision forms, a 63-file author-labelled corpus compile-checked with `gofmt` and `go vet`, docs/languages.md section 5. Static analysis only; the tracer is v0.0.0.13.
 
-### v0.0.0.8 — Java and Kotlin decision analyzers and tracers
-<!-- status: pending -->
-Java first (shared JVM tracing runtime and build-tool handling with Kotlin), then Kotlin. Gradle and Maven test running.
+### v0.0.0.8 — Java and Kotlin decision analyzers
+<!-- status: done -->
+`rr scan --languages java` (`java-ts-v1`, 54-file corpus) and `--languages kotlin` (`kotlin-ts-v1`, 58-file corpus), extras `java` and `kotlin`. Corpora are author-labelled and parse-checked only: no JDK or `kotlinc` was available, so compile validity is `[UNVERIFIED]` (the compile tests skip with the cause until a toolchain exists). Static analysis only; tracers are v0.0.0.13.
 
 ### v0.0.0.9 — Groom: latent code and duplicates
-<!-- status: pending -->
-Separate "no callers, public or unwired" (still a risk, latent) from dead code; never demote a public item; evaluate a duplicate rule that uses `same_risk_as` plus a lexical twin on data that was not used to tune it.
+<!-- status: done -->
+Done: a public or unknown-visibility definition with no callers is flagged `unwired_public` and goes to `needs-human`; only a private one can still be `likely-dead-code`. Not re-measured on the 845-draft data `[UNVERIFIED]`. Not done: a duplicate rule that uses `same_risk_as` plus a lexical twin, evaluated on data not used to tune it.
 
 ### v0.0.0.10 — SOC 2 standards pack (draft)
 <!-- status: pending -->
@@ -55,8 +55,12 @@ A pack under `standards/packs/` for the SOC 2 trust criteria that code and CI ca
 
 ### v0.0.0.11 — Human practitioner review
 <!-- status: pending -->
-A person who builds or audits assurance systems reads the docs, the P0 fixes and the standards packs. The status line "Reviewed by AI only" stays until this is done.
+A person who builds or audits assurance systems reads the docs, the P0 fixes and the standards packs. The status line "Reviewed by AI only" stays until this is done. The walk-through list is docs/review-checklist.md.
 
 ### v0.0.0.12 — Publication: contribution policy and PyPI
 <!-- status: pending -->
-Pick DCO or CLA, install its bot and write CONTRIBUTING.md; publish to PyPI at the same time the repository becomes public.
+DCO chosen: DCO, CONTRIBUTING.md, SECURITY.md, `scripts/check_dco.py` and the `dco` workflow are in. Remaining: make the `dco` check a required status and enable private vulnerability reporting (repository settings), confirm DCO over a CLA (docs/review-checklist.md A3), publish to PyPI at the same time the repository becomes public.
+
+### v0.0.0.13 — Go, Java and Kotlin tracers
+<!-- status: pending -->
+`rr trace` for Go (`go test`), Java and Kotlin (Gradle and Maven test running, a shared JVM tracing runtime). Needs a JDK and `kotlinc` on the build machine, which this project has not had. Until then a Go, Java or Kotlin decision gets "no tracer for <language> ... this is not a pass".

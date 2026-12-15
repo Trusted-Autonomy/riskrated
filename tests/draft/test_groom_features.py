@@ -145,3 +145,86 @@ def test_clusters_join_candidates_that_say_the_same_thing_about_the_same_code() 
     assert clusters.size("DR-a") == 2 and clusters.size("DR-c") == 1
     first = clusters.neighbours["DR-a"][0]
     assert first.id == "DR-b" and first.edge and first.shared_ranges
+
+
+# --- visibility: no callers is dead only for private code --------------------------------------
+
+def _visibility(tree: gf.SourceTree, path: str, needle: str) -> tuple[bool, gf.CallerResult]:
+    res = callers(tree, cand("DR-v", [(path, needle)]))
+    assert len(res.defs) == 1
+    return res.defs[0].public, res
+
+
+def test_a_public_function_nobody_calls_is_unwired_not_dead(tmp_path: Path) -> None:
+    tree = gf.SourceTree(write_tree(tmp_path))
+    public, res = _visibility(tree, "src/plugin_api.rs", "book.rows.clone()")
+    assert public is True and res.flag is True
+    assert res.unwired_public is True and res.private_no_callers is False
+
+
+def test_pub_crate_counts_as_public(tmp_path: Path) -> None:
+    tree = gf.SourceTree(write_tree(tmp_path))
+    public, res = _visibility(tree, "src/plugin_api.rs", "cache.entries.reserve(64);")
+    assert public is True and res.unwired_public is True
+
+
+def test_a_private_function_nobody_calls_may_be_dead(tmp_path: Path) -> None:
+    tree = gf.SourceTree(write_tree(tmp_path))
+    public, res = _visibility(tree, "src/ledger.rs", "book.rows.clear();")
+    assert public is False and res.flag is True
+    assert res.private_no_callers is True and res.unwired_public is False
+
+
+def test_a_public_function_with_callers_is_neither(tmp_path: Path) -> None:
+    tree = gf.SourceTree(write_tree(tmp_path))
+    public, res = _visibility(tree, "src/ledger.rs", "book.rows.push(amount);")
+    assert public is True and res.flag is False
+    assert res.unwired_public is False and res.private_no_callers is False
+
+
+def test_typescript_export_and_python_underscore_decide_visibility(tmp_path: Path) -> None:
+    tree = gf.SourceTree(write_tree(tmp_path))
+    assert _visibility(tree, "src/plugin.ts", 'host.plugins.push("audit");')[0] is True
+    public, res = _visibility(tree, "src/plugin.ts", "host.plugins.length = 0;")
+    assert public is False and res.private_no_callers is True
+    assert _visibility(tree, "src/tools.py", "return list(rows)")[0] is True
+    public, res = _visibility(tree, "src/tools.py", "rows.clear()")
+    assert public is False and res.private_no_callers is True
+
+
+def test_a_language_groom_cannot_read_visibility_for_is_public(tmp_path: Path) -> None:
+    tree = gf.SourceTree(write_tree(tmp_path))
+    public, res = _visibility(tree, "src/legacy.swift", "values.reduce(0, +)")
+    assert public is True and res.unwired_public is True
+
+
+def _public(src: str, suffix: str, name: str, at: int = 1) -> bool:
+    return gf.is_public_definition(src.splitlines(), at, name, suffix)
+
+
+def test_visibility_rules_per_language_on_the_definition_line() -> None:
+    # Rust: any `pub` form; a bare item is private; a trait impl method is reached via the trait
+    assert _public("pub(super) fn a() {}", ".rs", "a")
+    assert not _public("fn a() {}", ".rs", "a")
+    assert not _public("impl Book {\n    fn a(&self) {}\n}", ".rs", "a", 2)
+    assert _public("impl Show for Book {\n    fn a(&self) {}\n}", ".rs", "a", 2)
+    assert _public("pub trait Show {\n    fn a(&self);\n}", ".rs", "a", 2)
+    # Python: a leading underscore is private; a dunder is not
+    assert _public("def run(): pass", ".py", "run")
+    assert not _public("def _run(): pass", ".py", "_run")
+    assert _public("def __call__(self): pass", ".py", "__call__")
+    # TypeScript and JavaScript: `export`, a named export list, or CommonJS exports
+    assert _public("export const f = () => 1;", ".ts", "f")
+    assert not _public("const f = () => 1;", ".ts", "f")
+    assert _public("function f() {}\nexport { f, g };", ".js", "f")
+    assert _public("function f() {}\nexports.f = f;", ".js", "f")
+    assert _public("function f() {}\nmodule.exports = { f };", ".js", "f")
+    assert not _public("function f() {}\nexport { fx };", ".js", "f")
+    # C and C++: `static` at file scope is private, also with the type on the line above
+    assert not _public("static int f(void) {", ".c", "f")
+    assert not _public("static int\nf(void) {", ".c", "f", 2)
+    assert _public("int f(void) {", ".c", "f")
+    assert _public("int f(void);\nint g(void) {", ".c", "g", 2)
+    assert _public("struct S {\n    static int f();\n};", ".cpp", "f", 2)
+    # anything else is treated as public
+    assert _public("fn hidden() {}", ".zz", "hidden")

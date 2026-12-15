@@ -16,10 +16,11 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path, PurePosixPath
 
+from riskrated import skipdirs
 from riskrated.decisions import languages as decision_languages
 from riskrated.decisions.suffixes import cpp_project, language_of
 from riskrated.errors import GrammarMissingError
-from riskrated.plan.facts import SKIP_DIRS
+from riskrated.skipdirs import FolderPolicy
 from riskrated.tracing import tracers
 
 from .model import SUPPORT_DECISIONS, SUPPORT_OUTLINE, LanguageFact, SkippedFile
@@ -129,14 +130,8 @@ def _git_listing(root: Path) -> list[str] | None:
     return out
 
 
-def _walk_listing(root: Path) -> list[str]:
-    out: list[str] = []
-    for current, dirs, names in os.walk(root, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
-        base = Path(current)
-        for name in names:
-            out.append((base / name).relative_to(root).as_posix())
-    return out
+def _walk_listing(policy: FolderPolicy) -> list[str]:
+    return [p.relative_to(policy.root).as_posix() for p in policy.walk()]
 
 
 def _count_lines_of(path: Path) -> int:
@@ -153,15 +148,18 @@ def _count_lines_of(path: Path) -> int:
     return total + (1 if last and last != b"\n" else 0)
 
 
-def discover_files(root: Path) -> ProjectFiles:
-    """The project's readable files. Skips `SKIP_DIRS`, symlinks (a link could point outside the
-    root), non-regular files, binaries (a NUL in the first 4 KB), files over 1 MB, and source files
-    that are not UTF-8 (reported in `notes`). A source-language file skipped for being binary,
-    too large or not UTF-8 is also recorded in `skipped`, so the coverage ledger can say so."""
+def discover_files(root: Path, policy: FolderPolicy | None = None) -> ProjectFiles:
+    """The project's readable files. Skips what the folder policy skips (`skipdirs.py`, with
+    `[scan] include` and `exclude` when `policy` carries them), symlinks (a link could point
+    outside the root), non-regular files, binaries (a NUL in the first 4 KB), files over 1 MB, and
+    source files that are not UTF-8 (reported in `notes`). A source-language file skipped for
+    being binary, too large or not UTF-8 is also recorded in `skipped`, so the coverage ledger
+    can say so."""
     root = root.resolve()
+    policy = policy or FolderPolicy(root)
     candidates = _git_listing(root)
     if candidates is None:
-        candidates = _walk_listing(root)
+        candidates = _walk_listing(policy)
     cpp_headers = cpp_project(candidates)
     paths: list[str] = []
     notes: list[str] = []
@@ -171,7 +169,7 @@ def discover_files(root: Path) -> ProjectFiles:
         parts = PurePosixPath(rel).parts
         if not parts or ".." in parts or PurePosixPath(rel).is_absolute():
             continue
-        if SKIP_DIRS & set(parts[:-1]):
+        if not policy.keeps(rel):
             continue
         parent = "/".join(parts[:-1])
         if parent not in dir_ok:
@@ -211,8 +209,108 @@ def discover_files(root: Path) -> ProjectFiles:
     return ProjectFiles(paths=paths, notes=notes, skipped=skipped)
 
 
-def list_project_files(root: Path) -> list[str]:
-    return discover_files(root).paths
+def list_project_files(root: Path, policy: FolderPolicy | None = None) -> list[str]:
+    return discover_files(root, policy).paths
+
+
+# --- folders that look built or generated ------------------------------------------------------
+
+# A folder named like these but with no build file beside it is read as source (`skipdirs.py`).
+# It may still be build output, so it is flagged. Only suggested, never excluded silently.
+_BUILD_LIKE = frozenset(skipdirs.BESIDE) | {"_build", ".build", "generated", "__generated__", "gen"}
+_GENERATED_MARKS = ("@generated", "Code generated", "DO NOT EDIT")
+_HEAD_BYTES = 1024
+MIN_BUNDLE_FILES = 3  # `*.min.*` or `*.map` files in one folder before it is flagged
+HUGE_FILE_BYTES = 300_000  # a source file this big, holding most of its folder's source bytes
+HUGE_FILE_SHARE = 0.9
+
+
+@dataclass(frozen=True)
+class ExcludeSuggestion:
+    path: str  # root-relative folder, POSIX
+    reasons: tuple[str, ...]
+
+
+def _is_bundle_file(name: str) -> bool:
+    lower = name.lower()
+    return lower.endswith(".map") or ".min." in lower
+
+
+def _looks_generated(path: Path) -> bool:
+    try:
+        with path.open("rb") as handle:
+            head = handle.read(_HEAD_BYTES).decode("utf-8", errors="replace")
+    except OSError:
+        return False
+    return any(mark in line for line in head.splitlines()[:5] for mark in _GENERATED_MARKS)
+
+
+def suggest_excludes(root: Path, rel_paths: list[str]) -> list[ExcludeSuggestion]:
+    """Folders under `root` that look built or generated and are not already skipped, each with
+    its reasons, sorted by path. `rel_paths` are the readable files (`discover_files`). Plain
+    heuristics: a build-like name with no marker file; many minified or source-map files;
+    source files marked generated; one huge file holding most of the folder's source bytes. A
+    folder below another suggested folder is not listed."""
+    root = root.resolve()
+    reasons: dict[str, list[str]] = {}
+    direct: dict[str, list[str]] = {}
+    dirs: set[str] = set()
+    for rel in rel_paths:
+        parts = PurePosixPath(rel).parts
+        for i in range(1, len(parts)):
+            dirs.add("/".join(parts[:i]))
+        direct.setdefault("/".join(parts[:-1]), []).append(rel)
+
+    def add(folder: str, why: str) -> None:
+        reasons.setdefault(folder, []).append(why)
+
+    for folder in sorted(dirs):
+        name = PurePosixPath(folder).name
+        if name in _BUILD_LIKE:
+            add(folder, f"named like build output, but no build file beside it (name: {name})")
+    for folder, files in sorted(direct.items()):
+        if not folder:
+            continue
+        bundles = [f for f in files if _is_bundle_file(PurePosixPath(f).name)]
+        if len(bundles) >= MIN_BUNDLE_FILES:
+            add(folder, f"{len(bundles)} minified or source-map files (*.min.*, *.map)")
+        sources = [f for f in files if language_of(f) is not None]
+        marked = [f for f in sources if _looks_generated(root / f)]
+        if marked and len(marked) * 2 >= len(sources):
+            add(folder, f"{len(marked)} of {len(sources)} source files say they are generated "
+                        f"({', '.join(_GENERATED_MARKS)})")
+        sizes = []
+        for f in sources:
+            try:
+                sizes.append((os.stat(root / f).st_size, f))
+            except OSError:
+                continue
+        total = sum(size for size, _ in sizes)
+        if sizes and total:
+            biggest, big = max(sizes)
+            if biggest >= HUGE_FILE_BYTES and biggest / total >= HUGE_FILE_SHARE:
+                add(folder, f"mostly one huge file ({PurePosixPath(big).name}, {biggest} bytes, "
+                            f"{round(100 * biggest / total)}% of the folder's source)")
+    kept = [f for f in sorted(reasons) if not any(f.startswith(o + "/") for o in reasons)]
+    return [ExcludeSuggestion(f, tuple(reasons[f])) for f in kept]
+
+
+def suggestion_text(suggestions: list[ExcludeSuggestion]) -> str:
+    """The report and a ready-to-paste `[scan] exclude` table; empty when nothing was flagged."""
+    if not suggestions:
+        return ""
+    lines = ["Folders that look built or generated and are not skipped:"]
+    for item in suggestions:
+        lines.append(f"  {item.path}/")
+        lines.extend(f"    - {why}" for why in item.reasons)
+    names = ", ".join(f'"{item.path}"' for item in suggestions)
+    lines += [
+        "",
+        "Nothing was excluded. If they are not your own source, paste this into riskrated.toml:",
+        "  [scan]",
+        f"  exclude = [{names}]",
+    ]
+    return "\n".join(lines)
 
 
 def count_lines(raw: bytes) -> int:
@@ -282,6 +380,21 @@ def _derivation_note(language: str) -> str:
         note += (
             " Inline unit tests (`#[cfg(test)]`) cannot be seen from file names, so only files "
             "under `tests/` count as tests."
+        )
+    if language == "java":
+        note += (
+            " Test sources (`src/test/`, `*Test.java`, `*Tests.java`, `*IT.java`) and generated "
+            "code (`target/`, `build/`, `generated/`) are not analysed by the decision scan."
+        )
+    if language == "go":
+        note += (
+            " Build constraints (`//go:build`, GOOS/GOARCH file names) are not evaluated: every "
+            "`.go` file is read as written, and `_test.go` files are the tests."
+        )
+    if language == "kotlin":
+        note += (
+            " Files under `build/` or `generated/` and `.kts` scripts are not read, and a few "
+            "one-line class bodies fail the grammar (see docs/languages.md)."
         )
     if language in ("c", "cpp"):
         note += (

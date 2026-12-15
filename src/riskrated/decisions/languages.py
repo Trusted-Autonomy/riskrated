@@ -18,6 +18,9 @@ from pathlib import PurePosixPath
 from riskrated.decisions import (
     analyzer_c,
     analyzer_cpp,
+    analyzer_go,
+    analyzer_java,
+    analyzer_kotlin,
     analyzer_python,
     analyzer_rust,
     analyzer_typescript,
@@ -213,6 +216,26 @@ register(
 )
 
 
+_JAVA_GRAMMAR_VERSION = analyzer_java.grammar_version()
+
+register(
+    LanguageSupport(
+        language=analyzer_java.LANGUAGE,
+        extensions=analyzer_java.EXTENSIONS,
+        analyzer_id=analyzer_java.ANALYZER_ID,
+        semantics=analyzer_java.SEMANTICS,
+        extract=analyzer_java.extract,
+        parse_failure=analyzer_java.ParseFailure,
+        grammar=(
+            f"{analyzer_java.GRAMMAR_PACKAGE} {_JAVA_GRAMMAR_VERSION}"
+            if _JAVA_GRAMMAR_VERSION
+            else None
+        ),
+        scope_note=analyzer_java.skip_note,
+    )
+)
+
+
 _CPP_GRAMMAR_VERSION = analyzer_cpp.grammar_version()
 
 register(
@@ -229,5 +252,41 @@ register(
             else None
         ),
         separator="::",
+    )
+)
+
+
+_GO_GRAMMAR_VERSION = analyzer_go.grammar_version()
+
+register(
+    LanguageSupport(
+        language=analyzer_go.LANGUAGE,
+        extensions=(".go",),
+        analyzer_id=analyzer_go.ANALYZER_ID,
+        semantics=analyzer_go.SEMANTICS,
+        extract=analyzer_go.extract,
+        parse_failure=analyzer_go.ParseFailure,
+        grammar=(
+            f"{analyzer_go.GRAMMAR_PACKAGE} {_GO_GRAMMAR_VERSION}" if _GO_GRAMMAR_VERSION else None
+        ),
+    )
+)
+
+_KOTLIN_GRAMMAR_VERSION = analyzer_kotlin.grammar_version()
+
+register(
+    LanguageSupport(
+        language=analyzer_kotlin.LANGUAGE,
+        extensions=analyzer_kotlin.EXTENSIONS,
+        analyzer_id=analyzer_kotlin.ANALYZER_ID,
+        semantics=analyzer_kotlin.SEMANTICS,
+        extract=analyzer_kotlin.extract,
+        parse_failure=analyzer_kotlin.ParseFailure,
+        grammar=(
+            f"{analyzer_kotlin.GRAMMAR_PACKAGE} {_KOTLIN_GRAMMAR_VERSION}"
+            if _KOTLIN_GRAMMAR_VERSION
+            else None
+        ),
+        scope_note=analyzer_kotlin.skip_note,
     )
 )

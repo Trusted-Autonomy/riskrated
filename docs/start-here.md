@@ -45,7 +45,7 @@ page, recipes 1, 2 and 4 are plain code and recipe 3 is `rr draft`.
 **Known limits to read before you start** (details in the sections named):
 
 * A C or C++ decision inside a macro, an `assert(...)`, an `ALL_CAPS(...)` operand or a merged `ok = a && b; if (ok)` can never turn green in a traced run: there is no waiver route. Firmware with many macros cannot reach a green traced gate. See [Polyglot and monorepo](#polyglot-and-monorepo) and [languages.md](languages.md) section 4.
-* `rr scan` on a language that is not enabled, or has no analyzer (Go, C#, SQL), prints `0 compound decisions in 0 files` and then `N source files not analysed: ...` with the reason. `rr scan decisions` exits 0; `rr scan --check` fails on a language that has an analyzer but is not enabled. Run `rr draft languages .` first.
+* `rr scan` on a language that is not enabled, or has no analyzer (C#, Java, SQL), prints `0 compound decisions in 0 files` and then `N source files not analysed: ...` with the reason. `rr scan decisions` exits 0; `rr scan --check` fails on a language that has an analyzer but is not enabled. Run `rr draft languages .` first.
 * The traced gate cannot trace a chained comparison (`0 <= x <= 100`); write `0 <= x and x <= 100`.
 
 Technical detail below.
@@ -120,16 +120,17 @@ in your own project directory (`cd` there after installing from the checkout).
 | TypeScript | `[typescript]` | yes | yes, `--language typescript` | `node --test`, Node 23.6+ (built-in type stripping) | tests that import from `node_modules`; `.tsx` runs; logical assignment |
 | C | `[c]` | yes | yes, `--language c` | your own build and test command | decisions with side effects are tainted; shipped binary |
 | C++ | `[cpp]` | yes | yes, `--language cpp` | your own build and test command | same as C |
-| Anything else (Go, C#, SQL files, ...) | none | no (`rr draft` reads it as outline text only) | no: `no tracer for go ... this is not a pass` | none | all decision analysis |
+| Go | `[go]` | yes | no: `no tracer for go ... this is not a pass` | none | static only; build constraints are noted, not evaluated; one-line `var ( a = x && y; b = z )` is a parse failure |
+| Anything else (C#, Java, SQL files, ...) | none | no (`rr draft` reads it as outline text only) | no: `no tracer for java ... this is not a pass` | none | all decision analysis |
 
 **Languages with no analyzer are named, not analysed.** `rr scan decisions services/billing` on a
-Go-only directory prints `0 compound decisions in 0 files (0 unanalyzable, 0 files failed to parse)`
-and then `2 source files not analysed: go (2): no analyzer exists`, and exits 0. `--languages go`
-does not help: it exits 2 with `unknown language 'go' (known: c, cpp, python, rust, typescript)`. Go
+C#-only directory prints `0 compound decisions in 0 files (0 unanalyzable, 0 files failed to parse)`
+and then `2 source files not analysed: csharp (2): no analyzer exists`, and exits 0. `--languages csharp`
+does not help: it exits 2 with `unknown language 'csharp' (known: c, cpp, go, java, kotlin, python, rust, typescript)`. C#
 is not a typo; it has no analyzer. A language that has an analyzer but is not enabled (C without
 `--languages c`) prints `language not enabled (add to --languages)` instead, and `rr scan --check`
 fails on it with `[language-not-enabled]`. Check first with `rr draft languages .`: `decisions`
-means rr scan reads it, `outline` means it does not. Go and C# have only the manifest path in
+means rr scan reads it, `outline` means it does not. Go has no tracer, and Go and C# have only the manifest path for run-time evidence in
 [Polyglot and monorepo](#polyglot-and-monorepo).
 
 One `rr trace run` traces **one language**: the CLI has a single `--language` (or
@@ -166,11 +167,9 @@ rr scan --update . --include 'src/**/*.rs' --languages rust --reviewer you
 rr scan --check . --languages rust               # exit 1 on drift
 ```
 
-`rr scan` does not read `riskrated.toml` by itself (`rr trace` does). If you keep `[scan] languages`
-in `riskrated.toml`, pass `--config riskrated.toml`; without it `rr scan --update` ignores the file
-and can write a lock with 0 decisions and exit 0 (seen on 2026-12-14 with `languages = ["typescript"]`).
-After `rr trace run`, always pass `--include` to `rr scan --check` (see
-[Polyglot and monorepo](#polyglot-and-monorepo): `.riskrated/` and `target/` are not skipped).
+`rr scan` reads `riskrated.toml` from the scanned directory (else the working directory) when it
+exists, so `[scan] languages` applies without a flag; `--config FILE` names another file. `.riskrated/`
+and a Rust `target/` are skipped by default; see [folders.md](folders.md).
 
 Output is one block per decision: the expression (`A and B`), the conditions, the minimum vector
 set. Exit 0 is fine. `--update` writes the lock and a review record. The reviewer name is
@@ -292,7 +291,7 @@ Never sent, whatever `--allow` says. A file is checked by name, then by content,
 the rules in `src/riskrated/llm/egress.py`, not your config:
 
 * By name: `.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `.netrc`,
-  `.npmrc`, `.pypirc`, `.git/`, `.riskrated/`, `node_modules/`, `.venv/`; vendored, generated and build directories (`vendor/`, `third_party/`, `target/`, `obj/`, `bin/`, `Library/`, `dist/`, `build/`, `out/`, `.next/`, `__pycache__/`), `*.min.js`, `*.min.css` and lock files; and `credentials*` or `secrets*`
+  `.npmrc`, `.pypirc`, `.git/`, `.riskrated/`, `node_modules/`, `.venv/`; vendored, generated and build directories (`vendor/`, `third_party/`, `target/`, `obj/`, `bin/`, `Library/`, `dist/`, `build/`, `out/`, `.next/`, `__pycache__/`; the full list and why `rr draft` is stricter than `rr scan`: [folders.md](folders.md)), `*.min.js`, `*.min.css` and lock files; and `credentials*` or `secrets*`
   unless the suffix is source or docs (`credentials.json` is out, `credentials.rs` is read). The ledger
   shows these as `not-allowed`.
 * By content: a file with a private key block, or mostly secret patterns, is withheld whole and shown in the
@@ -370,11 +369,11 @@ are from a scratch repository run on 2026-12-14 (Python, TypeScript, Go and C pa
 decision each). `rr ci` with several configs was not run **[UNVERIFIED]**.
 
 **1. Check what is read, first.** `rr draft languages .` splits the tree into `decisions` (Python,
-Rust, TypeScript, C, C++: rr scan reads it) and `outline` (Go, C#, SQL files: only a model reads the
+Rust, TypeScript, C, C++, Go: rr scan reads it) and `outline` (C#, Java, SQL files: only a model reads the
 text, nothing is derived). A language that is not enabled, or has no analyzer, is not read by
 `rr scan`; it prints `N source files not analysed: ...` after the summary line. Pass `--languages` for the languages you use.
 
-**2. Go and C# have only the manifest layer.** There is no decision analysis and no tracer. The one
+**2. Go and C# have only the manifest layer for run-time evidence.** Go has decision analysis but no tracer; C# has neither. The one
 path is a `kind = "manifest"` layer in the register checks ([usage guide](usage-guide.md)): a command
 (for example `go test -list . ./...`) prints scenario names and the coverage check confirms each cited
 scenario is listed. It checks the scenario is listed, not that it ran or passed: `rr run` records
@@ -401,18 +400,15 @@ scratch repo went red only because I had written one test for a 3-condition deci
 * One at the root: `[tracing] lock`, `python`, `pythonpath` and `test_args` hold paths relative to the root (`pythonpath = ["py/src"]`, `test_args = ["py/tests"]`). `[tracing] lock` takes a single value, so one root file serves one language; for the second language use `--lock` and `--language` on the command line, or a second config passed with `--config`.
 * `[ci.scan]` takes a single `root`, so one `rr ci` config covers one lock. For several packages, use one config per package.
 
-**5. Generated, vendored and build directories.** `rr scan` skips `.git`, `.venv`, `venv`,
-`node_modules`, `__pycache__`, tool caches, `build` and `dist`. It does **not** skip `.riskrated/`
-or `target/` (reviewers saw both scanned), and a `vendor/` directory was scanned in my run. After a
-trace, `rr scan --check .` reported the instrumented copies under `.riskrated/evidence/` as new
-decisions or parse failures (reviewers, Python and TypeScript). Always pass `--include
-'src/**/*.ext'` for your own source to `rr scan`. For C and C++ the include was not enough: with
-`--include 'src/**/*.c'`, `rr scan --check` still printed `[parse-failure]
-.riskrated/evidence/.../riskrated_probe.h` (a header in the evidence copy). The workaround that
-worked is to keep the evidence outside the project: `rr trace run --evidence-dir ../rr-evidence`,
-after which the check showed only the project's own findings. `rr draft` has the same kind of gap
-for sending: its deny list lacks `vendor/`, `target/`, `obj/`, `bin/`, `Library/`, `dist/` and
-`build/`; use narrow `--allow` globs.
+**5. Generated, vendored and build directories.** `rr scan`, `rr plan` and `rr draft` share one
+folder policy: [folders.md](folders.md). `.git`, `.venv`, `node_modules`, `.riskrated/` and tool caches
+are always skipped; `target`, `build`, `dist`, `vendor` and the like are skipped when a build file
+(`Cargo.toml`, `package.json`, `go.mod` ...) is beside them. `rr scan` prints what it skipped by
+default. Narrow or extend the list with `[scan] include` and `exclude`. A C or C++ evidence copy inside
+the project can still be picked up if you name it with `include`; keeping the evidence outside the
+project (`rr trace run --evidence-dir ../rr-evidence`) is the cleaner setup. `rr draft` never sends
+those names to a model, with or without a build file.
+[UNVERIFIED]: the C and C++ evidence case was not re-run after the policy change.
 
 **6. SQL.** SQL is read only inside Python code (a SQLAlchemy `where`), not as `.sql` files.
 A `.sql` migration is outline text only.
@@ -472,8 +468,8 @@ test = ["./build_t"]
 C++ is the same with `cpp`, `[tracing.options.cpp]`, and two build steps (compile
 `riskrated_trace.c` with `cc -c`, then link the object with `c++`). `--languages` beats
 `[scan] languages`, which beats the default (`python`). `--config FILE` points `rr scan` at a
-`riskrated.toml`; `rr scan` does not find it by itself. `rr trace` finds `PROJECT/riskrated.toml` by
-itself.
+`riskrated.toml`; without it `rr scan` uses `riskrated.toml` in the scanned directory or the working
+directory, if there is one.
 
 Run on tiny projects in `/tmp` and passed: Python (pytest), Rust (cargo 1.89), TypeScript
 (Node 23.11), C and C++ (Apple clang). Not run: Windows, Linux, projects with dependencies,
@@ -484,8 +480,8 @@ Run on tiny projects in `/tmp` and passed: Python (pytest), Rust (cargo 1.89), T
 | You see | Cause | Fix |
 |---|---|---|
 | `cannot read Rust files: the optional grammar packages (tree-sitter, tree-sitter-rust) are not installed` | the extra is missing | reinstall with the extra, for example `pip install '.[rust]'` from the checkout (same for `typescript`, `c`, `cpp`) |
-| `rr trace: error: no tracer for go: ... this is not a pass` | that language has no tracer | trace one of `c, cpp, python, rust, typescript`, or stay static |
-| `rr scan: unknown language 'go' (known: c, cpp, python, rust, typescript)` | Go has no analyzer; it is not a typo | do not pass `go` to `--languages`; see [Polyglot and monorepo](#polyglot-and-monorepo) |
+| `rr trace: error: no tracer for go: ... this is not a pass` | that language has no tracer | trace one of `c, cpp, python, rust, typescript`, or stay static (Go, Java and Kotlin are static only) |
+| `rr scan: unknown language 'csharp' (known: c, cpp, go, java, kotlin, python, rust, typescript)` | C# has no analyzer; it is not a typo | do not pass `csharp` to `--languages`; see [Polyglot and monorepo](#polyglot-and-monorepo) |
 | `0 compound decisions in 0 files`, then `N source files not analysed: ...` | the language is not enabled or has no analyzer; the line names it | `rr draft languages .`, then `--languages` |
 | trace output `the suite does not pass uninstrumented`, `was never loaded from the sandbox copy` | the plain test run failed, often pytest missing from the interpreter `rr` uses | read `.riskrated/evidence/<run>/logs/plain.log`; pass `--python PATH_TO_VENV_PYTHON` |
 | `rr scan --check` reports `new-decision` or `parse-failure` under `.riskrated/` or `target/` | scan does not skip those directories | pass `--include 'src/**/*.ext'` (C and C++: also `rr trace run --evidence-dir ../rr-evidence`, see Polyglot) |
@@ -503,6 +499,7 @@ Run on tiny projects in `/tmp` and passed: Python (pytest), Rust (cargo 1.89), T
 | [what-is-riskrated.md](what-is-riskrated.md) | The longer explainer: why it exists and how to use it. |
 | [languages.md](languages.md) | Per language: what is a decision, limits, tracing setup. |
 | [how-it-scans.md](how-it-scans.md) | Static scan, vectors, lock, drift. |
+| [folders.md](folders.md) | Which folders are skipped, how to allow-list or exclude, why `rr draft` is stricter. |
 | [how-it-traces.md](how-it-traces.md) | Traced runs, what "covered" means, what it cannot see. |
 | [tracing-a-new-language.md](tracing-a-new-language.md) | Add a tracer for another language. |
 | [how-it-drafts.md](how-it-drafts.md) | `rr draft` in full: what is sent, providers, checks. |

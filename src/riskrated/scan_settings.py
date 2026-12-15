@@ -2,10 +2,13 @@
 
     [scan]
     languages = ["python", "rust"]     # source languages the decision scan may read
+    include = ["src", "crates/*/src"]  # read only these folders (paths or globs from the root)
+    exclude = ["generated", "docs/api"]  # folders to skip on top of the built-in list
 
-Without the table (or without `--config`) a scan reads Python only. `--languages` on the command
-line overrides the table. Strict like the rest of the config: unknown keys, wrong types, empty
-lists and unknown language names are errors (exit 2), never ignored.
+Every key is optional. Without `languages` a scan reads Python only; `--languages` on the command
+line overrides it. `include` and `exclude` are honoured by `rr scan`, `rr plan` and `rr draft`
+(`skipdirs.py`, `docs/folders.md`). Strict like the rest of the config: unknown keys, wrong types,
+empty lists, absolute paths, `..` and unknown language names are errors (exit 2), never ignored.
 """
 
 from __future__ import annotations
@@ -15,14 +18,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import pathglob
 from .errors import ConfigError
+from .settings_util import str_list
 
-_KEYS = {"languages"}
+_KEYS = {"languages", "include", "exclude"}
 
 
 @dataclass(frozen=True)
 class ScanSettings:
-    languages: tuple[str, ...]
+    languages: tuple[str, ...] | None = None  # None: not set, the Python-only default
+    include: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
 
 
 def parse_scan_settings(raw: dict[str, Any]) -> ScanSettings | None:
@@ -37,18 +44,45 @@ def parse_scan_settings(raw: dict[str, Any]) -> ScanSettings | None:
         raise ConfigError(
             f"[scan]: unknown key(s): {', '.join(unknown)} (allowed: {', '.join(sorted(_KEYS))})"
         )
-    if "languages" not in table:
-        raise ConfigError('[scan] needs a `languages` list, for example languages = ["python"]')
-    names = table["languages"]
-    if not isinstance(names, list) or not names or not all(isinstance(n, str) and n for n in names):
-        raise ConfigError("[scan].languages must be a non-empty list of language names")
-    if len(set(names)) != len(names):
-        raise ConfigError(f"[scan].languages lists a language twice: {names!r}")
-    from .decisions import languages as langs
+    names: list[str] | None = None
+    if "languages" in table:
+        names = table["languages"]
+        if (
+            not isinstance(names, list)
+            or not names
+            or not all(isinstance(n, str) and n for n in names)
+        ):
+            raise ConfigError("[scan].languages must be a non-empty list of language names")
+        if len(set(names)) != len(names):
+            raise ConfigError(f"[scan].languages lists a language twice: {names!r}")
+        from .decisions import languages as langs
 
-    for name in names:
-        langs.get(name)  # unknown name -> ConfigError naming the known languages
-    return ScanSettings(languages=tuple(sorted(names)))
+        for name in names:
+            langs.get(name)  # unknown name -> ConfigError naming the known languages
+    return ScanSettings(
+        languages=None if names is None else tuple(sorted(names)),
+        include=_folders(table, "include"),
+        exclude=_folders(table, "exclude"),
+    )
+
+
+def _folders(table: dict[str, Any], key: str) -> tuple[str, ...]:
+    if key not in table:
+        return ()
+    where = f"[scan].{key}"
+    entries = str_list(table[key], where, rel=True)
+    out = []
+    for entry in entries:
+        text = pathglob.normalize(entry).rstrip("/")
+        if text in ("", "."):
+            raise ConfigError(f"{where} entry {entry!r} names the whole root; list a folder")
+        problem = pathglob.validate(text)
+        if problem is not None:
+            raise ConfigError(f"{where} entry {entry!r} is not a valid glob: {problem}")
+        out.append(text)
+    if len(set(out)) != len(out):
+        raise ConfigError(f"{where} lists a folder twice: {list(entries)!r}")
+    return tuple(out)
 
 
 def load_scan_settings(config_path: Path) -> ScanSettings | None:

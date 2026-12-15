@@ -42,7 +42,7 @@ from riskrated.decisions.cli_ext import (
     load_rows,
     register_scope,
     repo_root_for,
-    resolve_languages,
+    resolve_scan,
     scan_prefix,
     tier_requested,
 )
@@ -108,6 +108,8 @@ def _print_failures(scan: ScanResult) -> None:
 
 
 def _print_not_analysed(scan: ScanResult) -> None:
+    if scan.skipped_folders:
+        print(scan.skipped_folders)
     for line in render_not_analysed(scan):
         print(line)
 
@@ -128,7 +130,8 @@ def _cmd_decisions(argv: list[str]) -> int:
         print(f"rr scan: no such path {target}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     config = _config(ns)
-    scan = scan_path(target, Path(ns.root) if ns.root else None, config.cap, resolve_languages(ns))
+    chosen, policy = resolve_scan(ns, target if target.is_dir() else target.parent)
+    scan = scan_path(target, Path(ns.root) if ns.root else None, config.cap, chosen, policy)
     analyses = _analyses(scan, config)
     profile: dict[str, Any] | None = None
     if ns.profile:
@@ -138,6 +141,8 @@ def _cmd_decisions(argv: list[str]) -> int:
         summary["parse_failures"] = [{"path": p_, "message": m} for p_, m in scan.failures]
         if scan.notes:
             summary["scope_notes"] = list(scan.notes)
+        if scan.skipped_folders:
+            summary["skipped_folders"] = scan.skipped_folders
         if scan.skipped or scan.unsupported:
             summary["files_not_analysed"] = not_analysed_json(scan)
         print(dump_json(summary), end="")
@@ -148,6 +153,8 @@ def _cmd_decisions(argv: list[str]) -> int:
         }
         if scan.notes:
             payload["scope_notes"] = list(scan.notes)
+        if scan.skipped_folders:
+            payload["skipped_folders"] = scan.skipped_folders
         if scan.skipped or scan.unsupported:
             payload["files_not_analysed"] = not_analysed_json(scan)
         print(dump_json(payload), end="")
@@ -175,9 +182,9 @@ def _cmd_scaffold(argv: list[str]) -> int:
     add_language_args(p)
     ns = p.parse_args(argv)
     config = _config(ns)
-    scan = scan_path(
-        Path(ns.path), Path(ns.root) if ns.root else None, config.cap, resolve_languages(ns)
-    )
+    target = Path(ns.path)
+    chosen, policy = resolve_scan(ns, target if target.is_dir() else target.parent)
+    scan = scan_path(target, Path(ns.root) if ns.root else None, config.cap, chosen, policy)
     for decision in scan.decisions:
         if decision.id == ns.decision:
             try:
@@ -239,8 +246,8 @@ def _cmd_lock(mode: str, argv: list[str]) -> int:
     root = Path(ns.root).resolve()
     lock_path = Path(ns.lock) if ns.lock else root / LOCK_FILENAME
     config = _config(ns)
-    chosen = resolve_languages(ns)
-    scan = scan_path(root, root, config.cap, chosen)
+    chosen, policy = resolve_scan(ns, root)
+    scan = scan_path(root, root, config.cap, chosen, policy)
 
     previous = None
     previous_text: str | None = None

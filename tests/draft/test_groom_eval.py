@@ -106,6 +106,31 @@ def test_workload_is_the_share_of_non_kept_candidates_correctly_demoted() -> Non
     assert w["reviewer_rejected_or_duplicate"] == 6 and w["correctly_demoted"] == 3
 
 
+def test_old_groomed_files_without_the_unwired_flag_or_features_still_score() -> None:
+    # records written before `unwired_public` existed carry no such flag and no features at all
+    old = [{"id": "c1", "groom": "likely-dead-code", "questions": []}, rec("c2", "keep")]
+    ev = evaluate(old, {"c1": {"id": "c1", "verdict": "confirmed"},
+                        "c2": {"id": "c2", "verdict": "confirmed"}})
+    assert ev["recall_of_confirmed"]["demoted"] == 1 and ev["unwired_public"]["flagged"] == 0
+    assert "UNWIRED" not in render(ev)
+
+
+def test_unwired_public_drafts_are_counted_by_reviewer_verdict() -> None:
+    records = [
+        {**rec("u1", "needs-human"), "flags": ["no_callers", "unwired_public"]},
+        {**rec("u2", "needs-human"), "flags": ["no_callers", "unwired_public"]},
+        {**rec("u3", "likely-by-design"), "flags": ["unwired_public"]},
+        rec("k1", "keep"),
+    ]
+    review = {i: {"id": i, "verdict": v} for i, v in
+              (("u1", "confirmed"), ("u2", "confirmed"), ("u3", "by-design"), ("k1", "confirmed"))}
+    ev = evaluate(records, review)
+    assert ev["unwired_public"] == {
+        "flagged": 3, "demoted": 1, "by_verdict": {"by-design": 1, "confirmed": 2}}
+    text = render(ev)
+    assert "UNWIRED PUBLIC CODE" in text and "confirmed 2" in text
+
+
 def test_records_without_a_verdict_are_not_scored() -> None:
     ev = evaluate(RECORDS, REVIEW)
     assert ev["not_in_review"] == 1 and ev["scored"] == 11

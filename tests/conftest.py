@@ -33,6 +33,60 @@ def _rustc_problem() -> str | None:
 
 RUSTC_PROBLEM = _rustc_problem()
 
+
+def _javac_problem() -> str | None:
+    """Why javac cannot be used here, or None when it runs. A macOS `javac` stub that only prints
+    "Unable to locate a Java Runtime" exits non-zero, so it counts as not installed: the tests that
+    compile Java skip with the cause instead of failing."""
+    if shutil.which("javac") is None:
+        return "javac is not installed"
+    try:
+        done = subprocess.run(["javac", "-version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"javac does not run: {exc}"
+    if done.returncode != 0:
+        first = ((done.stderr or done.stdout).strip().splitlines() or ["no output"])[0]
+        return f"javac is installed but does not run: {first}"
+    return None
+
+
+JAVAC_PROBLEM = _javac_problem()
+
+
+def _go_problem() -> str | None:
+    """Why the Go toolchain cannot be used here, or None when it runs. A missing or broken `go`
+    is reported with its own error so the tests that compile Go skip with the cause."""
+    if shutil.which("go") is None:
+        return "go is not installed"
+    try:
+        done = subprocess.run(["go", "version"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"go does not run: {exc}"
+    if done.returncode != 0:
+        first = (done.stderr.strip().splitlines() or ["no output"])[0]
+        return f"go is installed but does not run: {first}"
+    return None
+
+
+GO_PROBLEM = _go_problem()
+
+
+def _kotlinc_problem() -> str | None:
+    """Why kotlinc cannot be used here, or None when it runs (same contract as rustc above)."""
+    if shutil.which("kotlinc") is None:
+        return "kotlinc is not installed"
+    try:
+        done = subprocess.run(["kotlinc", "-version"], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"kotlinc does not run: {exc}"
+    if done.returncode != 0:
+        first = ((done.stderr or done.stdout).strip().splitlines() or ["no output"])[0]
+        return f"kotlinc is installed but does not run: {first}"
+    return None
+
+
+KOTLINC_PROBLEM = _kotlinc_problem()
+
 TESTS_PY = '''\
 import pytest
 

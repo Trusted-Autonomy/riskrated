@@ -47,7 +47,8 @@ from riskrated.decisions.scope import select_scope
 from riskrated.errors import RegisterError
 from riskrated.provisional import load_register_noticed
 from riskrated.register import LEGACY_V0, Register
-from riskrated.scan_settings import load_scan_settings
+from riskrated.scan_settings import ScanSettings, load_scan_settings
+from riskrated.skipdirs import FolderPolicy
 
 EXIT_OK = 0
 EXIT_GATE_FAILURE = 1
@@ -57,25 +58,41 @@ EXIT_CONFIG_ERROR = 2
 def add_language_args(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--languages",
-        help="comma-separated source languages to read, for example python,rust,typescript "
+        help="comma-separated source languages to read, for example python,rust,typescript,kotlin "
         f"(default: {','.join(langs.DEFAULT_LANGUAGES)}; overrides [scan] languages)",
     )
     p.add_argument(
         "--config",
-        help="riskrated.toml whose [scan] languages list is used when --languages is absent",
+        help="riskrated.toml whose [scan] table is used (languages, include, exclude); "
+        "default: riskrated.toml in the scanned root, else in the working directory, if present",
     )
 
 
-def resolve_languages(ns: argparse.Namespace) -> list[str] | None:
-    """`--languages` beats `[scan] languages` (via `--config`) beats the Python-only default
-    (None). Raises ConfigError for unknown names or a bad table."""
-    if ns.languages is not None:
-        return langs.parse_language_list(ns.languages)
+def _scan_settings(ns: argparse.Namespace, root: Path) -> ScanSettings | None:
     if ns.config:
-        settings = load_scan_settings(Path(ns.config))
-        if settings is not None:
-            return list(settings.languages)
+        return load_scan_settings(Path(ns.config))
+    for base in (root, Path.cwd()):
+        candidate = base / "riskrated.toml"
+        if candidate.is_file():
+            return load_scan_settings(candidate)
     return None
+
+
+def resolve_scan(ns: argparse.Namespace, root: Path) -> tuple[list[str] | None, FolderPolicy]:
+    """The languages and the folder policy for a scan of `root`. `--languages` beats `[scan]
+    languages` beats the Python-only default (None). `[scan] include` and `exclude` shape the
+    policy. Raises ConfigError for unknown names or a bad table."""
+    settings = _scan_settings(ns, root)
+    chosen: list[str] | None = None
+    if ns.languages is not None:
+        chosen = langs.parse_language_list(ns.languages)
+    elif settings is not None and settings.languages is not None:
+        chosen = list(settings.languages)
+    return chosen, FolderPolicy.for_settings(root, settings)
+
+
+def resolve_languages(ns: argparse.Namespace, root: Path) -> list[str] | None:
+    return resolve_scan(ns, root)[0]
 
 
 def add_register_args(p: argparse.ArgumentParser) -> None:
@@ -129,7 +146,7 @@ def register_scope(ns: argparse.Namespace, register: Register, root: Path) -> Re
         min_score=ns.min_score,
         min_band=ns.min_band,
         row_ids=ns.row,
-        languages=resolve_languages(ns),
+        languages=resolve_languages(ns, root),
     )
 
 
@@ -148,7 +165,8 @@ def cmd_scope(argv: list[str]) -> int:
     add_language_args(p)
     ns = p.parse_args(argv)
     root = Path(ns.root).resolve()
-    scan = scan_path(root, root, languages=resolve_languages(ns))
+    chosen, policy = resolve_scan(ns, root)
+    scan = scan_path(root, root, languages=chosen, policy=policy)
     try:
         register = load_rows(ns)
         regscope: RegisterScope | None = None

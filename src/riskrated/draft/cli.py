@@ -40,6 +40,7 @@ from riskrated.llm.audit import AuditLog
 from riskrated.llm.egress import path_allowed
 from riskrated.llm.providers import build_provider
 from riskrated.llm.settings import PROVIDERS, LlmSettings
+from riskrated.skipdirs import FolderPolicy
 from riskrated.standards.yamlio import load_strict_yaml
 
 from . import apply, domaincheck, evaluate, languages, proposals, resolution, signals
@@ -249,7 +250,10 @@ def _languages(argv: list[str]) -> int:
     _common(p, path=True)
     args = p.parse_args(argv)
     root = Path(args.path).resolve()
-    found = languages.detect(root, languages.list_project_files(root))
+    config = _load_config(root, args.config)
+    policy = FolderPolicy.for_settings(root, config.scan if config is not None else None)
+    paths = languages.list_project_files(root, policy)
+    found = languages.detect(root, paths)
     if not found:
         print("no source files found")
         return 0
@@ -260,6 +264,9 @@ def _languages(argv: list[str]) -> int:
             print(f"    {lang.notes}")
     print("\nsupport 'decisions' = guards found by the decision engine; "
           "'outline' = the model reads the source text only.")
+    suggestions = languages.suggestion_text(languages.suggest_excludes(root, paths))
+    if suggestions:
+        print(f"\n{suggestions}")
     return 0
 
 

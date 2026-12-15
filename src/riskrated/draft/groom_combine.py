@@ -17,6 +17,12 @@ rejected answer, cut or missing evidence) gives `needs-human`, never a demotion 
 Independent means: two different signals, and not two questions that rest on the same evidence.
 The model is asked closed questions; this module decides.
 
+UNWIRED PUBLIC CODE. Nothing calling a public, exported or unknown-visibility definition does not
+make it dead: it may be a library API, a plugin entry point, or code ready and not yet wired in,
+and the risk starts when someone wires it in. Plain code then sets the flag `unwired_public` and
+gives it no demotion signal; the outcome is `needs-human` (unless two other independent signals
+demote it) with a reason that says it looks unwired. `likely-dead-code` is for private code.
+
 `confidence` is a ranking aid derived from signal agreement and server probabilities. It is not a
 probability and has not been calibrated.
 """
@@ -34,6 +40,7 @@ NEEDS_HUMAN = "needs-human"
 
 # flags (machine-checkable)
 NO_CALLERS = "no_callers"
+UNWIRED_PUBLIC = "unwired_public"
 TEST_ONLY = "test_only"
 DOCS_INTENT_SEEN = "docs_intent_seen"
 SNIPPET_TRUNCATED = "snippet_truncated"
@@ -47,8 +54,13 @@ PROBLEM_FLAGS = (
     SNIPPET_TRUNCATED, SERVER_UNAVAILABLE, EVIDENCE_MISSING, QUESTION_ERROR, CLAIM_TRUNCATED,
 )
 FLAG_ORDER = (
-    NO_CALLERS, TEST_ONLY, DOCS_INTENT_SEEN, NEAR_DUPLICATE, SNIPPET_TRUNCATED, CLAIM_TRUNCATED,
-    EVIDENCE_MISSING, SERVER_UNAVAILABLE, QUESTION_ERROR, ANSWERS_DISAGREE,
+    NO_CALLERS, UNWIRED_PUBLIC, TEST_ONLY, DOCS_INTENT_SEEN, NEAR_DUPLICATE, SNIPPET_TRUNCATED,
+    CLAIM_TRUNCATED, EVIDENCE_MISSING, SERVER_UNAVAILABLE, QUESTION_ERROR, ANSWERS_DISAGREE,
+)
+UNWIRED_NOTE = (
+    "the cited code is public, exported or of unknown visibility and nothing outside tests names "
+    "it, so it looks unwired (ready, not yet called) rather than dead; the risk may start when "
+    "someone wires it in"
 )
 
 
@@ -161,6 +173,7 @@ def combine(
             NEEDS_HUMAN, 0.5, ordered_flags,
             f"Not demoted: the check could not look properly ({why}); a person decides.{extra}",
         )
+    unwired = UNWIRED_PUBLIC in flagset
     if demotions:
         # most independent signals first, then mean strength, then the fixed class order
         demotions.sort(key=lambda d: (-d[0], -d[1], -d[2]))
@@ -180,10 +193,13 @@ def combine(
             why = "a confident answer argues the other way"
         else:
             why = "one signal is not enough to demote (two independent ones are required)"
+        extra = f" Also: {UNWIRED_NOTE}." if unwired else ""
         return Outcome(
-            NEEDS_HUMAN, 0.5, ordered_flags, f"Needs a person: {why}. Signals: {seen}.",
+            NEEDS_HUMAN, 0.5, ordered_flags, f"Needs a person: {why}. Signals: {seen}.{extra}",
             tuple(f"{h.source}={h.signal}" for g in argued for h in g.hits if h.confident),
         )
+    if unwired:
+        return Outcome(NEEDS_HUMAN, 0.5, ordered_flags, f"Needs a person: {UNWIRED_NOTE}.")
     answered = [h for h in hits if h.is_question and h.confident]
     weak = [h for h in hits if SIGNALS[h.signal].klass is not None and not h.confident]
     conf = sum(h.strength for h in answered) / len(answered) if answered else 0.5

@@ -19,6 +19,7 @@ from riskrated.decisions.scan import scan_path
 from riskrated.decisions.suffixes import cpp_project, language_of
 from riskrated.plan.facts import guard_kind
 from riskrated.register import PROVISIONAL, load_register
+from riskrated.skipdirs import FolderPolicy
 from riskrated.standards.loader import load_pack
 from riskrated.standards.model import OUT_OF_SCOPE
 from riskrated.standards.registry import resolve_pack_dir
@@ -184,7 +185,8 @@ def build_facts(
         raise DraftError(f"{root}: not a directory")
     notes: list[str] = []
 
-    discovered = discover_files(root)
+    policy = FolderPolicy.for_settings(root, config.scan if config else None)
+    discovered = discover_files(root, policy)
     notes.extend(discovered.notes)
     languages = detect(root, discovered.paths)
 

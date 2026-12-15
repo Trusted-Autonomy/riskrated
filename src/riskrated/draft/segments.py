@@ -51,6 +51,7 @@ _LEADING = frozenset({"line_comment", "block_comment", "comment", "attribute_ite
 _CONTAINERS = frozenset({
     "impl_item", "trait_item", "mod_item", "foreign_mod_item",
     "class_declaration", "abstract_class_declaration", "class", "interface_declaration",
+    "enum_declaration", "record_declaration",
     "internal_module", "module",
     "preproc_if", "preproc_ifdef", "preproc_else", "preproc_elif", "preproc_elifdef",
     "linkage_specification", "namespace_definition", "class_specifier", "struct_specifier",
@@ -490,6 +491,10 @@ def _parse(language: str, path: str, text: str) -> tuple[_Backend | None, str]:
             ".ts", ".mts", ".cts"
         ) else "tsx"
         parser_for[language] = lambda: analyzer_typescript._parser(grammar)
+    elif language == "java":
+        from riskrated.decisions import analyzer_java
+
+        parser_for["java"] = analyzer_java._parser
     elif language == "c":
         from riskrated.decisions import analyzer_c
 

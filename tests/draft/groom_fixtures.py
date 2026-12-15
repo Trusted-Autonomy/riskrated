@@ -17,7 +17,7 @@ pub fn post_entry(book: &mut Book, amount: i64) {
     book.rows.push(amount);
 }
 
-pub fn orphan_rebuild(book: &mut Book) {
+fn orphan_rebuild(book: &mut Book) {
     book.rows.clear();
 }
 
@@ -56,6 +56,44 @@ def check_token(value):
 
 def other():
     return check_token("y")
+""",
+    # public or exported code that nothing calls yet, and private code that nothing calls
+    "src/plugin_api.rs": """\
+pub fn export_snapshot(book: &Book) -> Vec<i64> {
+    book.rows.clone()
+}
+
+pub(crate) fn warm_cache_entries(cache: &mut Cache) {
+    cache.entries.reserve(64);
+}
+
+impl Visitor for Book {
+    fn visit_rows(&self, out: &mut Vec<i64>) {
+        out.extend(self.rows.iter());
+    }
+}
+""",
+    "src/plugin.ts": """\
+export function registerPlugin(host: Host): void {
+  host.plugins.push("audit");
+}
+
+function unusedTsHelper(host: Host): void {
+  host.plugins.length = 0;
+}
+""",
+    "src/tools.py": """\
+def publish_report(rows):
+    return list(rows)
+
+
+def _scratch_cleanup(rows):
+    rows.clear()
+""",
+    "src/legacy.swift": """\
+func legacy_total(values: [Int]) -> Int {
+    return values.reduce(0, +)
+}
 """,
     "docs/design.md": """\
 # Design

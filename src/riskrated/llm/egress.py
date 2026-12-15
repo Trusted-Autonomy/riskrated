@@ -23,7 +23,7 @@ import re
 from collections.abc import Callable, Iterable
 from pathlib import PurePosixPath
 
-from riskrated import pathglob
+from riskrated import pathglob, skipdirs
 
 from .settings import LlmSettings
 
@@ -34,13 +34,13 @@ from .settings import LlmSettings
 DEFAULT_DENY: tuple[str, ...] = (
     ".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", ".netrc",
     ".npmrc", ".pypirc", "*.keystore",
-    ".git/**", "**/.git/**", ".riskrated/**", "**/node_modules/**", "**/.venv/**",
-    # Vendored, generated and build output: not the project's own code, and large. A model
-    # request that read them would send other people's code and build artefacts.
-    "**/vendor/**", "**/third_party/**", "**/target/**", "**/obj/**", "**/bin/**",
-    "**/Library/**", "**/dist/**", "**/build/**", "**/out/**", "**/.next/**",
-    "**/__pycache__/**", "*.min.js", "*.min.css", "*.lock", "package-lock.json",
-    "pnpm-lock.yaml", "go.sum",
+    # Folders: every name in the shared folder table (`skipdirs.py`), unconditionally. `rr scan`
+    # skips `target` or `vendor` only when a build file sits beside it; what leaves the machine
+    # never waits on a marker, so the safe default wins. Vendored, generated and build output is
+    # not the project's own code, and a model request that read it would send other people's
+    # code and build artefacts.
+    *(f"**/{name}/**" for name in sorted(skipdirs.draft_names())),
+    "*.min.js", "*.min.css", "*.lock", "package-lock.json", "pnpm-lock.yaml", "go.sum",
 )
 
 # Names that usually hold a secret when they are data (`credentials.json`, `secrets.toml`, a bare

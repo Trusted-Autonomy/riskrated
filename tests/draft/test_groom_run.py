@@ -366,3 +366,74 @@ def test_only_reviewed_restricts_the_set_and_a_review_id_not_in_the_drafts_is_no
                        "--review", str(review), "--only-reviewed", "--json"])
     assert code == 0
     assert json.loads(capsys.readouterr().out)["candidates"] == 1
+
+
+# --- dead code: only private code, and only with a second signal --------------------------------
+
+SNAPSHOT = ("src/plugin_api.rs", "book.rows.clone()")  # pub fn, nothing calls it
+PUBLIC_TS = ("src/plugin.ts", 'host.plugins.push("audit");')
+PRIVATE_PY = ("src/tools.py", "rows.clear()")
+UNKNOWN_SWIFT = ("src/legacy.swift", "values.reduce(0, +)")
+
+
+def unwired_env(tmp: Path) -> Env:
+    return Env(tmp, [
+        proposal("DR-pub", quotes=[SNAPSHOT], symbol="export_snapshot"),
+        proposal("DR-ts", quotes=[PUBLIC_TS], symbol="registerPlugin"),
+        proposal("DR-swift", quotes=[UNKNOWN_SWIFT], symbol="legacy_total"),
+        proposal("DR-priv", quotes=[CLEAR], symbol="orphan_rebuild"),
+        proposal("DR-py", quotes=[PRIVATE_PY], symbol="_scratch_cleanup"),
+        proposal("DR-live", quotes=[PUSH], symbol="post_entry"),
+    ])
+
+
+def test_public_code_nobody_calls_is_flagged_unwired_and_not_demoted(tmp_path: Path) -> None:
+    res = by_id(unwired_env(tmp_path).run(FakeBackend(says(reach=0.0, guard=1.0))))
+    # pub, export, and a language with no visibility rule
+    for cid in ("DR-pub", "DR-ts", "DR-swift"):
+        r = res[cid]
+        assert r["groom"] == "needs-human", cid
+        assert "no_callers" in r["flags"] and "unwired_public" in r["flags"], cid
+        assert "unwired" in r["reason"], cid
+        assert r["features"]["no_callers"]["unwired_public"] is True
+        assert r["features"]["no_callers"]["definitions"][0]["public"] is True
+        assert "flag:no_callers=no_callers" not in r["decided_by"]
+
+
+def test_private_code_nobody_calls_is_still_demoted_with_a_second_signal(tmp_path: Path) -> None:
+    res = by_id(unwired_env(tmp_path).run(FakeBackend(says(reach=0.0, guard=1.0))))
+    for cid in ("DR-priv", "DR-py"):
+        r = res[cid]
+        assert r["groom"] == "likely-dead-code", cid
+        assert "no_callers" in r["flags"] and "unwired_public" not in r["flags"], cid
+        assert r["features"]["no_callers"]["unwired_public"] is False
+        assert r["features"]["no_callers"]["definitions"][0]["public"] is False
+        assert "flag:no_callers=no_callers" in r["decided_by"]
+
+
+def test_private_code_nobody_calls_without_a_second_signal_is_needs_human(tmp_path: Path) -> None:
+    res = by_id(unwired_env(tmp_path).run(FakeBackend(says())))  # the model says reachable
+    assert res["DR-priv"]["groom"] == "needs-human"
+    assert "answers_disagree" in res["DR-priv"]["flags"]
+
+
+def test_public_code_with_callers_has_no_unwired_flag(tmp_path: Path) -> None:
+    res = by_id(unwired_env(tmp_path).run(FakeBackend(says(reach=0.0))))
+    live = res["DR-live"]
+    assert "unwired_public" not in live["flags"] and "no_callers" not in live["flags"]
+    assert live["features"]["no_callers"]["definitions"][0]["public"] is True
+
+
+def test_the_unwired_flag_is_in_the_tsv_the_json_and_the_summary(tmp_path: Path) -> None:
+    env = unwired_env(tmp_path)
+    result = env.run(FakeBackend(says(reach=0.0, guard=1.0)))
+    groom_report.write_outputs(
+        env.out, result, bank=env.bank, settings={}, source=str(env.root), url="http://127.0.0.1:1",
+        review=None, total_candidates=6)
+    rows = {r[0]: r for r in csv.reader((env.out / "groomed.tsv").open(), delimiter="\t")}
+    assert "unwired_public" in rows["DR-pub"][3].split(",")
+    assert "unwired_public" not in rows["DR-priv"][3].split(",")
+    doc = json.loads((env.out / "groomed.json").read_text())
+    flagged = {c["id"] for c in doc["candidates"] if "unwired_public" in c["flags"]}
+    assert flagged == {"DR-pub", "DR-ts", "DR-swift"}
+    assert "- unwired_public: 3" in (env.out / "summary.md").read_text()

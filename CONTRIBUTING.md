@@ -1,0 +1,50 @@
+# Contributing to RiskRated
+
+Thank you. Short version: sign off every commit, run the checks, keep claims honest.
+
+## Sign off your commits (DCO)
+
+RiskRated uses the [Developer Certificate of Origin](DCO) and no contributor license agreement. Add a
+`Signed-off-by` line to every commit:
+
+```bash
+git commit -s -m "fix: describe the change"
+```
+
+That adds `Signed-off-by: Your Name <you@example.com>`, using your `user.name` and `user.email`. It
+means you certify the four statements in [DCO](DCO): you wrote the change or have the right to submit it
+under this project's license.
+
+* A forgotten sign-off on the last commit: `git commit --amend -s --no-edit`.
+* On several commits: `git rebase --signoff main`, then `git push --force-with-lease`.
+* The pull request check (`.github/workflows/dco.yml`, `scripts/check_dco.py`) fails a commit that has
+  no sign-off from its author or committer email. Merge commits are skipped.
+
+Your contribution is licensed under Apache-2.0, as in section 5 of [LICENSE](LICENSE). You keep your
+copyright. The DCO gives the project no right to change the license; that would need every contributor.
+
+**Code written with an AI tool.** The sign-off is still yours: you have read it, you stand behind it, and
+you have the right to submit it. If a tool wrote a substantial part, say so in the pull request.
+
+## Before you open a pull request
+
+```bash
+uv sync --extra dev
+uv run ruff check . && uv run mypy && uv run pytest -q
+```
+
+Language and standard-pack changes need the extras for that language (`--extra rust --extra typescript
+--extra c --extra cpp ...`; see [docs/languages.md](docs/languages.md)).
+
+## What we expect
+
+* A change that alters what a gate or report says comes with a test that would fail without it.
+* Docs say what was run. Anything not run is marked `[UNVERIFIED]`. Nothing claims compliance or
+  certification; RiskRated reports evidence against checks you state.
+* New language analyzers, standards packs and tracers follow [docs/languages.md](docs/languages.md),
+  [docs/adding-a-standard.md](docs/adding-a-standard.md) and
+  [docs/tracing-a-new-language.md](docs/tracing-a-new-language.md). Corpus files are labelled by reading
+  the code, not by pasting analyzer output.
+* Do not put real personal data, secrets or another organisation's code in tests or examples.
+
+Security problems: see [SECURITY.md](SECURITY.md); report privately, not in a public issue.

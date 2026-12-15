@@ -1,13 +1,13 @@
 # Languages: what RiskRated can read and trace
 
-riskrated finds the decisions in your source (`if (a && b)`) and, for five languages, records which
-tests exercised them. Use this page if your code is not only Python. It says, per language, what is
+riskrated finds the decisions in your source (`if (a && b)`) in six languages and, for five of them,
+records which tests exercised them. Use this page if your code is not only Python. It says, per language, what is
 read, what is refused, what the tracer needs, and what has really been run.
 
 **What to run:**
 
 ```bash
-rr scan decisions DIR --languages python,rust,typescript,c,cpp   # find decisions (default: python only)
+rr scan decisions DIR --languages python,rust,typescript,c,cpp,go   # find decisions (default: python only)
 rr trace run --language rust                                      # trace one language per run
 ```
 
@@ -15,11 +15,12 @@ rr trace run --language rust                                      # trace one la
 The author of the analyzers labelled all corpora.
 
 riskrated reports evidence against checks you state. It is not a compliance or certification tool.
-Status: built, small fixtures only, v1.0 claims for Rust, TypeScript, C and C++ withheld.
+Status: built, small fixtures only, v1.0 claims for Rust, TypeScript, C, C++, Java, Go and Kotlin withheld. Java,
+Go and Kotlin are static analysis only: no tracer.
 
 Known limits that decide whether a language works for you:
 
-* A language that is not enabled, or has no analyzer (Go, C#, SQL files), is not read, and `rr scan` says so: after the summary line it prints `N source files not analysed: go (2): no analyzer exists` (or `...: language not enabled (add to --languages)`). `rr scan --check` fails with `[language-not-enabled]` for the second kind. Run `rr draft languages .` first and pass `--languages`.
+* A language that is not enabled, or has no analyzer (C#, Java, SQL files), is not read, and `rr scan` says so: after the summary line it prints `N source files not analysed: java (2): no analyzer exists` (or `...: language not enabled (add to --languages)`). `rr scan --check` fails with `[language-not-enabled]` for the second kind. Run `rr draft languages .` first and pass `--languages`.
 * C and C++ decisions inside a macro (`#define` body), an `assert(...)`, an `ALL_CAPS(...)` operand, or a merged assignment (`ok = a && b; ... if (ok)`) stay red in a traced run ("not traceable") and have no waiver route. Firmware with heavy macros cannot reach a green traced gate (section 4).
 * Install: riskrated is not on PyPI. `pip install '.[c]'` and the other extras are run from a checkout (or the `git+` form in [start-here.md](start-here.md#install)); `pip install 'riskrated[c]'` as written in older text does not work.
 
@@ -32,12 +33,16 @@ Technical detail below.
 | TypeScript | `typescript`, `typescript-ts-v1` | `node --test`, `typescript-node-test-v1` | `riskrated[typescript]` | built; author-labelled; tracer run on one fixture project |
 | C | `c`, `c-ts-v1` | source probes, `c-probe-v1` | `riskrated[c]` | built; author-labelled; tracer run on small fixtures |
 | C++ | `cpp`, `cpp-ts-v1` | source probes, `cpp-probe-v1` | `riskrated[cpp]` | built; author-labelled; tracer run on small fixtures |
-| JavaScript, Go, Java, C#, Kotlin, Swift | not built | none | none | section 5 |
+| Go | `go`, `go-ts-v1` | none | `riskrated[go]` | built; author-labelled; static only, section 5 |
+| Java | `java`, `java-ts-v1` | none (no tracer) | `riskrated[java]` | built; author-labelled; corpus not compiled (no JDK here); no tracer (section 4b) |
+| Kotlin | `kotlin`, `kotlin-ts-v1` | none | `riskrated[kotlin]` | built; author-labelled; corpus not compiled (no `kotlinc` here); no tracer (section 5b) |
+| JavaScript, C#, Swift | not built | none | none | section 6 |
 
 A decision whose language has no tracer gets "no tracer for go: structural coverage evidence cannot be
-produced; this is not a pass". It is never counted as covered. `rr scan --languages go` is not
-accepted either (`unknown language 'go' (known: c, cpp, python, rust, typescript)`, exit 2): Go has no
-analyzer, so it is not a typo. See section 5.
+produced; this is not a pass". It is never counted as covered. That is the answer for Go and Java today:
+`rr trace run --language go` exits 2 with it. A language with no analyzer at all (`--languages csharp`)
+is not accepted (`unknown language 'csharp' (known: c, cpp, go, java, kotlin, python, rust, typescript)`, exit 2).
+See section 6.
 
 ## 1. The registry and how to add a language
 
@@ -49,12 +54,12 @@ Every caller (scan, lockfile, drift, impact, decision map, tracer, register scop
 |---|---|
 | `language`, `extensions` | name (`rust`) and lower-case suffixes with a dot (`.rs`) |
 | `analyzer_id` | recorded in the lock; changing it is a `config-changed` finding |
-| `semantics` | the `EvalModel` the solver uses (`SHORT_CIRCUIT` for all five) |
+| `semantics` | the `EvalModel` the solver uses (`SHORT_CIRCUIT` for every language so far) |
 | `extract(source, path, *, condition_cap)` | the decisions of one file |
 | `parse_failure` | exception class `extract` raises; becomes a per-file `parse-failure` finding |
 | `grammar` | grammar provenance for the lock (`tree-sitter-rust 0.24.2`), or `None` |
-| `separator` | joins nested names in decision ids (`.` Python and TypeScript, `::` Rust) |
-| `scope_note(path)` | optional: a sentence when a file with a matching suffix is deliberately not analyzed (TypeScript `.d.ts`), else `None` |
+| `separator` | joins nested names in decision ids (`.` Python, TypeScript and Java, `::` Rust) |
+| `scope_note(path)` | optional: a sentence when a file with a matching suffix is deliberately not analyzed (TypeScript `.d.ts`, Java test and generated sources), else `None` |
 
 Tracing is not a field: a language is traceable when `riskrated/tracing/langs/<language>.py` defines a
 tracer (`tracers.get(language)`). See `docs/tracing-a-new-language.md`.
@@ -73,7 +78,7 @@ languages = ["python", "rust", "typescript"]
 * Default is `python` only, so existing scans, locks and reports do not change.
 * `--languages` works on `rr scan decisions`, `scaffold`, `scope`, `--check` and `--update`. Not on `--impact`, `gaps` or `--stale-status`.
 * Precedence: `--languages`, then `[scan]` in the `--config` file, then the default.
-* `[scan]` is strict: an unknown key, an empty or duplicated list or an unknown language name is exit 2.
+* `[scan]` is strict: an unknown key, an empty or duplicated list or an unknown language name is exit 2. `rr scan` finds `riskrated.toml` in the scanned directory without `--config`. `[scan]` also takes `include` and `exclude` (folders): [folders.md](folders.md).
 * A file in a registered but not enabled language is never analyzed. If a register row in scope points at one, the exclusion log lists it as `language-not-enabled` (with the flag to add).
 
 ### Lockfile
@@ -84,7 +89,7 @@ languages = ["python", "rust", "typescript"]
 
 ### Scope notes
 
-A file in an enabled language that `scope_note` declines (a `.d.ts`) is not analyzed and is not a parse
+A file in an enabled language that `scope_note` declines (a `.d.ts`, a Java test source) is not analyzed and is not a parse
 failure. `rr scan decisions` prints `NOTE: <sentence>` on stderr and adds a `scope_notes` list to
 `--format json` and `--summary` output only when there is at least one. The file is not counted in `files`.
 
@@ -781,7 +786,253 @@ executables, or reporting several cases in one process, needs harness mode.
 * Tracer, run (macOS arm64, Apple clang 16, `cc` and `c++`): runtime compiles with `-Wall -Wextra -pedantic -Werror` as C11, C++11, C++20. End-to-end traces of a small C and a small C++ project (templates, an exception through a decision, explicit `operator bool`); harness and adapter mode; a forked child; four threads; a header decision included from two files; pointer, float and 64-bit conditions; failing test; missing pair; side-effecting and macro conditions; failed build; modified runtime; mutation check (`tests/tracing/test_trace_c.py`, `test_c_rewrite.py`, `test_c_runtime.py`). A C and C++ lock was updated and checked through the CLI by a test.
 * **[UNVERIFIED]** (not run): GCC (the `gcc` here is Apple's clang driver); Linux; glibc; `make` or CMake builds; any real C or C++ project; multi-process tests beyond one fork; signal and `longjmp` hazards; MSVC; independent labelling; a real-repository sample.
 
-## 5. Other languages (not built)
+## 4b. Java
+
+riskrated reads Java for `&&`, `||` and `!` decisions without compiling. It has no types and no build
+tool: it reads each `.java` file on its own with tree-sitter. There is **no Java tracer**, so a Java
+decision can be found, locked and drift-checked but never shown covered by a test.
+
+**No JDK is installed on the machine this was built on.** Nothing here was compiled or run with
+`javac`. The corpus is checked only for tree-sitter parse errors. Compile validity of the corpus is
+**[UNVERIFIED]**; `test_java_corpus.py` compiles it with `javac --release 21` when a working `javac` exists
+and is skipped (with the cause) otherwise.
+
+### Install
+
+```bash
+pip install '.[java]'                       # from a checkout; adds tree-sitter-java 0.23.x
+rr scan decisions DIR --languages java
+```
+
+Without the extra, `--languages java` stops with a message naming `riskrated[java]`; the files are never
+skipped silently.
+
+### Static analysis: what it finds and what it refuses
+
+Short-circuit semantics (`SHORT_CIRCUIT`). Leaves are comparisons, calls, names, `instanceof` and
+anything that is not `&&`, `||`, `!`. Leaf text is the source text with whitespace collapsed.
+
+| Form | Where |
+|---|---|
+| `if`, `while`, `do-while`, `for` | the condition |
+| `ternary` | the condition of `c ? x : y` only |
+| `match-guard` | `case ... when <guard>` in a switch statement or expression |
+| `return` | `return`, and the body of an expression lambda |
+| `assign` | `x = a && b;`, a declarator initializer, a field initializer |
+| `assert` | `assert cond : msg`; the note says it runs only under `-ea` |
+| `argument` | argument of a call or `new` |
+| `other` | anything else (switch arm, `assert` message) |
+
+* `&`, `|` are decisions only when both operands are boolean by syntax (comparison, `&&`, `||`, `!`, `true`/`false`, `instanceof`, nested such). Id kind `bit<k>`, with a note that both sides always run. `a.isX() & b.isY()` and `flag1 & flag2` have no visible type and are **not** decisions.
+* Boolean `^` between such operands is a decision marked **unanalyzable** ("boolean ^ (xor) is not And / Or / Not").
+* `instanceof` is a leaf. When it binds a name (`o instanceof String s`, record patterns) the decision gets a note: the binding is not modelled.
+* A boolean local assigned once and read once (`boolean ok = a && b; if (ok)`) is merged into the consuming decision (same rule as Rust). A field, an element, a reassigned local, one read twice, one read inside a lambda or never read: the assignment stays a separate decision, **unanalyzable**.
+* The condition cap applies as for the other languages.
+
+### Ids
+
+`file.java::Class.method::1`. Nested: `Outer.Inner.m`. Constructors and instance initializers and instance field initializers: `Class.<init>`. Static initializers, static fields, interface constants, enum constant arguments: `Class.<clinit>`. Enum constant body: `Enum.CONSTANT.m`. Anonymous class: `Outer.method.<anon1>.g` (numbered in source order). Local class: `Outer.method.Local.m`. Record compact constructor: `Record.<init>`. A lambda's decisions belong to the enclosing function with the `closure<k>` kind.
+
+### Scope notes
+
+A scope note (the file is not analysed, `NOTE:` on stderr, not a failure) is printed for:
+
+* test sources: a path under `src/test/`, or a file named `*Test`, `*Tests`, `*TestCase`, `*IT`, `*ITCase`, `IT`, `IT*`;
+* generated code: a directory named `target`, `build` or `generated`.
+
+### Limits
+
+* Method calls are assumed to have no side effects and to return the same value twice. Mutation through a call is invisible.
+* Boxed `Boolean` null-unboxing (`NullPointerException` in `a && b`) is not modelled.
+* Overloaded methods share a name, so their decisions share one id series (`m::1`, `m::2`): reordering overloads renumbers them.
+* No types: `int & int` and `boolean & boolean` through method calls cannot be told apart (see above).
+* Switch exhaustiveness and `case` constants are not modelled; only `when` guards are read.
+* No Java tracer, no Java scaffold generator and no `vv:` comment tags in Java files.
+* A build-time source generator (annotation processor, Lombok) is invisible; its output is not read.
+
+### What was and was not run
+
+* Corpus `tests/decisions/java_corpus/` (54 files): `// expect:` lines written by reading the Java, then compared with the analyzer. Author-labelled: it shows the analyzer matches the author's reading, not that the miss rate is low. No miss rate is claimed; independent labelling is open.
+* Every file parses with no tree-sitter error node (checked). Run on macOS arm64, tree-sitter-java 0.23.5.
+* **[UNVERIFIED]** (not run): `javac` (no JDK installed; the macOS `javac` stub does not run), any real Java project, Java 8 to 20 syntax differences, Gradle or Maven layouts, Kotlin, Android, independent labelling, a real-repository sample, a Java tracer.
+
+## 5. Go
+
+Static analysis only. There is no Go tracer: `rr trace run --language go` exits 2 with "no tracer for
+go: structural coverage evidence cannot be produced; this is not a pass".
+
+### Install
+
+```bash
+pip install '.[go]'                         # tree-sitter + tree-sitter-go, from a checkout
+rr scan decisions DIR --languages go
+```
+
+Without the extra, a scan that enables Go exits 2 naming `riskrated[go]`; a Go file is never skipped
+silently. Analyzer id `go-ts-v1`; the grammar version is recorded in the lock.
+
+### Static analysis: what it finds and what it refuses
+
+`&&` and `||` short-circuit: model `SHORT_CIRCUIT`. `&` and `|` are integer operators in Go, so they
+are never decisions. There is no ternary and no truthiness: every operand is a `bool`.
+
+A decision root is a `&&` / `||` expression, or `!` over one.
+
+| form | example |
+|---|---|
+| `if` | `if a && b {}`, each `else if`, `if ok := a && b; ok {}` |
+| `while` | `for a && b {}`, `for i := 0; i < n && ok; i++ {}` (a `for` condition uses this form) |
+| `match-guard` | `switch { case a && b: }`, `switch true { ... }`; `case a, b:` in a tagless switch is one implicit-`\|\|` decision, noted |
+| `return` | `return a \|\| b`, one decision per value |
+| `assign` | `ok := a && b`, `var ok = a \|\| b` |
+| `argument` | `f(a && b)`, `defer f(!a \|\| b)`, `go f(a && b)` |
+| `other` | a send `ch <- a && b`, a composite literal value `T{F: a && b}`, an operand of `==`, a tagged-switch case |
+
+A decision in a function literal gets id `Func::closure<k>`; a method is `Type.Method` (pointer and type
+arguments dropped); a package-level `var f = func(...)` or `var c = a && b` is `<module>`.
+Negation is normalised (`!(a && b)` is `not (A and B)`).
+
+Not decisions: `select`, type switches, tagged-switch `case 1, 2:` (these are value lists, not
+booleans), a lone `!a`.
+
+Merge of an assigned boolean (`ok := a && b; if ok {...}`) is modelled as in Rust: when the variable is
+bound once, read once, and the read is an `if`/`while`/`match-guard`/`return` condition, the assignment
+and the use are one decision. Otherwise the assignment stays a decision marked unanalyzable with the
+reason, never a guess. Reasons include: bound more than once (shadowing counts), read more than once,
+read in a function literal, read in a loop that follows the assignment, re-bound between assignment
+and read, assigned by `=` or a compound assignment to an existing place, bound by a multi-value
+assignment, assigned at package level or to a constant, the function uses `goto`, the single read
+escapes (passed, stored, returned in a tuple), more than 12 conditions.
+
+Refused (the file fails to parse, exit 1, per-file): any syntax error or missing node in the grammar's
+tree; nesting deeper than 250.
+
+Read as written, with a semantic note on each decision (nothing is skipped by path):
+
+* a `_test.go` file: "inside a _test.go file"
+* a path with a `vendor` directory component
+* a `//go:build` or `// +build` line before the `package` clause, and a `_linux.go` / `_amd64.go`
+  style file name: the constraint is quoted, not evaluated, so a decision may not be built on your
+  platform.
+
+### Limits
+
+* Author-labelled corpus only (`tests/decisions/go_corpus/`, 63 files); no miss rate, no independent
+  labelling, no real-repository sample.
+* Types are not resolved. A `&&` is a decision even if a defined type's method is the operand; a call
+  such as `f(x)` is one opaque condition. Side effects in operands are not detected.
+* Build constraints, `cgo` and generated files are read as written.
+* tree-sitter-go 0.25.0 reports a parse error for a one-line `var ( p = a && b; q = c )`. That file
+  fails to parse (fail closed); gofmt-style multi-line `var (` is read.
+* Not extended for Go: `rr draft` slicing falls back to line segments, `rr scan scaffold` raises "no
+  scaffold style" for a Go decision, and vv tags are not read from Go files.
+
+### What was and was not run
+
+* Corpus `tests/decisions/go_corpus/`: 63 files with `// expect:` lines written by reading the Go. A
+  test builds a temporary module and runs `gofmt -e` and `go vet -assign` on every file (skipped, with
+  the reason, when `go` is missing). Run with `go` 1.27.5, macOS arm64, 2026-12-14.
+* **[UNVERIFIED]**: Linux and Windows; any real Go repository; generics-heavy code beyond the corpus;
+  Go versions other than 1.27.5; a tracer (none exists).
+
+## 5b. Kotlin
+
+Static analysis only (`rr scan decisions --languages kotlin`). There is no Kotlin tracer: a decision
+in a Kotlin file gets "no tracer for kotlin: structural coverage evidence cannot be produced; this
+is not a pass" and is never counted as covered. Status: built; author-labelled (58 files); no tracer;
+**compile validity of the corpus is [UNVERIFIED]** (no `kotlinc` or JDK on the build machine; every
+file was only checked to parse with no error node).
+
+### Install
+
+```bash
+uv sync --extra kotlin          # or: pip install '.[kotlin]' from a checkout
+rr scan decisions src --languages kotlin
+```
+
+Grammar: `tree-sitter-kotlin` (1.1.0 was used). Without it, a Kotlin file in an enabled scan is an
+error (exit 2), never a skipped file. Without `--languages kotlin`, `.kt` files are counted in the
+"not analysed: kotlin (N): language not enabled" notice.
+
+### Files read
+
+* `.kt` is read. `.kts` (Gradle and other scripts) is not: it is listed as `kotlin (N): no analyzer
+  exists`.
+* A path with a `build` or `generated` directory is skipped with a scope note (not a failure).
+* Test sources (`src/test/`, any `src/<x>Test/` source set, `*Test.kt`, `*Tests.kt`, and functions
+  annotated `@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory`, `@TestTemplate`) are read.
+  Their decisions carry a note and are not special-cased.
+
+### What is a decision
+
+A boolean expression with `&&`, `||`, or `!` around one of them, wherever it is written:
+`if` / `else if`, `while`, `do ... while`, an `if` used as a value (form `ternary`), the branches of
+a `when` without a subject (form `if`), `return` (also `return@label` and a lambda's last
+expression), expression bodies, getters and setters, initializers, assignments, call arguments,
+`"${a && b}"` (form `template`), and the first argument of `require`, `check`, `assert` (form
+`assert`, a guard).
+
+* `when { a, b -> ... }` is one decision, `a` or `b`. `when { a && b -> ...}` is one per branch.
+* `a and b` / `a or b` (infix) are Boolean logic with no short circuit: both operands always run.
+  They are modelled as and / or, carry a note, and use ids `f::bit1`. They are read as Boolean only
+  when sure: an operand is a comparison, `&&`, `||`, `!`, `true`, `false`, `is` or `in`, or the call
+  is a branch test or an operand of `&&`, `||`, `!`. `flags and MASK` is not a decision.
+* `a xor b` as a branch test is listed and marked unanalyzable (no xor node); inside a larger
+  decision it is one opaque condition.
+* Not decisions: `a ?: b` (operands are still searched), `a?.b`, comparisons, `is`, `in`, `for`, and
+  `when (x) { 1, 2 -> ...; in 3..9 -> ...; is T -> ... }` (with a subject, entries are matches; `&&`
+  inside them is found as usual). `kotlin.contracts` effect expressions are listed, unanalyzable.
+* Smart casts: conditions are kept as written, so `x != null && x.y` is two conditions, the second
+  relying on the first (class `shared-variable`).
+
+### Assigned booleans
+
+`val ok = a && b` followed by `if (ok)` merges into one decision, by the Rust and TypeScript rule
+(bound once, read once, read in a later statement of the same block, not in a nested function or
+lambda, nothing in the expression re-bound in between). Otherwise the decision stays and is
+unanalyzable: escapes, rebound, read in a lambda, assigned with `=`, destructured, a class or
+top-level property.
+
+### Ids
+
+`path::function::ordinal`. `f`, `Class.f`, `Outer.Inner.f`, `Class.Companion.f`, `Object.f`,
+`Receiver.f` (extension; type arguments dropped), `Class.get:prop` / `Class.set:prop`,
+`Class.<init>` (constructors, `init` blocks, primary-constructor defaults), `Class.prop` (member
+property initializer), `<module>` (top level), `outer.inner` (local function), `val f = { }` is
+`f`. Other lambdas count under the enclosing function as `closure1`, `closure2`.
+
+### Known gaps (a file fails closed, "PARSE FAILURE", exit 1)
+
+Any ERROR or MISSING node in the tree fails the whole file. Gaps found in `tree-sitter-kotlin` 1.1.0
+with valid Kotlin:
+
+* A class, object, companion, interface or anonymous object body written on one line whose last
+  member is an untyped property or an expression-bodied function: `object O { fun f() = a && b }`.
+  Write the body over several lines.
+* Two members on one line separated by `;` in an interface body.
+* `when` guards (`is Int if cond ->`, Kotlin 2.1).
+* Not an error but a different reading: a `-` or `+` that starts a line after a call (`foo()` then
+  `-a`) is joined by the grammar to the line before as a binary operator. Kotlin reads a new
+  statement. Such a file fails closed with its own message.
+
+Not detected, no failure: `a.and(b)` / `a.or(b)` (method call form); `and` / `or` on plain names in a
+value position (no types: could be bit masks); a user-defined `require` / `check` / `assert` is read
+as the standard one; an operator-overloaded `!`; `.kts` files; code generated by annotation
+processors. Compile-time constant conditions are listed like any other.
+
+### What was and was not run
+
+* Corpus `tests/decisions/kotlin_corpus/` (58 files): `// expect:` lines written by reading the
+  Kotlin, not pasting analyzer output; all 58 parse with no error node. Author-labelled: it shows the
+  analyzer matches the author's reading, not that the miss rate is low. No miss rate is claimed;
+  independent labelling is open.
+* **[UNVERIFIED]** the corpus compiles. `test_corpus_file_compiles_with_kotlinc` runs `kotlinc` on each
+  file and skips with the cause when it is missing; it has never run. Also not run: any real Kotlin
+  project, Android or multiplatform code, Kotlin 2.x-only syntax beyond the gaps above, other
+  grammar versions, Linux.
+* Not built: a tracer, `rr draft` test-stub segments for Kotlin, privacy rules for Kotlin names.
+
+## 6. Other languages (not built)
 
 Nothing here is built. Each would be one tree-sitter grammar as an optional extra, one extractor module,
 a hand-labelled corpus and a go/no-go. Wheel availability was checked with `uv pip install --dry-run
@@ -792,15 +1043,12 @@ versions are untested.
 | Language | Grammar (wheel resolves) | Points to settle |
 |---|---|---|
 | C# | `tree-sitter-c-sharp` 0.23.5 (yes) | `??`, `??=`, `?.` (a decision only when it guards a consequence), `is` pattern combinators; `operator true/false` make `&&`/`\|\|` overloadable: needs a spike |
-| Java | `tree-sitter-java` 0.23.5 (yes) | `&&`, `\|\|`, switch pattern guards (`when`) |
-| Kotlin | `tree-sitter-kotlin` 1.1.0 (yes) | elvis `?:`, `when` guards |
-| Go | `tree-sitter-go` 0.25.0 (yes) | no ternary; tagless `switch` is a boolean chain; `if` init statements |
 | Swift | `tree-sitter-swift` 0.7.4 (yes) | comma-separated conditions are an implicit AND, mixed with `if let` / `guard let`; `??` |
 
 **Extraction is separate from tracing.** C and C++ could also feed LLVM `-fcoverage-mcdc` or GCC
 `-fcondition-coverage`. Which compiler versions support each is **UNVERIFIED**: this machine has Apple
 clang 16.0.0 and an Apple `gcc` that is the same driver; neither was run with those flags. C# tracing is
-"unknown, needs a spike". Java, Kotlin, Go and Swift tracers are not studied.
+"unknown, needs a spike". The Swift tracer is not studied; Go, Java and Kotlin have analyzers (sections 5, 4b and 5b) and no tracer.
 
 **The coverage and trace gates do not depend on the language.** A `kind = "manifest"` layer (`config.py:40`,
 `config.py:178`) needs only a `command`. `resolvers/manifest.py` runs it, reads scenario names from its
@@ -808,23 +1056,26 @@ output and resolves citations against them without importing code; its `run` rep
 non-Python suite can be cited by name today and the gate checks the name exists. It does not execute
 those tests.
 
-For Go and C# this is the only path. It checks that the scenario is listed, not that it ran or passed:
+For Go (which has an analyzer but no tracer) and C# this is the only run-time path. It checks that the scenario is listed, not that it ran or passed:
 with `command = ["go","test","-list",".","./..."]` and a Go test that failed, `rr run` printed `not-run`
 and `rr check coverage` printed `PASS -- every HIGH/CRITICAL risk has verification and validation
 coverage` (reviewer run, 2026-12-13). It now prints `PASS (listed, not executed: validation) -- ...`, and
-`[gate] require_executed = true` makes it fail. It still does not run the test. Go, C# and `.sql` files are not read by `rr scan`, which
+`[gate] require_executed = true` makes it fail. It still does not run the test. C# and `.sql` files are not read by `rr scan`, which
 prints `N source files not analysed: ... no analyzer exists`; check with `rr draft languages .`. SQL is read only inside
 Python code.
 
-## 6. Status
+## 7. Status
 
 | Item | Status |
 |---|---|
 | Language registry | built; Python behavior and Python-only lock bytes unchanged (checked once by hand on the pre-change `src` tree: byte-identical `rr scan decisions --vectors` output and lock files; no test pins it) |
+| Kotlin analyzer | built; author-labelled (58 files, parse-checked, not compiled: [UNVERIFIED]); no tracer; no miss rate (section 5b) |
+| Java analyzer | built; author-labelled (54 files, parse-checked, not compiled: [UNVERIFIED]); no tracer; no miss rate (section 4b) |
 | Rust, TypeScript, C, C++ analyzers | built; author-labelled (57, 52, 43, 44 files); no miss rate, no independent labelling, no real-repository sample; v1.0 claims withheld |
+| Go analyzer | built; author-labelled (63 files); no miss rate, no independent labelling, no real-repository sample; no tracer (section 5) |
 | Rust, TypeScript, C, C++ tracers | built (sections 2 to 4, "Tracing"); small fixtures on one machine only |
 
-Verified by running: the new tests; the Rust, TypeScript, C and C++ corpora (with `rustc`, `tsc` 5.9.3 and
+Verified by running: the new tests; the Rust, TypeScript, C, C++ and Go corpora (with `rustc`, `tsc` 5.9.3, `go` 1.27.5 and
 `clang`) and the differential test against compiled clang programs; `rr scan decisions` on all corpora and
 on this repository's `src`; a Python, Rust and TypeScript lock updated and checked through the CLI.
 
