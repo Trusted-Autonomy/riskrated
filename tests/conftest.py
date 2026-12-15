@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -11,6 +13,25 @@ from typing import Any
 import pytest
 
 from riskrated.ci import CI_MARKERS
+
+
+def _rustc_problem() -> str | None:
+    """Why rustc cannot be used here, or None when it runs. An installed but broken rustc (for
+    example a Homebrew rust built against an older LLVM than the one now installed) is reported
+    with its own error, so the tests that compile Rust skip with the cause instead of failing."""
+    if shutil.which("rustc") is None:
+        return "rustc is not installed"
+    try:
+        done = subprocess.run(["rustc", "--version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"rustc does not run: {exc}"
+    if done.returncode != 0:
+        first = (done.stderr.strip().splitlines() or ["no output"])[0]
+        return f"rustc is installed but does not run: {first}"
+    return None
+
+
+RUSTC_PROBLEM = _rustc_problem()
 
 TESTS_PY = '''\
 import pytest

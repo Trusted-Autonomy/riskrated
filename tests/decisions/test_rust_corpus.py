@@ -16,7 +16,6 @@ claimed and independent labelling is still open (docs/languages.md).
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +23,8 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("tree_sitter_rust", reason="install the rust extra: uv sync --extra rust")
+
+from tests.conftest import RUSTC_PROBLEM  # noqa: E402
 
 from riskrated.decisions import analyzer_rust as ar  # noqa: E402
 from riskrated.decisions.ir import render  # noqa: E402
@@ -101,7 +102,7 @@ def test_corpus_file_matches_hand_derived_table(file: Path) -> None:
             assert not any(_NOTE_KEYS["let"] in n for n in d.semantic_notes), label
 
 
-@pytest.mark.skipif(shutil.which("rustc") is None, reason="rustc is not installed")
+@pytest.mark.skipif(RUSTC_PROBLEM is not None, reason=str(RUSTC_PROBLEM))
 @pytest.mark.parametrize("file", FILES, ids=[f.name for f in FILES])
 def test_corpus_file_compiles_with_rustc_2024(file: Path, tmp_path: Path) -> None:
     """The corpus is real Rust: an uncompilable fixture would be testing the grammar, not Rust.

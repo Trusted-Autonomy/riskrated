@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+from tests.conftest import RUSTC_PROBLEM
 
 from riskrated.cli import main as rr_main
 from riskrated.decisions import analyzer_rust
@@ -71,7 +71,7 @@ def test_cli_scaffold_for_a_rust_decision(
     assert code == 0 and "#[test]" in out and RUST_SENTINEL in out
 
 
-@pytest.mark.skipif(shutil.which("rustc") is None, reason="rustc is not installed")
+@pytest.mark.skipif(RUSTC_PROBLEM is not None, reason=str(RUSTC_PROBLEM))
 def test_generated_scaffold_compiles_and_fails_when_run(tmp_path: Path) -> None:
     (tmp_path / "gate.rs").write_text(SRC, encoding="utf-8")
     scaffold = generate_rust_scaffold(_analysis())
