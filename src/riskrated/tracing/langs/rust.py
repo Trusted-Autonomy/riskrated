@@ -449,10 +449,14 @@ def _meta_for(test_id: str, tags: Mapping[str, list[_Tagged]]) -> dict[str, Any]
 
 
 def _loaded(sandbox: Path, manifest: Sequence[str]) -> list[str]:
-    """Manifest files that rustc listed as inputs of a build in this copy (dep-info `.d` files)."""
+    """Manifest files that rustc listed as inputs of a build in this copy (dep-info `.d` files).
+
+    Two cargo layouts: `target/<profile>/deps/*.d` (older) and, with cargo's build-dir layout v2
+    (Homebrew cargo 1.100.1), `target/<profile>/build/<crate>/<hash>/out/*.d`."""
     listed: set[str] = set()
     root = sandbox.resolve()
-    for d in sorted((sandbox / "target").glob("*/deps/*.d")):
+    target = sandbox / "target"
+    for d in sorted([*target.glob("*/deps/*.d"), *target.glob("*/build/*/*/out/*.d")]):
         try:
             text = d.read_text(encoding="utf-8", errors="replace")
         except OSError:
