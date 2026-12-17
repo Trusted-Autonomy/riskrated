@@ -236,6 +236,8 @@ rr draft eval ...                         # now also reports the agreement rate
 | `--typedask-timeout SECONDS` | `[review].timeout_seconds`, else 30 |
 | `--typedask-label TEXT` | `[review].model_label`, else empty |
 
+With `[review] backend = "typedask"` the check goes through the typed-ask library, and a `serve_script` is started when the first question is asked (never for `--dry-run`) and stopped when rr exits ([review.md](review.md)).
+
 What it does and does not do:
 
 - Off unless you pass `--domain-check`. Egress stays default deny.

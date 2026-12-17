@@ -31,10 +31,12 @@ from typing import Any
 from riskrated.errors import ConfigError
 from riskrated.llm.egress import scrub
 from riskrated.review.backend import (
+    Answer,
     Backend,
     BackendProtocolError,
     BackendUnavailable,
     DeciderBackend,
+    build_backend,
 )
 from riskrated.review.questions import Schema
 from riskrated.review.settings import DEFAULT_TIMEOUT_SECONDS, DEFAULT_URL, validate_loopback_url
@@ -66,6 +68,9 @@ class CheckSettings:
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     model_label: str = ""
     form: str = "choice"
+    backend: str = "decider"  # "decider" or "typedask", from [review].backend
+    serve_script: str | None = None
+    startup_timeout_seconds: float = 60.0
 
 
 @dataclass
@@ -106,7 +111,39 @@ def make_backend(settings: CheckSettings) -> Backend:
             "to this machine (127.0.0.1, ::1 or localhost), so that nothing leaves it. "
             "Set --typedask-url (or [review].url) to such an address."
         ) from exc
+    if settings.backend == "typedask":
+        return _LazyTypedAsk(settings)
     return DeciderBackend(settings.url, settings.timeout_seconds, settings.model_label)
+
+
+class _LazyTypedAsk:
+    """The typed-ask backend, built on the first question. A `--dry-run` never asks, so it never
+    starts a model server; a configured `serve_script` is started only when something is asked.
+    A server it started is stopped when rr exits."""
+
+    kind = "typedask"
+
+    def __init__(self, settings: CheckSettings) -> None:
+        self._settings = settings
+        self._inner: Backend | None = None
+
+    def _get(self) -> Backend:
+        if self._inner is None:
+            s = self._settings
+            # BackendUnavailable propagates: the check loop records it and stops asking
+            self._inner = build_backend(
+                "typedask", s.url, s.timeout_seconds, s.model_label,
+                serve_script=s.serve_script, startup_timeout_seconds=s.startup_timeout_seconds,
+            )
+        return self._inner
+
+    def ask(self, question: str, context: str, schema: Schema) -> Answer:
+        return self._get().ask(question, context, schema)
+
+    def ask_many(
+        self, context: str, items: Sequence[tuple[str, Schema]]
+    ) -> list[Answer | BackendProtocolError]:
+        return self._get().ask_many(context, items)
 
 
 def build_context(proposal: dict[str, Any], domains: Sequence[dict[str, Any]]) -> str:
@@ -245,4 +282,7 @@ def settings_from(
         else (review.timeout_seconds if review else DEFAULT_TIMEOUT_SECONDS),
         model_label=label if label is not None else (review.model_label if review else ""),
         form=form,
+        backend="typedask" if review and review.backend == "typedask" else "decider",
+        serve_script=review.serve_script if review else None,
+        startup_timeout_seconds=review.startup_timeout_seconds if review else 60.0,
     )

@@ -22,7 +22,7 @@ from ..config import Config, load_config
 from ..errors import ConfigError, RiskratedError
 from ..provisional import load_register_noticed
 from . import sidecar as sc
-from .backend import build_backend
+from .backend import build_backend, close_backend
 from .calibrate import calibrate, load_labels, render
 from .facts import Unreviewable, locate_from_ref
 from .questions import QUESTION_SET_VERSION, QUESTIONS
@@ -106,6 +106,10 @@ def _load(
 def _backend_lines(settings: ReviewSettings) -> list[str]:
     where = "" if settings.backend == "fixture" else f" at {settings.url}"
     lines = [f"backend: {settings.backend}{where}; model label {settings.model_label!r}"]
+    if settings.serve_script is not None:
+        lines.append(
+            f"rr starts {settings.serve_script} (port of the url above) and stops it when done"
+        )
     if settings.backend == "fixture":
         lines.append(FIXTURE_BANNER)
     return lines
@@ -134,9 +138,14 @@ def _cmd_tests(args: argparse.Namespace) -> int:
     sidecar_path = config.resolve(settings.sidecar)
     old = sc.load_sidecar(sidecar_path, missing_ok=True)
     backend = build_backend(
-        settings.backend, settings.url, settings.timeout_seconds, settings.model_label
+        settings.backend, settings.url, settings.timeout_seconds, settings.model_label,
+        serve_script=settings.serve_script,
+        startup_timeout_seconds=settings.startup_timeout_seconds,
     )
-    result = execute(planned, backend, settings, old, refresh=args.refresh, say=print)
+    try:
+        result = execute(planned, backend, settings, old, refresh=args.refresh, say=print)
+    finally:
+        close_backend(backend)
     doc = assemble(config, register, rows, planned, result, settings, old)
     sc.save_sidecar(sidecar_path, doc)
     counts: dict[str, int] = {}

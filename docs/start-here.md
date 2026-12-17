@@ -35,10 +35,11 @@ optional `rr draft --domain-check` (asks a TypedAsk Decider server on your own m
 only) and `rr review` (advisory test review by a model service you run yourself, loopback only).
 TypedAsk ([github.com/Trusted-Autonomy/typed-ask](https://github.com/Trusted-Autonomy/typed-ask)) is
 a small library that asks a local model one closed question and gets back a typed answer and a
-confidence. riskrated speaks its Decider server's HTTP protocol directly, and the address is a setting
-(`[review] url`, loopback only). It does not bundle the library, the server or a model, so you
-start the Decider server yourself. A built-in option that installs and starts it for you is planned
-(PLAN v0.0.0.14). Outside those, the only network call is
+confidence. By default riskrated speaks its Decider server's HTTP protocol directly, and the address
+is a setting (`[review] url`, loopback only). `pip install "riskrated[typedask]"` adds the typed-ask
+library instead: set `[review] backend = "typedask"` to reach the server through it, or add an
+absolute `serve_script` and rr starts your server for the run and stops it after (docs/review.md).
+riskrated bundles no server and no model. Outside those, the only network call is
 `rr ci publish github --comment`, which posts to the GitHub API with your `GITHUB_TOKEN`. In this
 page, recipes 1, 2, 4 and 5 are plain code and recipe 3 is `rr draft`.
 

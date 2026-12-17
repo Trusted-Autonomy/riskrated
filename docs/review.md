@@ -14,9 +14,11 @@ No `[review]` table in `riskrated.toml`: feature off, `rr review` exits 2.
 
 ```toml
 [review]
-backend = "decider"               # required: "decider" or "fixture"
-url = "http://127.0.0.1:8700"     # decider only; loopback, plain http only
-model_label = "my-model-v3"       # optional; recorded in every answer
+backend = "decider"               # required: "decider", "typedask" or "fixture"
+url = "http://127.0.0.1:8700"     # decider and typedask; loopback, plain http only
+model_label = "my-model-v3"       # optional; recorded in every answer (typedask: also the model id)
+serve_script = "/opt/decider/scripts/serve.sh"  # typedask only, optional; absolute path
+startup_timeout_seconds = 60      # typedask with serve_script; above 0, at most 600
 max_context_chars = 6000          # 500 to 100000
 timeout_seconds = 30              # above 0, at most 600
 sidecar = ".riskrated/review.json"  # relative path
@@ -101,7 +103,8 @@ labels:
 ## Backends
 
 * `fixture`: canned answers, for demos and tests. Output is stamped `FIXTURE BACKEND: the answers are canned and say nothing about these tests`.
-* `decider`: talks to a TypedAsk Decider server **you operate on this machine**. Loopback only, plain http, no proxy, no redirects, a timeout, a 64 KiB response cap, strict reply validation, no retries. riskrated has no `typed_ask` dependency (core dependency is `pyyaml` only). Server unreachable: the run stops, saves what it has, exits 2.
+* `decider`: talks to a TypedAsk Decider server **you operate on this machine**. Loopback only, plain http, no proxy, no redirects, a timeout, a 64 KiB response cap, strict reply validation, no retries. The core dependency is `pyyaml` only; `typed-ask` is the optional `typedask` extra. Server unreachable: the run stops, saves what it has, exits 2.
+* `typedask`: the same Decider server, reached through the `typed-ask` library (`pip install "riskrated[typedask]"`, typed-ask 0.1.x from PyPI). With `serve_script` set, rr starts that script as `script MODEL PORT` (`MODEL` is `model_label`, default `decider`; `PORT` is the port in `url`, which must then carry one), waits up to `startup_timeout_seconds` for `/health`, and stops the process when it finishes. **The script runs with your privileges and `riskrated.toml` is project content: review a change to `serve_script` like code.** It must be an absolute path. Differences from `decider`: one request per question (`decider` batches the questions about a test into one), no per-option probability map for a choice answer (a yes/no map is derived from the confidence), and typed-ask's own fixed 30 s request timeout instead of `timeout_seconds`. Not run: other typed-ask backends (rules, a callable), Windows, and a real model server; the tests use a stand-in server and a stand-in script `[UNVERIFIED against a real Decider]`.
 * The same Decider client is used by the optional `rr draft` domain check ([domains.md](domains.md)). Checked by hand against one real local server (one model, one run).
 * There is **no hosted backend**. Sending test code to a third-party service would need the data-map review in docs/data-map.md first (plan 06 gate O7 is not met).
 

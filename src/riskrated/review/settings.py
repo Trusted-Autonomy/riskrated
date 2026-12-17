@@ -1,9 +1,15 @@
 """`[review]` table of riskrated.toml. A leaf module: `config` imports it, it imports only errors.
 
     [review]
-    backend = "decider"                # required: "fixture" (canned, for dry runs) | "decider"
+    backend = "decider"                # required: "fixture" (canned, for dry runs) | "decider" |
+                                       # "typedask" (the typed-ask library; `riskrated[typedask]`)
     url = "http://127.0.0.1:8700"      # loopback only; plain http only
-    model_label = "local-model-v1"     # free text, recorded with every answer
+    model_label = "local-model-v1"     # free text, recorded with every answer; for "typedask"
+                                       # it is also the model id (default "decider")
+    serve_script = "/opt/decider/scripts/serve.sh"   # "typedask" only: absolute path to a script
+                                       # that serves the model; started as `script MODEL PORT`
+                                       # (PORT is the port of `url`) and stopped when rr exits
+    startup_timeout_seconds = 60       # "typedask" with serve_script: wait for /health this long
     max_context_chars = 6000           # upper bound of what is sent per question
     timeout_seconds = 30
     sidecar = ".riskrated/review.json"
@@ -16,13 +22,13 @@ from __future__ import annotations
 
 import ipaddress
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any
 from urllib.parse import urlsplit
 
 from ..errors import ConfigError
 
-BACKENDS = ("fixture", "decider")
+BACKENDS = ("fixture", "decider", "typedask")
 DEFAULT_URL = "http://127.0.0.1:8700"
 DEFAULT_SIDECAR = ".riskrated/review.json"
 DEFAULT_MAX_CONTEXT_CHARS = 6000
@@ -30,10 +36,12 @@ MIN_MAX_CONTEXT_CHARS = 500
 MAX_MAX_CONTEXT_CHARS = 100_000
 DEFAULT_TIMEOUT_SECONDS = 30.0
 MAX_TIMEOUT_SECONDS = 600.0
+DEFAULT_STARTUP_TIMEOUT_SECONDS = 60.0
+MAX_STARTUP_TIMEOUT_SECONDS = 600.0
 LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
 _KEYS = {
     "backend", "url", "model_label", "max_context_chars", "timeout_seconds", "sidecar",
-    "min_row_score",
+    "min_row_score", "serve_script", "startup_timeout_seconds",
 }
 
 
@@ -46,6 +54,8 @@ class ReviewSettings:
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     sidecar: str = DEFAULT_SIDECAR
     min_row_score: int | None = None  # None: use the gate's min_score
+    serve_script: str | None = None  # "typedask" only: absolute path, started by rr
+    startup_timeout_seconds: float = DEFAULT_STARTUP_TIMEOUT_SECONDS
 
 
 def validate_loopback_url(url: str) -> str:
@@ -141,7 +151,52 @@ def parse_review_settings(raw: dict[str, Any]) -> ReviewSettings | None:
     min_row = table.get("min_row_score")
     if min_row is not None and (not _is_int(min_row) or min_row < 0):
         raise ConfigError(f"[review].min_row_score must be a non-negative integer, got {min_row!r}")
+    serve_script, startup = _parse_serve(table, backend, url)
     return ReviewSettings(
         backend=backend, url=url, model_label=label, max_context_chars=max_chars,
         timeout_seconds=float(timeout), sidecar=sidecar, min_row_score=min_row,
+        serve_script=serve_script, startup_timeout_seconds=startup,
     )
+
+
+def _parse_serve(table: dict[str, Any], backend: str, url: str) -> tuple[str | None, float]:
+    """`serve_script` and `startup_timeout_seconds`: only for `backend = "typedask"`. The script is
+    run with the privileges of whoever runs `rr`, and riskrated.toml is project content: a change
+    to this key is a change to what runs on the reviewer's machine, so treat it like code. The
+    path must be absolute (never resolved against the working directory), and `url` must carry
+    a port (it is the port the script is told to serve on)."""
+    script = table.get("serve_script")
+    startup = table.get("startup_timeout_seconds", DEFAULT_STARTUP_TIMEOUT_SECONDS)
+    if backend != "typedask":
+        if script is not None or "startup_timeout_seconds" in table:
+            raise ConfigError(
+                "[review].serve_script and startup_timeout_seconds apply only to "
+                'backend = "typedask"'
+            )
+        return None, DEFAULT_STARTUP_TIMEOUT_SECONDS
+    if (
+        isinstance(startup, bool)
+        or not isinstance(startup, (int, float))
+        or not 0 < startup <= MAX_STARTUP_TIMEOUT_SECONDS
+    ):
+        raise ConfigError(
+            f"[review].startup_timeout_seconds must be a number above 0 and at most "
+            f"{MAX_STARTUP_TIMEOUT_SECONDS:g}, got {startup!r}"
+        )
+    if script is None:
+        return None, float(startup)
+    if not isinstance(script, str) or not script.strip():
+        raise ConfigError("[review].serve_script must be a non-empty string path")
+    absolute = PurePosixPath(script.replace("\\", "/")).is_absolute() \
+        or PureWindowsPath(script).is_absolute()
+    if not absolute:
+        raise ConfigError(
+            f"[review].serve_script must be an absolute path, got {script!r}: rr starts this "
+            "file with your privileges, so it is never looked up relative to the project"
+        )
+    if urlsplit(url).port is None:
+        raise ConfigError(
+            "[review].url needs an explicit port (for example http://127.0.0.1:8700) when "
+            "serve_script is set: rr tells the script which port to serve on"
+        )
+    return script, float(startup)

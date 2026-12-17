@@ -20,6 +20,7 @@ cpp = ["tree-sitter>=0.25,<0.27", "tree-sitter-cpp>=0.23,<0.24"]
 go = ["tree-sitter>=0.25,<0.27", "tree-sitter-go>=0.25,<0.26"]
 java = ["tree-sitter>=0.25,<0.27", "tree-sitter-java>=0.23,<0.24"]
 kotlin = ["tree-sitter>=0.25,<0.27", "tree-sitter-kotlin>=1.1,<2"]
+typedask = ["typed-ask>=0.1.0,<0.2"]
 dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.6", "mypy>=1.11", "types-PyYAML", "coverage>=7"]
 
 [project.scripts]

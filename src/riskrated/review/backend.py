@@ -14,6 +14,8 @@ answer that does not match its schema raises `BackendProtocolError` and is never
 
 from __future__ import annotations
 
+import atexit
+import gc
 import http.client
 import json
 import time
@@ -21,7 +23,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from ..errors import RiskratedError
@@ -277,9 +279,130 @@ class DeciderBackend:
         )
 
 
-def build_backend(kind: str, url: str, timeout_seconds: float, model_label: str) -> Backend:
+DEFAULT_TYPEDASK_MODEL_ID = "decider"
+TYPEDASK_INSTALL_HINT = 'install it with: pip install "riskrated[typedask]"'
+
+
+class TypedAskBackend:
+    """The `typed-ask` library (`riskrated[typedask]`) as the decision backend: reaches a running
+    Decider server (`connect`), or starts one from `serve_script` and stops it when rr exits
+    (`spawn`). Loopback only, like `DeciderBackend`.
+
+    One request per question: `ask_many` loops, where `DeciderBackend` sends a batch in one
+    request, and a choice answer carries no probability map (typed-ask returns only the chosen
+    option and its confidence; a yes/no map is derived from that confidence). typed-ask's own
+    30 s request timeout applies;
+    `[review].timeout_seconds` does not. Use `backend = "decider"` for batching and the maps."""
+
+    kind = "typedask"
+
+    def __init__(
+        self,
+        url: str,
+        model_label: str = "",
+        serve_script: str | None = None,
+        startup_timeout_seconds: float = 60.0,
+    ) -> None:
+        self.url = validate_loopback_url(url)
+        self._ta = _import_typed_ask()
+        self._model_id = model_label or DEFAULT_TYPEDASK_MODEL_ID
+        self.model_id = "typedask:" + self._model_id
+        ta = self._ta
+        try:
+            if serve_script is None:
+                self._inner: object | None = ta.DeciderBackend.connect(self.url, self._model_id)
+            else:
+                port = urlsplit(self.url).port
+                if port is None:
+                    raise BackendUnavailable(
+                        f"cannot start {serve_script}: {self.url} has no port to serve on"
+                    )
+                self._inner = ta.DeciderBackend.spawn(
+                    serve_script, self._model_id, port, None, startup_timeout_seconds
+                )
+                # the child dies when the Python object is dropped; make sure that happens
+                atexit.register(self.close)
+        except ta.DecisionError as exc:
+            raise BackendUnavailable(
+                f"typed-ask could not {'reach' if serve_script is None else 'start'} the "
+                f"Decider ({exc}); check [review].url, serve_script and startup_timeout_seconds"
+            ) from exc
+
+    def close(self) -> None:
+        """Stop a server this backend started. Idempotent; a connected server is left running."""
+        self._inner = None
+        gc.collect()
+
+    def ask(self, question: str, context: str, schema: Schema) -> Answer:
+        if self._inner is None:
+            raise BackendUnavailable("the typed-ask backend was closed")
+        ta = self._ta
+        wire = ta.DecisionSchema.yes_no() if schema.kind == "bool" \
+            else ta.DecisionSchema.choice(list(schema.options))
+        try:
+            reply = ta.ask(self._inner, question, context, wire)
+        except (ta.MalformedResponseError, ta.UnsupportedSchemaError) as exc:
+            raise BackendProtocolError(f"{schema.id}: {exc}") from exc
+        except ta.DecisionError as exc:
+            raise BackendUnavailable(
+                f"asking question {schema.id!r} through typed-ask at {self.url}: {exc}; start the "
+                "local Decider server, or check [review].url and serve_script"
+            ) from exc
+        result = _validated_result(reply.result, schema)
+        confidence = _validated_confidence(reply.confidence)
+        probabilities: dict[str, float] = {}
+        if schema.kind == "bool":
+            yes = confidence if result else 1 - confidence
+            probabilities = {"yes": yes, "no": 1 - yes}
+        return Answer(result, confidence, self.model_id, int(reply.latency_ms), probabilities)
+
+    def ask_many(
+        self, context: str, items: Sequence[tuple[str, Schema]]
+    ) -> list[Answer | BackendProtocolError]:
+        out: list[Answer | BackendProtocolError] = []
+        for question, schema in items:
+            try:
+                out.append(self.ask(question, context, schema))
+            except BackendProtocolError as exc:
+                out.append(exc)
+        return out
+
+
+def _import_typed_ask() -> Any:
+    try:
+        import typed_ask
+    except ImportError as exc:
+        raise BackendUnavailable(
+            f'backend = "typedask" needs the typed-ask package; {TYPEDASK_INSTALL_HINT}'
+        ) from exc
+    if not typed_ask.HAS_DECIDER:
+        raise BackendUnavailable(
+            "the installed typed-ask was built without its Decider client (HAS_DECIDER is false); "
+            f"{TYPEDASK_INSTALL_HINT}"
+        )
+    return typed_ask
+
+
+def close_backend(backend: Backend) -> None:
+    """Stop a server the backend started, if it has one."""
+    close = getattr(backend, "close", None)
+    if callable(close):
+        close()
+
+
+def build_backend(
+    kind: str,
+    url: str,
+    timeout_seconds: float,
+    model_label: str,
+    *,
+    serve_script: str | None = None,
+    startup_timeout_seconds: float = 60.0,
+) -> Backend:
     if kind == "fixture":
         return FixtureBackend(model_label=model_label)
     if kind == "decider":
         return DeciderBackend(url, timeout_seconds, model_label)
+    if kind == "typedask":
+        return TypedAskBackend(url, model_label, serve_script, startup_timeout_seconds)
     raise BackendProtocolError(f"unknown backend {kind!r}")

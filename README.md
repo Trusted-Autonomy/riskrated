@@ -71,7 +71,7 @@ Plain code: the same input gives the same output, with no model. That includes e
 | `rr draft --domain-check` | TypedAsk on your machine, loopback | no |
 | `rr review` | a service you run, loopback | no: advisory |
 
-`--provisional` is a deliberate per-run trial that counts drafted rows and marks the output NOT a verdict. TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated does not ship one.
+`--provisional` is a deliberate per-run trial that counts drafted rows and marks the output NOT a verdict. TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated ships no server or model, and `pip install "riskrated[typedask]"` adds the typed-ask library, which can reach or start yours.
 
 ## Where to go next
 

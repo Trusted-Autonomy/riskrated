@@ -35,7 +35,7 @@ Plain code: the same input gives the same output, with no model. That includes e
 
 Outside those, the only network call is `rr ci publish github --comment`, which posts to the GitHub API with your `GITHUB_TOKEN`.
 
-TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated does not ship one.
+TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated ships no server or model, and `pip install "riskrated[typedask]"` adds the typed-ask library, which can reach or start yours.
 
 Draft rows are unscored and count for nothing until a person promotes each one. The one exception is a deliberate per-run trial: `--provisional` is a deliberate per-run trial that counts drafted rows and marks the output NOT a verdict.
 

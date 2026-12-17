@@ -623,6 +623,9 @@ rust = [
     { name = "tree-sitter" },
     { name = "tree-sitter-rust" },
 ]
+typedask = [
+    { name = "typed-ask" },
+]
 typescript = [
     { name = "tree-sitter" },
     { name = "tree-sitter-typescript" },
@@ -650,9 +653,10 @@ requires-dist = [
     { name = "tree-sitter-kotlin", marker = "extra == 'kotlin'", specifier = ">=1.1,<2" },
     { name = "tree-sitter-rust", marker = "extra == 'rust'", specifier = ">=0.24,<0.25" },
     { name = "tree-sitter-typescript", marker = "extra == 'typescript'", specifier = ">=0.23,<0.24" },
+    { name = "typed-ask", marker = "extra == 'typedask'", specifier = ">=0.1.0,<0.2" },
     { name = "types-pyyaml", marker = "extra == 'dev'" },
 ]
-provides-extras = ["rust", "typescript", "c", "cpp", "go", "java", "kotlin", "dev"]
+provides-extras = ["rust", "typescript", "c", "cpp", "go", "java", "kotlin", "typedask", "dev"]
 
 [[package]]
 name = "ruff"
@@ -834,6 +838,19 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/7f/cb/f57b149d7beed1a85b8266d0c60ebe4c46e79c9ba56bc17b898e17daf88e/tree_sitter_typescript-0.23.2-cp39-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:8d4f0f9bcb61ad7b7509d49a1565ff2cc363863644a234e1e0fe10960e55aea0", size = 340245, upload-time = "2024-11-11T02:36:06.473Z" },
     { url = "https://files.pythonhosted.org/packages/8b/ab/dd84f0e2337296a5f09749f7b5483215d75c8fa9e33738522e5ed81f7254/tree_sitter_typescript-0.23.2-cp39-abi3-win_amd64.whl", hash = "sha256:3f730b66396bc3e11811e4465c41ee45d9e9edd6de355a58bbbc49fa770da8f9", size = 278015, upload-time = "2024-11-11T02:36:07.631Z" },
     { url = "https://files.pythonhosted.org/packages/9f/e4/81f9a935789233cf412a0ed5fe04c883841d2c8fb0b7e075958a35c65032/tree_sitter_typescript-0.23.2-cp39-abi3-win_arm64.whl", hash = "sha256:05db58f70b95ef0ea126db5560f3775692f609589ed6f8dd0af84b7f19f1cbb7", size = 274052, upload-time = "2024-11-11T02:36:09.514Z" },
+]
+
+[[package]]
+name = "typed-ask"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e6/d9/0e99843b2105f84233b12e5a48df3cbece96bd400bfbf7ea3d7270d058b5/typed_ask-0.1.0.tar.gz", hash = "sha256:62d5ce862312daf470511337c2cfae59e4573af1179686f29efd59a829cadd9b", size = 40125, upload-time = "2026-12-17T19:13:51.609Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2c/da/7f4182774dfa68b53982c5ef6e777a9adbaf98185e134d8bd62cef0ccd53/typed_ask-0.1.0-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:43df3c4f234ae56b35b8b52277dcf91c4cd3f8a5f48c9d63e9ac80cc48770b95", size = 1087755, upload-time = "2026-12-17T19:13:43.482Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/b6/91b23bf3246d30cebb8a9537cfd5e27234efa429cba725faf8107fcd0460/typed_ask-0.1.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:7eee30220ba2809ac615e90e02e8f6f9cb1f16ad18bff2cbf13058b549a7a867", size = 1078281, upload-time = "2026-12-17T19:13:45.173Z" },
+    { url = "https://files.pythonhosted.org/packages/da/03/0eeab51f2d63ae2ed507d7a21d3e7977ae785ab658e14b6ba74eb6d46310/typed_ask-0.1.0-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:513981ed83c5b500447c402f9a7bd67e016d4563041f7da3620785270cf2f519", size = 1198663, upload-time = "2026-12-17T19:13:47.074Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/2c/c1959f0f163683ca51858c660b6ea2638ea299679edc0c28512d9fdae739/typed_ask-0.1.0-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:33bd454624f9ed712b0e628831a60aa1fccabcb62fef59535502e504df2478b7", size = 1183443, upload-time = "2026-12-17T19:13:48.778Z" },
+    { url = "https://files.pythonhosted.org/packages/36/ac/4e40f187ffd75f0645d0d043abe96b5ab5a1cb798317be7a7b63e37b8714/typed_ask-0.1.0-cp310-abi3-win_amd64.whl", hash = "sha256:fd9c5481f2092911bc8ce755f708e30ba76d59fdc2bd8efce373a624b33c22b2", size = 952930, upload-time = "2026-12-17T19:13:50.205Z" },
 ]
 
 [[package]]
