@@ -8,6 +8,11 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # the tracer refuses to run when the interpreter loads a sitecustomize (isolation check); the
+      # distribution Python on ubuntu-latest does, so use a uv-managed interpreter, which does not
+      UV_PYTHON: "3.12"
+      UV_PYTHON_PREFERENCE: only-managed
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
