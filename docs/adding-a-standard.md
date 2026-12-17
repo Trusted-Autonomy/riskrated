@@ -120,7 +120,7 @@ None is built. `future` means no pack exists and no clause content is claimed an
 
 | Standard | Status | Prerequisite |
 |---|---|---|
-| OWASP ASVS | future | Licence is CC BY-SA 4.0: it goes in the `riskrated-owasp` package, never in riskrated itself. Confirm the licence of the requirement list; decide whether to pin one version; per-requirement review by an application-security practitioner |
+| OWASP ASVS | **done as `owasp-asvs`** (5.0.0, tag `v5.0.0_release`, all 345 requirements, every one `judgment`), unreviewed draft, in the `riskrated-owasp` package (CC BY-SA 4.0), never in riskrated itself. Still needed: per-requirement review by an application-security practitioner |
 | NIST CSF | future | Decide how organisation-level outcomes map to code-level evidence; most clauses `judgment` or `out_of_scope`; practitioner review |
 | SOC 2 trust criteria | future | Licensed copy; an auditor to review which criteria are code-evidenced versus operating records; a way to represent a period of operation |
 | PCI DSS | future | Licensed copy; a qualified assessor to review mappings; decide how infrastructure requirements are represented |

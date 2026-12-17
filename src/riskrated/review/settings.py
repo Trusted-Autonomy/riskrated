@@ -8,8 +8,12 @@
                                        # it is also the model id (default "decider")
     serve_script = "/opt/decider/scripts/serve.sh"   # "typedask" only: absolute path to a script
                                        # that serves the model; started as `script MODEL PORT`
-                                       # (PORT is the port of `url`) and stopped when rr exits
+                                       # (PORT is the port of `url`) and stopped when rr exits;
+                                       # or "decider": start the server of the installed
+                                       # decider-ai package (`pip install "riskrated[decider]"`),
+                                       # model = model_label (default Mapika/decider-4b)
     startup_timeout_seconds = 60       # "typedask" with serve_script: wait for /health this long
+                                       # (default 300 for serve_script = "decider")
     max_context_chars = 6000           # upper bound of what is sent per question
     timeout_seconds = 30
     sidecar = ".riskrated/review.json"
@@ -21,6 +25,7 @@ An absent `[review]` table means the feature is off. Strict like the rest of the
 from __future__ import annotations
 
 import ipaddress
+import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any
@@ -38,6 +43,10 @@ MAX_MAX_CONTEXT_CHARS = 100_000
 DEFAULT_TIMEOUT_SECONDS = 30.0
 MAX_TIMEOUT_SECONDS = 600.0
 DEFAULT_STARTUP_TIMEOUT_SECONDS = 60.0
+BUILTIN_STARTUP_TIMEOUT_SECONDS = 300.0  # loading a model can take minutes
+BUILTIN_SERVE = "decider"  # serve_script value: the Decider server of the decider-ai package
+DEFAULT_DECIDER_MODEL = "Mapika/decider-4b"
+_HF_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}\Z")
 MAX_STARTUP_TIMEOUT_SECONDS = 600.0
 LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
 _KEYS = {
@@ -153,6 +162,9 @@ def parse_review_settings(raw: dict[str, Any]) -> ReviewSettings | None:
     if min_row is not None and (not _is_int(min_row) or min_row < 0):
         raise ConfigError(f"[review].min_row_score must be a non-negative integer, got {min_row!r}")
     serve_script, startup = _parse_serve(table, backend, url)
+    if serve_script == BUILTIN_SERVE:
+        label = label or DEFAULT_DECIDER_MODEL
+        check_builtin_model(label)
     return ReviewSettings(
         backend=backend, url=url, model_label=label, max_context_chars=max_chars,
         timeout_seconds=float(timeout), sidecar=sidecar, min_row_score=min_row,
@@ -160,12 +172,28 @@ def parse_review_settings(raw: dict[str, Any]) -> ReviewSettings | None:
     )
 
 
+def check_builtin_model(model: str) -> None:
+    """The model rr tells the built-in Decider server to load: a Hugging Face repo id (the server
+    downloads it on first use) or an absolute path to a local model directory. Never a URL, and
+    never anything that could read as an option."""
+    absolute = PurePosixPath(model.replace("\\", "/")).is_absolute() \
+        or PureWindowsPath(model).is_absolute()
+    if not absolute and not _HF_ID_RE.match(model):
+        raise ConfigError(
+            "[review].model_label must be a Hugging Face model id such as "
+            f'"{DEFAULT_DECIDER_MODEL}" or an absolute path to a model directory when '
+            f'serve_script = "decider", got {model!r}'
+        )
+
+
 def _parse_serve(table: dict[str, Any], backend: str, url: str) -> tuple[str | None, float]:
     """`serve_script` and `startup_timeout_seconds`: only for `backend = "typedask"`. The script is
     run with the privileges of whoever runs `rr`, and riskrated.toml is project content: a change
     to this key is a change to what runs on the reviewer's machine, so treat it like code. The
     path must be absolute (never resolved against the working directory), and `url` must carry
-    a port (it is the port the script is told to serve on)."""
+    a port (it is the port the script is told to serve on). The one exception is the word
+    "decider": rr starts the Decider server of the installed decider-ai package itself, so no
+    project-chosen file runs."""
     script = table.get("serve_script")
     startup = table.get("startup_timeout_seconds", DEFAULT_STARTUP_TIMEOUT_SECONDS)
     if backend != "typedask":
@@ -188,6 +216,14 @@ def _parse_serve(table: dict[str, Any], backend: str, url: str) -> tuple[str | N
         return None, float(startup)
     if not isinstance(script, str) or not script.strip():
         raise ConfigError("[review].serve_script must be a non-empty string path")
+    if script == BUILTIN_SERVE:
+        if urlsplit(url).port is None:
+            raise ConfigError(
+                "[review].url needs an explicit port (for example http://127.0.0.1:8700) when "
+                'serve_script = "decider": rr tells the server which port to serve on'
+            )
+        given = "startup_timeout_seconds" in table
+        return script, float(startup) if given else BUILTIN_STARTUP_TIMEOUT_SECONDS
     absolute = PurePosixPath(script.replace("\\", "/")).is_absolute() \
         or PureWindowsPath(script).is_absolute()
     if not absolute:

@@ -1,0 +1,220 @@
+- id: V16.1.1
+  title: "Logging inventory document"
+  paraphrase: "A maintained inventory describes logging at each layer of the technology stack: which events are recorded, their formats, storage location, purpose, who may access them, and retention period."
+  question: "Does an inventory exist that lists, per stack layer, events, formats, storage, use, access control and retention?"
+  look_for:
+    - "Inventory entries per layer such as application, database and infrastructure"
+    - "Retention periods stated for each log store"
+    - "Access rules recorded for each log location"
+  gap_signs:
+    - "Inventory is missing or omits a layer"
+    - "Retention or access control is not recorded for some logs"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.2.1
+  title: "Log entry investigation metadata"
+  paraphrase: "Every log entry carries enough context, covering when, where, who and what, to rebuild the sequence of an incident in detail."
+  question: "Do sample log entries contain time, source, actor and action fields?"
+  look_for:
+    - "Sample entries from several components"
+    - "Logging schema or field list"
+    - "Logger configuration adding actor and source identifiers"
+  gap_signs:
+    - "Entries lack a user or source identifier"
+    - "Events cannot be ordered or attributed during an investigation"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.2.2
+  title: "Synchronized UTC timestamps"
+  paraphrase: "All logging components share synchronized clocks, and security event timestamps are in UTC or state an explicit zone offset."
+  question: "Is time synchronization configured on every logging host and do timestamps show UTC or an offset?"
+  look_for:
+    - "NTP or equivalent time-sync configuration"
+    - "Sample timestamps with Z or offset notation"
+    - "Logger format settings"
+  gap_signs:
+    - "Local time without offset is written"
+    - "Some hosts are not time-synchronized"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.2.3
+  title: "Log destinations match inventory"
+  paraphrase: "The application writes or sends logs only to the files and services listed in the logging inventory."
+  question: "Are all log sinks configured in the application present in the inventory?"
+  look_for:
+    - "Logger sink and appender configuration"
+    - "Inventory entries for each destination"
+    - "Outbound connections used for log forwarding"
+  gap_signs:
+    - "A sink exists that the inventory does not list"
+    - "Debug output goes to unlisted files or third-party services"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.2.4
+  title: "Correlatable log format"
+  paraphrase: "Logs are in a form the deployed log processor can parse and correlate, ideally a shared common format."
+  question: "Can the log processor parse entries from every component and join them on a shared field?"
+  look_for:
+    - "Parsing rules in the log processor"
+    - "Common format specification such as structured JSON fields"
+    - "A correlation identifier present across components"
+  gap_signs:
+    - "Components use incompatible formats"
+    - "Entries fail to parse in the processor"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.2.5
+  title: "Sensitive data logging rules"
+  paraphrase: "Logging follows the protection level of the data: some values, like credentials or payment details, are never logged, while others, like session tokens, may appear only hashed or masked."
+  question: "Do logs show that prohibited values are absent and restricted values are masked or hashed?"
+  look_for:
+    - "Data classification mapped to logging treatment"
+    - "Masking or hashing code in the logger"
+    - "Log samples searched for credentials and card numbers"
+  gap_signs:
+    - "Passwords or tokens appear in clear text in logs"
+    - "No rule links data class to logging"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.3.1
+  title: "Authentication event logging"
+  paraphrase: "Every authentication operation is logged, whether it succeeds or fails, and extra detail such as the method or factors used is captured."
+  question: "Do logs show both successful and failed sign-ins with the authentication method?"
+  look_for:
+    - "Log entries for success and failure"
+    - "Login code calling the logger on both outcomes"
+    - "Fields recording method or factor"
+  gap_signs:
+    - "Failed logins are not logged"
+    - "Method or factor is not recorded"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V16.3.2
+  title: "Authorization failure logging"
+  paraphrase: "Denied authorization attempts are logged. At L3, every authorization decision is logged, including access to sensitive data, without writing the data itself."
+  question: "Are denied access attempts present in logs, and at L3 are all decisions recorded without sensitive content?"
+  look_for:
+    - "Log entries produced by a denied request"
+    - "Access-control code that logs decisions"
+    - "L3: records of sensitive data access that omit the data"
+  gap_signs:
+    - "Denials leave no log record"
+    - "Logged decisions contain the sensitive data itself"
+  reviewer_role: "application security engineer"
+  context: [access_control_tests]
+- id: V16.3.3
+  title: "Security control bypass logging"
+  paraphrase: "Security events named in the project documentation get recorded, as do efforts to evade protections like input validation, business-rule limits and anti-automation."
+  question: "Do logs record the documented security events and attempted bypasses of validation, business rules and anti-automation?"
+  look_for:
+    - "Documented list of security events"
+    - "Tests that trigger a validation failure or rate limit and show log output"
+    - "Code that logs business-rule violations"
+  gap_signs:
+    - "Rejected input leaves no trace"
+    - "Documented events never appear in logs"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.3.4
+  title: "Unexpected error logging"
+  paraphrase: "Unexpected errors and failures of security controls, such as backend TLS failures, are logged."
+  question: "Do logs capture unexpected exceptions and security control failures like TLS connection errors?"
+  look_for:
+    - "Log entries from forced backend TLS failure"
+    - "Exception handling code that logs"
+    - "Alert rules on error events"
+  gap_signs:
+    - "TLS errors are swallowed silently"
+    - "Unhandled exceptions leave no log entry"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.4.1
+  title: "Log injection encoding"
+  paraphrase: "Every logging component encodes data so attacker-supplied content cannot forge or break log entries."
+  question: "Is untrusted data encoded or neutralized in each logger, and does a newline-injection test confirm it?"
+  look_for:
+    - "Logger encoding or structured logging configuration"
+    - "A test with line breaks in input showing a single entry"
+    - "List of logging components reviewed"
+  gap_signs:
+    - "Raw user input with newlines is written to logs"
+    - "Some component concatenates strings into log lines"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V16.4.2
+  title: "Log access and tamper protection"
+  paraphrase: "Logs are shielded from unauthorized reading and cannot be altered."
+  question: "Do permissions and storage settings prevent unauthorized reads and any modification of logs?"
+  look_for:
+    - "Permissions on log files or stores"
+    - "Immutability or write-once settings"
+    - "Access review for log administrators"
+  gap_signs:
+    - "Application accounts can edit or delete logs"
+    - "Logs are readable by broad groups"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.4.3
+  title: "Log shipping to separate system"
+  paraphrase: "Log data travels over a secure channel to a logically distinct system that handles analysis, detection, alerting and escalation, so compromising the application leaves the logs intact."
+  question: "Are logs forwarded over an encrypted channel to a system the application cannot alter?"
+  look_for:
+    - "Forwarder configuration with TLS"
+    - "Separate log platform with distinct credentials"
+    - "Alert and escalation rules on that platform"
+  gap_signs:
+    - "Logs stay only on the application host"
+    - "Forwarding is unencrypted or uses shared credentials"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.5.1
+  title: "Generic error responses"
+  paraphrase: "If something goes wrong unexpectedly or touches security, the response to the caller is a bland generic notice. Nothing internal is revealed, including traces of the call stack, database queries, keys or tokens."
+  question: "Do forced error responses contain only a generic message without internal details?"
+  look_for:
+    - "Responses from triggered server errors"
+    - "Error handler code mapping exceptions to generic text"
+    - "Production debug setting"
+  gap_signs:
+    - "Stack traces or SQL appear in responses"
+    - "Tokens or keys leak in error bodies"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V16.5.2
+  title: "Safe operation on dependency failure"
+  paraphrase: "The application keeps operating securely when access to an external resource fails, for example through circuit breakers or graceful degradation."
+  question: "What happens when an external dependency is unavailable, and do tests show secure degraded behavior?"
+  look_for:
+    - "Circuit breaker or timeout configuration"
+    - "Fault-injection test results"
+    - "Fallback code that does not skip security checks"
+  gap_signs:
+    - "Dependency outage causes a crash or bypassed checks"
+    - "No timeouts on external calls"
+  reviewer_role: "application security engineer"
+- id: V16.5.3
+  title: "Fail-secure exception handling"
+  paraphrase: "On exceptions the application degrades safely and never fails open; for instance, it must not complete a transaction after its validation step errored."
+  question: "If validation or a security check throws, is the request denied rather than processed?"
+  look_for:
+    - "Exception paths in validation and authorization code"
+    - "Tests forcing a check to throw"
+    - "Default-deny structure in handlers"
+  gap_signs:
+    - "A catch block continues processing"
+    - "Errors in checks result in success"
+  reviewer_role: "application security engineer"
+  context: [guards_tested]
+- id: V16.5.4
+  title: "Last resort error handler"
+  paraphrase: "A catch-all handler exists for unhandled exceptions so error details still reach the logs and one failure does not terminate the whole process and cause unavailability."
+  question: "Is a global handler configured that logs unhandled exceptions and keeps the process running?"
+  look_for:
+    - "Global exception handler registration"
+    - "Test raising an uncaught exception"
+    - "Log entry produced by that handler"
+  gap_signs:
+    - "Uncaught exceptions end the process"
+    - "Unhandled errors are not logged"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]

@@ -18,17 +18,20 @@ import atexit
 import gc
 import http.client
 import json
+import shutil
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from ..errors import RiskratedError
 from .questions import Schema
-from .settings import validate_loopback_url
+from .serve_decider import ServeSetupError, check_packages, model_is_cached, write_launcher
+from .settings import BUILTIN_SERVE, validate_loopback_url
 
 MAX_RESPONSE_BYTES = 64 * 1024
 FIXTURE_MODEL_PREFIX = "fixture:"
@@ -307,6 +310,7 @@ class TypedAskBackend:
         self._ta = _import_typed_ask()
         self._model_id = model_label or DEFAULT_TYPEDASK_MODEL_ID
         self.model_id = "typedask:" + self._model_id
+        self._launcher_dir: Path | None = None
         ta = self._ta
         try:
             if serve_script is None:
@@ -317,21 +321,50 @@ class TypedAskBackend:
                     raise BackendUnavailable(
                         f"cannot start {serve_script}: {self.url} has no port to serve on"
                     )
+                if serve_script == BUILTIN_SERVE:
+                    serve_script = self._builtin_launcher()
                 self._inner = ta.DeciderBackend.spawn(
                     serve_script, self._model_id, port, None, startup_timeout_seconds
                 )
                 # the child dies when the Python object is dropped; make sure that happens
                 atexit.register(self.close)
         except ta.DecisionError as exc:
+            self._remove_launcher()
             raise BackendUnavailable(
                 f"typed-ask could not {'reach' if serve_script is None else 'start'} the "
                 f"Decider ({exc}); check [review].url, serve_script and startup_timeout_seconds"
             ) from exc
+        except BackendUnavailable:
+            self._remove_launcher()
+            raise
+
+    def _builtin_launcher(self) -> str:
+        """The script that starts the decider-ai server (`serve_script = "decider"`). A model
+        that is not on this machine yet is not downloaded here: that is a multi-gigabyte network
+        fetch, which `rr review setup` does when asked."""
+        try:
+            check_packages()
+            if not model_is_cached(self._model_id):
+                raise ServeSetupError(
+                    f"the model {self._model_id!r} is not downloaded yet; run `rr review setup` "
+                    "once (it downloads the model from Hugging Face and tests the server)"
+                )
+        except ServeSetupError as exc:
+            raise BackendUnavailable(str(exc)) from exc
+        script = write_launcher()
+        self._launcher_dir = script.parent
+        return str(script)
+
+    def _remove_launcher(self) -> None:
+        if self._launcher_dir is not None:
+            shutil.rmtree(self._launcher_dir, ignore_errors=True)
+            self._launcher_dir = None
 
     def close(self) -> None:
         """Stop a server this backend started. Idempotent; a connected server is left running."""
         self._inner = None
         gc.collect()
+        self._remove_launcher()
 
     def ask(self, question: str, context: str, schema: Schema) -> Answer:
         if self._inner is None:

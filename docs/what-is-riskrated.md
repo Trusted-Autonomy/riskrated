@@ -35,7 +35,7 @@ Plain code: the same input gives the same output, with no model. That includes e
 
 Outside those, the only network call is `rr ci publish github --comment`, which posts to the GitHub API with your `GITHUB_TOKEN`.
 
-TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated ships no server or model, and `pip install "riskrated[typedask]"` adds the typed-ask library, which can reach or start yours.
+TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated ships no server or model. `pip install "riskrated[decider]"` then `rr review setup` installs typed-ask and the open-source Decider server (PyTorch, a large download), downloads a model from Hugging Face, and proves it answers; `pip install "riskrated[typedask]"` adds only the typed-ask library, which can reach or start a server you run.
 
 Draft rows are unscored and count for nothing until a person promotes each one. The one exception is a deliberate per-run trial: `--provisional` is a deliberate per-run trial that counts drafted rows and marks the output NOT a verdict.
 
@@ -64,7 +64,7 @@ Start with mode 1: the 15-minute quickstart in [usage-guide.md](usage-guide.md).
 | `rr review` (advisory) | Built, but needs a model service you run yourself; none ships |
 | Drafting extras: an accept command with an override log, local models, a pull request reviewer, multi-repo, an automotive profile | Not built |
 | `rr discover`, `rr llm`, waivers | Not built |
-| Other standards (ASVS, SOC 2, ISO 26262, DO-178C and more) and other privacy laws | Not built |
+| Other standards (SOC 2, ISO 26262, DO-178C and more) and other privacy laws | Not built |
 
 
 ## Use it to improve your tests
@@ -118,7 +118,7 @@ Counts from `rr standard show gdpr` (or another pack id; the id is required): NI
 
 An undisposed clause fails the pack check. Packs store a paraphrase and a fingerprint of the official wording, never the copyrighted text.
 
-**Planned, not built:** OWASP ASVS, NIST CSF, SOC 2, PCI DSS, ISO 27001 Annex A, IEC 62304 with ISO 14971, ISO 26262, DO-178C, SOX ITGC, and other privacy laws (UK GDPR, CCPA/CPRA, LGPD). Each needs a licensed text where paid and a practitioner to review every mapping. Adding one is data (YAML), not engine code.
+**Planned, not built:** NIST CSF, SOC 2, PCI DSS, ISO 27001 Annex A, IEC 62304 with ISO 14971, ISO 26262, DO-178C, SOX ITGC, and other privacy laws (UK GDPR, CCPA/CPRA, LGPD). Each needs a licensed text where paid and a practitioner to review every mapping. Adding one is data (YAML), not engine code.
 
 A pass is evidence against a check, not compliance, and coverage shows that the register and tests agree, not that the register is complete. No tool-qualification claim is made.
 

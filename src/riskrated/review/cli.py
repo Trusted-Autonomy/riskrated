@@ -1,4 +1,6 @@
-"""`rr review tests | show | calibrate`: the advisory test-quality layer.
+"""`rr review setup | tests | show | calibrate`: the advisory test-quality layer.
+
+    rr review setup [--model ID] [--no-download]   # fetch a local model, start it, test it
 
     rr review tests [--config C] [--map PATH] [--rows ID,...] [--dry-run] [--refresh]
     rr review show [--config C] [--sidecar PATH]
@@ -35,7 +37,13 @@ from .run import (
     plan_tests,
     select_rows,
 )
-from .settings import ReviewSettings
+from .settings import (
+    BUILTIN_SERVE,
+    BUILTIN_STARTUP_TIMEOUT_SECONDS,
+    DEFAULT_DECIDER_MODEL,
+    ReviewSettings,
+)
+from .setup import run_setup
 
 EXIT_OK = 0
 EXIT_ERROR = 2
@@ -66,6 +74,19 @@ def _parser() -> argparse.ArgumentParser:
     def common(sp: argparse.ArgumentParser) -> None:
         sp.add_argument("--config", default="riskrated.toml", help="path to riskrated.toml")
         sp.add_argument("--root", default=None, help="project root (default: the config's dir)")
+
+    st = sub.add_parser(
+        "setup",
+        help="download a local model, start the built-in server, ask it two test questions "
+        "(needs: pip install 'riskrated[decider]')",
+    )
+    st.add_argument("--model", default=DEFAULT_DECIDER_MODEL,
+                    help="Hugging Face model id or an absolute directory "
+                         f"(default {DEFAULT_DECIDER_MODEL})")
+    st.add_argument("--no-download", action="store_true",
+                    help="never download: use a model that is already on this machine")
+    st.add_argument("--startup-timeout", type=float, default=BUILTIN_STARTUP_TIMEOUT_SECONDS,
+                    help="seconds to wait for the server to load the model")
 
     t = sub.add_parser("tests", help="Tier 1 facts, then Tier 2 questions; writes the sidecar")
     common(t)
@@ -106,7 +127,12 @@ def _load(
 def _backend_lines(settings: ReviewSettings) -> list[str]:
     where = "" if settings.backend == "fixture" else f" at {settings.url}"
     lines = [f"backend: {settings.backend}{where}; model label {settings.model_label!r}"]
-    if settings.serve_script is not None:
+    if settings.serve_script == BUILTIN_SERVE:
+        lines.append(
+            "rr starts the Decider server of the decider-ai package on that port and stops it "
+            "when done"
+        )
+    elif settings.serve_script is not None:
         lines.append(
             f"rr starts {settings.serve_script} (port of the url above) and stops it when done"
         )
@@ -349,6 +375,12 @@ def main(argv: Sequence[str]) -> int:
     except SystemExit as exc:
         return exc.code if isinstance(exc.code, int) else EXIT_ERROR
     try:
+        if args.action == "setup":
+            return run_setup(
+                args.model,
+                startup_timeout_seconds=args.startup_timeout,
+                download=not args.no_download,
+            )
         if args.action == "tests":
             return _cmd_tests(args)
         if args.action == "show":

@@ -1,0 +1,387 @@
+- id: V1.1.1
+  title: "Single canonical decoding"
+  paraphrase: "Incoming data is turned into its canonical form just once, and only where encoded data of that kind is expected. This happens before any further handling, so never after validation or sanitization has run."
+  question: "In the request-handling code, is decoding performed once and ahead of every validation or sanitization step?"
+  look_for:
+    - "Code path showing where URL, Unicode or other decoding occurs relative to validators"
+    - "Framework or middleware configuration that decodes request data"
+    - "Tests feeding double-encoded input and checking the outcome"
+  gap_signs:
+    - "A validator runs and the value is decoded afterwards"
+    - "The same value is decoded twice in different layers"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.1.2
+  title: "Output encoding at the sink"
+  paraphrase: "Escaping and encoding of output is applied at the last moment before data reaches the interpreter it is meant for, or is carried out by that interpreter itself."
+  question: "Is output encoding applied immediately before the data enters each interpreter, or handled by that interpreter?"
+  look_for:
+    - "Templating or rendering code showing where encoding is invoked"
+    - "Query and command helpers that apply escaping at call time"
+    - "Code review notes on any early encoding of stored data"
+  gap_signs:
+    - "Data is encoded when stored, then reused in a different context"
+    - "Encoding is done far from the sink and altered afterwards"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.2.1
+  title: "Context-aware response encoding"
+  paraphrase: "Data placed into HTTP responses, HTML or XML is encoded to suit the exact spot it lands in (element, attribute, comment, CSS or header value), so it cannot change the structure of the message."
+  question: "For each output context in responses, which encoder is used, and does it match that context?"
+  look_for:
+    - "Template engine auto-escaping settings and any bypass usage"
+    - "Encoder calls for attributes, CSS and header values"
+    - "XSS test cases per output context"
+  gap_signs:
+    - "One generic HTML escape used inside attributes, CSS or headers"
+    - "Raw interpolation of user data into markup"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.2.2
+  title: "Safe dynamic URL construction"
+  paraphrase: "When the application assembles URLs from untrusted data, each piece is encoded for its position (path or query), and only safe URL schemes are accepted, rejecting ones such as javascript: or data:."
+  question: "Where URLs are built from user data, are parts encoded per position and are schemes checked against a safe list?"
+  look_for:
+    - "URL builder code using URL-encoding or base64url for components"
+    - "Scheme allowlist applied to redirect or link targets"
+    - "Tests with javascript: and data: values"
+  gap_signs:
+    - "String concatenation of user data into URLs"
+    - "No scheme check on user-supplied links"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.2.3
+  title: "JavaScript and JSON output encoding"
+  paraphrase: "Whenever JavaScript or JSON content is generated dynamically, values are escaped or encoded so injected data cannot alter the script or JSON structure."
+  question: "Is data embedded in generated scripts or JSON encoded with a proper serializer rather than concatenated?"
+  look_for:
+    - "Code that emits inline scripts or JSON into pages"
+    - "Use of a JSON serializer or JS-context encoder"
+    - "Tests injecting quotes and script terminators"
+  gap_signs:
+    - "Values concatenated into script blocks"
+    - "Hand-built JSON strings from user data"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.2.4
+  title: "Parameterized database queries"
+  paraphrase: "Queries to databases (SQL, HQL, NoSQL, Cypher and similar) use bound parameters, an ORM or equivalent protection, and the same holds inside stored procedures."
+  question: "Do all database query sites bind values as parameters, including within stored procedures?"
+  look_for:
+    - "Data-access layer code and ORM usage"
+    - "Stored procedure source"
+    - "Static analysis results for injection sinks"
+  gap_signs:
+    - "Queries assembled by string concatenation"
+    - "Dynamic SQL executed inside stored procedures"
+  reviewer_role: "application security engineer"
+  context: [validation_tests, guards_tested]
+- id: V1.2.5
+  title: "OS command injection defence"
+  paraphrase: "Calls into the operating system are protected from command injection, either by passing arguments as separate parameters or by encoding output suited to the command line."
+  question: "How does the code invoke OS commands, and are user values kept out of the shell string?"
+  look_for:
+    - "Calls to process-execution APIs and their argument handling"
+    - "Any shell invocation with user data"
+    - "Injection tests against features that run commands"
+  gap_signs:
+    - "Shell command strings built from request data"
+    - "Shell mode enabled on process calls with user input"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.2.6
+  title: "LDAP injection defence"
+  paraphrase: "Directory lookups guard against LDAP injection, through escaping or other concrete controls on untrusted values used in filters and distinguished names."
+  question: "Which control keeps untrusted values from altering LDAP filters and DNs?"
+  look_for:
+    - "LDAP query code showing filter and DN escaping"
+    - "Library helpers for safe filter construction"
+    - "Tests with filter metacharacters"
+  gap_signs:
+    - "Filters concatenated from user input"
+    - "No escaping of DN components"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.2.7
+  title: "XPath injection defence"
+  paraphrase: "XPath expressions are protected from injection by using parameterized or precompiled queries instead of building them from untrusted text."
+  question: "Are XPath queries parameterized or precompiled wherever user data takes part?"
+  look_for:
+    - "XPath usage sites in code"
+    - "Variable-binding or precompiled expression use"
+    - "Tests with quote and operator payloads"
+  gap_signs:
+    - "XPath strings built by concatenation"
+    - "User input placed directly into predicates"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.2.8
+  title: "LaTeX processor hardening"
+  paraphrase: "Where LaTeX is processed, the processor is set up safely (for instance without the --shell-escape option) and only an allowlist of commands is permitted, to stop LaTeX injection."
+  question: "How is the LaTeX engine invoked, and which commands may user content use?"
+  look_for:
+    - "Invocation command line and configuration of the LaTeX engine"
+    - "Command allowlist or filter"
+    - "Tests with file-read and shell-style macros"
+  gap_signs:
+    - "Engine run with shell escape enabled"
+    - "User text compiled without a command filter"
+  reviewer_role: "application security engineer"
+- id: V1.2.9
+  title: "Regex metacharacter escaping"
+  paraphrase: "Any user-supplied text used inside a regular expression has its special characters escaped, typically with a backslash, so it is read literally."
+  question: "Where user text is embedded in a pattern, is it escaped with a library function first?"
+  look_for:
+    - "Code constructing patterns from user data"
+    - "Use of a regex-escape helper"
+    - "Tests with metacharacters like .* and brackets"
+  gap_signs:
+    - "User input compiled directly as a pattern"
+    - "Search features accepting raw regex from users"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.2.10
+  title: "CSV and formula injection"
+  paraphrase: "Spreadsheet-bound exports (CSV, XLS, XLSX, ODF) follow the escaping of RFC 4180, its sections 2.6 plus 2.7. A field value beginning with =, +, -, @, tab or the null character is prefixed with one single quote."
+  question: "Does the export code prefix risky leading characters with a single quote and apply RFC 4180 quoting?"
+  look_for:
+    - "Export routine code handling leading characters"
+    - "Tests exporting values like =1+1 and tab-led strings"
+    - "Samples of generated CSV and XLSX files"
+  gap_signs:
+    - "Cells starting with = exported unchanged"
+    - "Quoting rules for commas and newlines not applied"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.3.1
+  title: "WYSIWYG HTML sanitization"
+  paraphrase: "Untrusted HTML from rich-text editors or similar sources is cleaned with a well-known, secure sanitizer library or framework feature."
+  question: "Which sanitizer processes HTML from rich-text inputs, and is it applied on every path?"
+  look_for:
+    - "Dependency listing naming the sanitizer"
+    - "Code calling the sanitizer before storage or rendering"
+    - "XSS payload tests on editor fields"
+  gap_signs:
+    - "Editor HTML stored and rendered unchanged"
+    - "Home-made regex stripping of tags"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.3.2
+  title: "Avoiding dynamic code execution"
+  paraphrase: "Code avoids eval() and similar runtime code evaluation, including Spring Expression Language. Only when no alternative exists may user-derived content enter it, and then it must be cleaned beforehand."
+  question: "Does the code base use eval-like features, and if so what cleans user content that reaches them?"
+  look_for:
+    - "Search results for eval, exec and expression-language calls"
+    - "Justification for any remaining use"
+    - "Tests of sanitization before such calls"
+  gap_signs:
+    - "User text passed into eval or an expression evaluator"
+    - "Remaining dynamic execution with no input cleaning"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.3.3
+  title: "Sanitizing for dangerous contexts"
+  paraphrase: "Data heading to a risky context is first cleaned to enforce safety, such as permitting only characters safe there and cutting overly long input."
+  question: "For each dangerous sink, what character restriction and length cut is applied beforehand?"
+  look_for:
+    - "Inventory of risky sinks with their sanitizers"
+    - "Sanitizer code with character allowlists and length caps"
+    - "Tests with over-long and unsafe input"
+  gap_signs:
+    - "No length cap before a risky sink"
+    - "Blocklist filtering used instead of safe-character rules"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.3.4
+  title: "SVG content sanitization"
+  paraphrase: "User-supplied SVG is validated or cleaned so only tags and attributes needed for drawing remain; scripts and foreignObject are excluded."
+  question: "How is uploaded or submitted SVG filtered, and are script and foreignObject elements removed?"
+  look_for:
+    - "SVG sanitizer configuration with allowed elements"
+    - "Tests with SVG containing script and foreignObject"
+    - "Serving headers for SVG files"
+  gap_signs:
+    - "SVG stored and served as supplied"
+    - "Event-handler attributes survive processing"
+  reviewer_role: "application security engineer"
+  context: [upload_tests, validation_tests]
+- id: V1.3.5
+  title: "Scriptable markup sanitization"
+  paraphrase: "User content in expression-capable formats such as Markdown, CSS, XSL stylesheets or BBCode is either cleaned or switched off."
+  question: "For each user-editable markup format, is it sanitized or disabled?"
+  look_for:
+    - "List of accepted markup formats"
+    - "Renderer settings for raw HTML and scripts"
+    - "Tests with active content in each format"
+  gap_signs:
+    - "Markdown renderer allows raw HTML from users"
+    - "User-supplied XSL executed on the server"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.3.6
+  title: "SSRF protection"
+  paraphrase: "The application defends against SSRF: before calling another service with untrusted data, it checks that data against allowed protocols, domains, paths and port numbers, and strips risky characters."
+  question: "What allowlist governs outbound requests built from user data?"
+  look_for:
+    - "Outbound-request helper code with allowlist checks"
+    - "Network egress rules"
+    - "Tests with internal addresses and unusual schemes"
+  gap_signs:
+    - "Server fetches any URL a user supplies"
+    - "Only a blocklist of internal addresses exists"
+  reviewer_role: "application security engineer"
+  context: [validation_tests, guards_tested]
+- id: V1.3.7
+  title: "Template injection prevention"
+  paraphrase: "Templates are never assembled from untrusted input. If that cannot be avoided, the included input is sanitized or strictly validated at template creation."
+  question: "Does any code compile template text containing user data, and what guards it?"
+  look_for:
+    - "Template engine calls taking strings from requests"
+    - "Sandbox or restricted engine settings"
+    - "Tests with template expression payloads"
+  gap_signs:
+    - "User text compiled as template source"
+    - "Template sandbox disabled"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.3.8
+  title: "JNDI injection protection"
+  paraphrase: "Untrusted input is cleaned before JNDI lookups, and JNDI itself is configured so injection of remote object references is not possible."
+  question: "Is user data used in JNDI lookups, and how is JNDI restricted?"
+  look_for:
+    - "Code using JNDI lookups"
+    - "Runtime settings limiting remote class loading"
+    - "Tests with remote reference strings"
+  gap_signs:
+    - "User data forms the lookup name"
+    - "Remote codebase loading left enabled"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.3.9
+  title: "Memcache content sanitization"
+  paraphrase: "Anything bound for memcache is cleaned first, so injected data cannot form extra commands or corrupt cache entries."
+  question: "How are keys and values cleaned before memcache calls?"
+  look_for:
+    - "Cache client wrapper code"
+    - "Key-building rules excluding control characters"
+    - "Tests with newline and space characters in keys"
+  gap_signs:
+    - "Raw user data used as cache keys"
+    - "Control characters passed to the cache protocol"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.3.10
+  title: "Format string sanitization"
+  paraphrase: "Format strings that could resolve in an unexpected or hostile manner are cleaned before being processed."
+  question: "Are format strings ever influenced by users, and how are they neutralised?"
+  look_for:
+    - "Calls to formatting or logging APIs with variable format text"
+    - "Constant-format rules in the code standard"
+    - "Tests with format specifiers in input"
+  gap_signs:
+    - "User input used as the format template"
+    - "Format specifiers pass through to the formatter"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.3.11
+  title: "Mail injection protection"
+  paraphrase: "User input is cleaned before reaching mail systems, protecting against SMTP and IMAP injection."
+  question: "How are addresses, subjects and header values cleaned before mail commands are issued?"
+  look_for:
+    - "Mail-sending code and library use"
+    - "Rejection of line breaks in header fields"
+    - "Tests with CRLF in recipient or subject"
+  gap_signs:
+    - "Header values built from raw input"
+    - "Line breaks allowed in subject or address fields"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.3.12
+  title: "ReDoS-safe regular expressions"
+  paraphrase: "Patterns are free of constructs that cause exponential backtracking, and untrusted input is cleaned to reduce ReDoS or runaway regex risks."
+  question: "Have the patterns applied to untrusted input been checked for catastrophic backtracking?"
+  look_for:
+    - "Regex review or analysis tool output"
+    - "Input length caps before matching"
+    - "Timeout or linear-time engine configuration"
+  gap_signs:
+    - "Nested quantifiers applied to user data"
+    - "No limit on input length before matching"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.4.1
+  title: "Memory-safe strings and copies"
+  paraphrase: "Native code relies on memory-safe string handling, safer copy routines and careful pointer arithmetic, so stack, buffer and heap overflows are detected or prevented."
+  question: "In native code, which safe string and copy routines replace unbounded ones?"
+  look_for:
+    - "Source of native components showing bounded copy calls"
+    - "Compiler hardening flags and sanitizer builds"
+    - "Static analysis findings on buffer handling"
+  gap_signs:
+    - "Use of unbounded copy functions such as strcpy"
+    - "Manual pointer arithmetic without bounds checks"
+  reviewer_role: "application security engineer"
+- id: V1.4.2
+  title: "Integer overflow prevention"
+  paraphrase: "Sign, range and input validation checks are used so integer overflows cannot occur."
+  question: "Do arithmetic and size calculations verify sign and range before use?"
+  look_for:
+    - "Code performing size or index arithmetic with checks"
+    - "Tests at integer limits"
+    - "Static analysis or compiler overflow checks"
+  gap_signs:
+    - "Unchecked multiplication feeding allocation sizes"
+    - "Signed values used as lengths without checks"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.4.3
+  title: "Memory release and dangling pointers"
+  paraphrase: "Memory and other resources allocated at run time get released, and any reference to freed memory is cleared or nulled, avoiding stale pointers and use-after-free flaws."
+  question: "How does native code free resources and clear references afterwards?"
+  look_for:
+    - "Ownership and free patterns in source"
+    - "Memory-checker or sanitizer run results"
+    - "Code review of error paths for cleanup"
+  gap_signs:
+    - "Pointers left after free"
+    - "Leaks on error paths"
+  reviewer_role: "application security engineer"
+- id: V1.5.1
+  title: "Restrictive XML parser setup"
+  paraphrase: "XML parsers are configured restrictively, with risky features like external entity resolution turned off, to prevent XXE."
+  question: "Which settings on each XML parser disable external entities and DTDs?"
+  look_for:
+    - "Parser factory configuration code"
+    - "Per-parser flag list"
+    - "Tests with external entity payloads"
+  gap_signs:
+    - "Default parser settings left in place"
+    - "DTD processing enabled for user documents"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.5.2
+  title: "Safe deserialization of untrusted data"
+  paraphrase: "When untrusted data is deserialized, handling is made safe, for example by allowing only listed object types or restricting types chosen by the client. Mechanisms documented as insecure are kept away from untrusted input."
+  question: "What type allowlist or restriction applies when untrusted data is deserialized?"
+  look_for:
+    - "Deserialization call sites and the format used"
+    - "Type allowlist configuration"
+    - "Tests with unexpected type payloads"
+  gap_signs:
+    - "Native object serialization on request data"
+    - "Client chooses the class to instantiate"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V1.5.3
+  title: "Consistent parser behaviour"
+  paraphrase: "Different parsers handling the same kind of data (JSON, XML, URLs) behave alike and share one character encoding, so differences cannot be exploited for interoperability, RFI or SSRF attacks."
+  question: "Where several parsers read one data type, are their behaviours and encodings aligned?"
+  look_for:
+    - "List of parsers per data type across components"
+    - "Tests with ambiguous duplicate keys and odd URLs"
+    - "Encoding settings per parser"
+  gap_signs:
+    - "Gateway and backend parse URLs differently"
+    - "Duplicate JSON keys read differently by components"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]

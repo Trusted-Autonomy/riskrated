@@ -1,0 +1,247 @@
+- id: V7.1.1
+  title: "Session timeout documentation"
+  paraphrase: "The idle timeout and the maximum session age are both recorded, fit together with the other controls, and where they differ from what NIST SP 800-63B expects for renewed login, the reasons are given."
+  question: "Does a document state both timeout values and justify each departure from NIST SP 800-63B?"
+  look_for:
+    - "Session design document with idle and absolute timeout values"
+    - "Rationale section comparing values with NIST SP 800-63B"
+    - "Configuration values matching the documented numbers"
+  gap_signs:
+    - "No written timeout values"
+    - "Deviation from NIST guidance with no reasoning recorded"
+  reviewer_role: "application security engineer"
+  context: [security_policy]
+- id: V7.1.2
+  title: "Concurrent session policy"
+  paraphrase: "Documentation must say how many parallel sessions one account may hold and what the system does once that limit is reached."
+  question: "Is the per-account session limit documented together with the action taken when it is exceeded?"
+  look_for:
+    - "Document stating the maximum parallel sessions per account"
+    - "Described behavior at the limit, such as refusing login or ending the oldest session"
+    - "Code or configuration enforcing the limit"
+  gap_signs:
+    - "Limit exists in code but is not documented"
+    - "Behavior at the limit is undefined or inconsistent"
+  reviewer_role: "application security engineer"
+  context: [security_policy]
+- id: V7.1.3
+  title: "Federated session coordination"
+  paraphrase: "Every system that issues or manages sessions in a federated setup, such as single sign-on, is listed, together with the means of aligning lifetimes, ending sessions, and forcing renewed login."
+  question: "Is each session-managing federation component listed with its mechanism for lifetime alignment and termination?"
+  look_for:
+    - "Inventory of SSO and identity systems that hold sessions"
+    - "Description of lifetime and logout coordination between them"
+    - "Documented conditions that trigger re-authentication"
+  gap_signs:
+    - "A session-holding federated system is missing from the inventory"
+    - "No documented way to propagate termination across systems"
+  reviewer_role: "application security engineer"
+  context: [security_policy]
+- id: V7.2.1
+  title: "Backend token verification"
+  paraphrase: "Session tokens are always checked by a trusted service running on the backend, never trusted on the strength of client-side checks."
+  question: "Where in the code is each session token validated, and does it run in a trusted backend component?"
+  look_for:
+    - "Middleware or gateway code performing token validation"
+    - "Request path showing validation before protected logic runs"
+    - "Tests sending forged or altered tokens"
+  gap_signs:
+    - "Validation done only in browser or mobile client code"
+    - "Endpoints that accept a token without server-side verification"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V7.2.2
+  title: "Dynamic session tokens"
+  paraphrase: "Sessions are identified by tokens created on the fly, either self-contained or reference style, and not by long-lived static API secrets or keys."
+  question: "Are session credentials created per session, rather than fixed secrets reused across logins?"
+  look_for:
+    - "Token issuing code creating a fresh value per login"
+    - "Absence of hardcoded API keys used as user session identifiers"
+    - "Token samples from two logins that differ"
+  gap_signs:
+    - "A fixed API key serves as the user's session identifier"
+    - "Same token value reissued across separate sessions"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V7.2.3
+  title: "Reference token randomness"
+  paraphrase: "Where sessions use opaque reference tokens, each one must be unique and produced by a CSPRNG, carrying 128 bits or more of entropy."
+  question: "Are opaque tokens drawn from a CSPRNG, unique, and long enough to carry 128 bits or more?"
+  look_for:
+    - "Token generation code naming the random source"
+    - "Token length and encoding showing at least 128 bits"
+    - "Framework session configuration"
+  gap_signs:
+    - "Tokens derived from counters, timestamps, or non-cryptographic random functions"
+    - "Token space smaller than 128 bits"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests, session_tests]
+- id: V7.2.4
+  title: "Token renewal at login"
+  paraphrase: "Each authentication, re-authentication included, must yield a brand-new session token and end the previously used one."
+  question: "After login or re-authentication, is the old token rejected and a new one issued?"
+  look_for:
+    - "Login handler code regenerating the session identifier"
+    - "Test comparing tokens before and after authentication"
+    - "Evidence the old token fails when replayed"
+  gap_signs:
+    - "Session identifier unchanged across login"
+    - "Pre-login token remains valid afterwards"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, session_tests]
+- id: V7.3.1
+  title: "Inactivity timeout enforcement"
+  paraphrase: "An idle timeout is implemented so that users must authenticate again, with its length driven by risk analysis and recorded security decisions."
+  question: "Is an idle timeout configured and traceable to a documented risk-based decision?"
+  look_for:
+    - "Server or framework idle timeout setting"
+    - "Risk assessment or decision record supporting the value"
+    - "Test showing access refused after the idle period"
+  gap_signs:
+    - "No idle expiry configured"
+    - "Timeout value with no connection to any recorded decision"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V7.3.2
+  title: "Absolute session lifetime"
+  paraphrase: "Sessions have a fixed maximum age after which the user must authenticate again, with the length chosen from risk analysis and recorded security decisions."
+  question: "Is a maximum session age enforced, regardless of activity, and justified in a decision record?"
+  look_for:
+    - "Configuration of the maximum lifetime"
+    - "Decision record explaining the chosen limit"
+    - "Test showing an active session rejected after the cap"
+  gap_signs:
+    - "Sessions that can stay alive indefinitely through activity"
+    - "Cap not linked to any recorded rationale"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V7.4.1
+  title: "Effective session termination"
+  paraphrase: "When a session ends through logout or expiry, it must be unusable afterwards: stateful sessions are deleted on the backend, and self-contained tokens need a revocation approach such as a denylist, per-user cutoff time, or rotated signing key."
+  question: "After logout or expiry, is the old token rejected, and what mechanism ensures that for this token type?"
+  look_for:
+    - "Logout code deleting server-side session data"
+    - "Revocation list, cutoff timestamp, or key rotation for self-contained tokens"
+    - "Test replaying a token after logout"
+  gap_signs:
+    - "Logout only clears the client cookie"
+    - "Self-contained tokens stay valid until natural expiry with no revocation path"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V7.4.2
+  title: "Sessions end on account removal"
+  paraphrase: "Disabling or deleting an account, for instance when an employee departs, ends every session that account has open."
+  question: "When an account is disabled or deleted, are all of its live sessions ended?"
+  look_for:
+    - "Account disable and delete code invoking session revocation"
+    - "Test with an open session before disabling the account"
+    - "Session store query by account identifier"
+  gap_signs:
+    - "Existing sessions keep working after account disablement"
+    - "No way to find all sessions belonging to an account"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V7.4.3
+  title: "Offer to end other sessions"
+  paraphrase: "After a credential or MFA change, including password reset or recovery, users are offered the choice of closing all their other sessions."
+  question: "Does the application present an option to end other sessions after an authentication factor changes?"
+  look_for:
+    - "UI or API step offered after password or MFA change"
+    - "Code ending other sessions when chosen"
+    - "Test covering reset and recovery flows"
+  gap_signs:
+    - "No such option after password reset"
+    - "Other sessions silently remain after MFA removal"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, session_tests]
+- id: V7.4.4
+  title: "Visible logout access"
+  paraphrase: "Every page behind authentication gives users easy and clearly visible access to logout."
+  question: "Does each authenticated page expose a visible logout control?"
+  look_for:
+    - "Shared layout or navigation template containing logout"
+    - "Screenshots or UI tests of several authenticated pages"
+    - "Logout route reachable from them"
+  gap_signs:
+    - "Pages lacking a logout control"
+    - "Logout hidden in deep menus"
+  reviewer_role: "web UI reviewer"
+  context: [session_tests]
+- id: V7.4.5
+  title: "Administrator session termination"
+  paraphrase: "Administrators can end the active sessions of a single user or of every user."
+  question: "Can an administrator end one user's sessions and all sessions, and is this shown to work?"
+  look_for:
+    - "Admin interface or API for session revocation"
+    - "Authorization restricting this function to administrators"
+    - "Test showing a terminated session rejected"
+  gap_signs:
+    - "No administrative revocation capability"
+    - "Only a server restart clears all sessions"
+  reviewer_role: "application security engineer"
+  context: [session_tests, access_control_tests]
+- id: V7.5.1
+  title: "Re-authenticate for account changes"
+  paraphrase: "Changing sensitive account attributes that affect authentication, such as email, phone, MFA settings, or recovery details, requires full re-authentication first."
+  question: "Do changes to email, phone, MFA, and recovery data demand fresh full authentication?"
+  look_for:
+    - "Handlers for each sensitive attribute checking recent authentication"
+    - "Tests attempting changes with a stale session"
+    - "List of attributes treated as sensitive"
+  gap_signs:
+    - "Email changeable with an old session alone"
+    - "Recovery information editable without a credential prompt"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, session_tests]
+- id: V7.5.2
+  title: "User session overview"
+  paraphrase: "Users can see every session currently open on their account and, after one more authentication factor, close some or all of them."
+  question: "Can a user view active sessions and end them after another authentication step?"
+  look_for:
+    - "Account page or API listing sessions"
+    - "Termination endpoint requiring a re-authentication step"
+    - "Test ending another session"
+  gap_signs:
+    - "No session list for users"
+    - "Termination possible without any re-authentication"
+  reviewer_role: "application security engineer"
+  context: [session_tests, auth_tests]
+- id: V7.5.3
+  title: "Step-up for sensitive operations"
+  paraphrase: "Highly sensitive transactions or operations demand an additional authentication factor or a secondary verification first."
+  question: "Which operations are classed as highly sensitive, and does each require extra verification?"
+  look_for:
+    - "List of high-risk operations"
+    - "Step-up check in the code path for each"
+    - "Test performing the operation without the extra step"
+  gap_signs:
+    - "High-risk operation completes on the session alone"
+    - "No defined list of such operations"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, guards_tested]
+- id: V7.6.1
+  title: "Relying party and IdP session behavior"
+  paraphrase: "Session lifetime and termination across relying parties and identity providers must work as documented, forcing renewed login when needed, for example when the maximum gap between IdP authentications is reached."
+  question: "Do observed RP and IdP session behaviors match the documentation, including forced re-authentication?"
+  look_for:
+    - "Test or trace of logout and expiry across RP and IdP"
+    - "Configuration of maximum authentication age"
+    - "Documentation to compare against"
+  gap_signs:
+    - "RP session outlives IdP session contrary to the documentation"
+    - "Maximum IdP authentication age not enforced"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V7.6.2
+  title: "Consent for session creation"
+  paraphrase: "An application session may only start when the user consents or takes an explicit step, so no session appears without interaction."
+  question: "Is there a user action or consent step before any new application session starts?"
+  look_for:
+    - "Flow showing the user action that begins a session"
+    - "Test confirming no session starts from a passive request"
+    - "Handling of SSO redirects"
+  gap_signs:
+    - "Sessions created automatically on a background or passive request"
+    - "Silent login with no user action"
+  reviewer_role: "application security engineer"
+  context: [session_tests]

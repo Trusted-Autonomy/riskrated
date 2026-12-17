@@ -12,7 +12,7 @@ Which language and which checks (static or traced) fit your project: see the [st
 
 **Code or model?** Plain code: the same input gives the same output, with no model. That includes every gate and `rr ci`. A model is used in exactly three places, only when you run them, and no gate reads their output: `rr draft` (Claude proposes draft risk rows; sends only the files you allow), the optional `rr draft --domain-check` (asks a TypedAsk Decider server on your own machine, loopback only) and `rr review` (advisory test review by a model service you run yourself, loopback only). Outside those, the only network call is `rr ci publish github --comment`, which posts to the GitHub API with your `GITHUB_TOKEN`.
 
-TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated ships no server or model, and `pip install "riskrated[typedask]"` adds the typed-ask library, which can reach or start yours.
+TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated ships no server or model. `pip install "riskrated[decider]"` then `rr review setup` installs typed-ask and the open-source Decider server (PyTorch, a large download), downloads a model from Hugging Face, and proves it answers (docs/start-here.md); `pip install "riskrated[typedask]"` adds only the typed-ask library, which can reach or start a server you run.
 
 | Command | What the model does | Counts as evidence? |
 |---|---|---|

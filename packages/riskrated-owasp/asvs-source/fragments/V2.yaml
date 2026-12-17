@@ -1,0 +1,165 @@
+- id: V2.1.1
+  title: "Documented input validation rules"
+  paraphrase: "Documentation states the rules for checking that each data item has the expected structure, whether a common format like an email address or an internal format."
+  question: "Do the documents list validation rules for each data item, including internal formats?"
+  look_for:
+    - "Validation rules document or schema catalogue"
+    - "Mapping from rules to code or schemas"
+    - "Rules for common formats such as phone numbers"
+  gap_signs:
+    - "Rules exist only in developers' heads"
+    - "Documented formats missing for internal data items"
+  reviewer_role: "business analyst or application security engineer"
+  context: [security_policy]
+- id: V2.1.2
+  title: "Documented cross-field consistency"
+  paraphrase: "Documentation describes how combined data items are checked for logical and contextual consistency, such as a suburb matching a postal code."
+  question: "Which combinations of fields have documented consistency rules?"
+  look_for:
+    - "Document listing related field combinations and their rules"
+    - "Example rules such as address pairs"
+    - "Link between those rules and test cases"
+  gap_signs:
+    - "Only single-field rules are documented"
+    - "Combined-field checks left undefined"
+  reviewer_role: "business analyst or application security engineer"
+  context: [security_policy]
+- id: V2.1.3
+  title: "Documented business logic limits"
+  paraphrase: "What the business expects in terms of limits and checks is documented, covering limits for each individual user as well as those spanning the whole application."
+  question: "Where are per-user and application-wide business limits documented?"
+  look_for:
+    - "Limits document with numeric values"
+    - "Distinction between user and global limits"
+    - "Owner and review date for the limits"
+  gap_signs:
+    - "Limits only exist as code constants without documentation"
+    - "Global limits not defined"
+  reviewer_role: "business analyst or application security engineer"
+  context: [security_policy]
+- id: V2.2.1
+  title: "Input checked against expectations"
+  paraphrase: "Each input is tested for fit with what the business or function expects, using allowlisted values, patterns and ranges, or comparison with an expected structure and logical bounds. Level 1 may concentrate on inputs behind business or security decisions; from level 2 upward every input is covered."
+  question: "Does validation use allowlists or structure checks for the input in scope?"
+  look_for:
+    - "Schema or validator definitions per endpoint"
+    - "Rejected-input tests"
+    - "Inventory of inputs and their rules"
+  gap_signs:
+    - "Only blocklists of bad characters"
+    - "Inputs that drive decisions go unchecked"
+  reviewer_role: "application security engineer"
+  context: [validation_tests, guards_tested]
+- id: V2.2.2
+  title: "Server-side validation enforcement"
+  paraphrase: "Validation is enforced in a trusted service layer. Client-side checks help usability but are never the security control."
+  question: "Is every client-side rule repeated by trusted server code?"
+  look_for:
+    - "Server-side validators matching client rules"
+    - "Tests sending requests that skip the UI"
+    - "Architecture note naming the trusted layer"
+  gap_signs:
+    - "Checks present only in browser code"
+    - "API accepts values the form would reject"
+  reviewer_role: "application security engineer"
+  context: [validation_tests, guards_tested]
+- id: V2.2.3
+  title: "Related data plausibility"
+  paraphrase: "Where several data items relate to each other, the application confirms the combination is sensible under predefined rules."
+  question: "Which server-side checks reject implausible combinations of related fields?"
+  look_for:
+    - "Cross-field validation code"
+    - "Tests with inconsistent field pairs"
+    - "Rule definitions referenced by the code"
+  gap_signs:
+    - "Each field validated alone only"
+    - "Contradictory values accepted and stored"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V2.3.1
+  title: "Enforced business flow order"
+  paraphrase: "For one user, business flows are processed only in the expected sequence, with no skipped steps."
+  question: "Does the server track step state and refuse out-of-order requests?"
+  look_for:
+    - "State machine or step-token code"
+    - "Tests calling later steps directly"
+    - "Flow diagrams with enforcement points"
+  gap_signs:
+    - "Final step endpoint callable without earlier steps"
+    - "Step order enforced only by the UI"
+  reviewer_role: "application security engineer"
+  context: [guards_tested]
+- id: V2.3.2
+  title: "Implemented business limits"
+  paraphrase: "Business logic limits are implemented in line with the documentation so they cannot be abused."
+  question: "Do code and tests enforce each documented limit with the documented values?"
+  look_for:
+    - "Code enforcing limits traced to the document"
+    - "Tests exceeding each limit"
+    - "Configuration of limit values"
+  gap_signs:
+    - "Documented limit has no matching code"
+    - "Limit applied in UI only"
+  reviewer_role: "application security engineer"
+  context: [guards_tested]
+- id: V2.3.3
+  title: "Atomic business transactions"
+  paraphrase: "Transactions at the business level make an operation either complete entirely or revert to the earlier correct state."
+  question: "Are multi-step operations wrapped in transactions that roll back on failure?"
+  look_for:
+    - "Transaction boundaries in service code"
+    - "Failure-injection tests mid-operation"
+    - "Compensation logic for external calls"
+  gap_signs:
+    - "Partial updates remain after an error"
+    - "Each step commits separately"
+  reviewer_role: "application security engineer"
+- id: V2.3.4
+  title: "Locking for scarce resources"
+  paraphrase: "Business-level locking ensures scarce items (theater seats, delivery slots) cannot be reserved twice through manipulation of application logic."
+  question: "What locking or uniqueness mechanism prevents double booking?"
+  look_for:
+    - "Locking or unique-constraint code on bookable items"
+    - "Concurrency tests with parallel requests"
+    - "Description of the reservation flow"
+  gap_signs:
+    - "Check-then-write without locking"
+    - "Parallel requests both succeed for the last slot"
+  reviewer_role: "application security engineer"
+- id: V2.3.5
+  title: "Multi-user approval for high-value flows"
+  paraphrase: "High-value flows, for example large transfers, contract approvals, classified data access or safety overrides, need approval by more than one user."
+  question: "Which high-value actions require a second approver and where is that enforced?"
+  look_for:
+    - "List of high-value flows with approval policy"
+    - "Code enforcing distinct approvers"
+    - "Audit records showing two approvers"
+  gap_signs:
+    - "One user can initiate and approve"
+    - "High-value flows not identified"
+  reviewer_role: "application security engineer or business owner"
+  context: [access_control_tests]
+- id: V2.4.1
+  title: "Anti-automation controls"
+  paraphrase: "Anti-automation controls guard against excessive calls to functions, which might enable data exfiltration, junk data creation, exhausted quotas, breached rate limits, denial of service, or heavy use of expensive resources."
+  question: "Which rate or automation limits protect the functions that are abusable at scale?"
+  look_for:
+    - "Rate limiting configuration per function"
+    - "Tests exceeding the thresholds"
+    - "Monitoring of automated abuse"
+  gap_signs:
+    - "Expensive endpoints without throttling"
+    - "Limits only on login"
+  reviewer_role: "application security engineer"
+- id: V2.4.2
+  title: "Realistic human timing"
+  paraphrase: "Business flows demand timing that a human could achieve, blocking overly fast submission of transactions."
+  question: "Do flows reject submissions faster than a person could make them?"
+  look_for:
+    - "Minimum-time checks in flow code"
+    - "Tests with instant scripted submissions"
+    - "Thresholds and their rationale"
+  gap_signs:
+    - "Multi-step form completes in milliseconds"
+    - "No timing check on sensitive flows"
+  reviewer_role: "application security engineer"

@@ -10,7 +10,7 @@
        baseline|ratchet|all|report   (phase 1b, see riskrated.assurance.cli)
     rr vv scan|check|compare|trace, rr check vv   (vv tags + static cross-check, riskrated.vvtags)
     rr check data-map [--as-of DATE]   (data classification map + Python egress, riskrated.datamap)
-    rr review tests|show|calibrate     (advisory test-quality layer, riskrated.review; never a gate)
+    rr review setup|tests|show|calibrate   (advisory test-quality layer; never a gate)
 
 Exit codes: 0 pass, 1 gate failure (the target is red), 2 configuration, schema, resolver or
 usage error or an uncaught internal error (the tool is broken, not the target). Code 3 is

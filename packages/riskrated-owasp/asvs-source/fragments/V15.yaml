@@ -1,0 +1,267 @@
+- id: V15.1.1
+  title: "Remediation time frames for components"
+  paraphrase: "Written documentation fixes deadlines, scaled to risk, for remediating vulnerable versions of third-party components and for keeping libraries updated generally."
+  question: "Does documentation set deadlines by risk level for patching vulnerable and outdated libraries?"
+  look_for:
+    - "Patch policy with severity-based deadlines"
+    - "Process for routine library updates"
+    - "Record of deadlines applied to past advisories"
+  gap_signs:
+    - "No deadline stated for vulnerable components"
+    - "Deadlines exist without a risk basis"
+  reviewer_role: "engineering manager"
+  context: [security_policy, dependency_manifests]
+- id: V15.1.2
+  title: "Third-party inventory and trusted sources"
+  paraphrase: "A catalogue such as an SBOM lists all third-party libraries, and confirms components come from predefined, trusted, actively maintained repositories."
+  question: "Is there an up-to-date inventory of all libraries stating where each comes from?"
+  look_for:
+    - "SBOM file generated from the build"
+    - "List of approved repositories"
+    - "Maintenance status check of components"
+  gap_signs:
+    - "Libraries in lock files missing from inventory"
+    - "Components fetched from unapproved sources"
+  reviewer_role: "engineering manager"
+  context: [sbom, dependency_manifests]
+- id: V15.1.3
+  title: "Resource-intensive functionality documented"
+  paraphrase: "Documentation names time-consuming or heavy functions and how availability is protected, including avoiding responses that outlast the consumer's timeout, e.g. via asynchronous work, queues or per-user parallelism limits."
+  question: "Does documentation list heavy operations along with the protection chosen for each?"
+  look_for:
+    - "List of expensive operations"
+    - "Chosen defence such as queues or concurrency limits"
+    - "Expected duration versus client timeout"
+  gap_signs:
+    - "Heavy report or export not listed"
+    - "No stated plan for operations exceeding consumer timeouts"
+  reviewer_role: "software architect"
+  context: [security_policy]
+- id: V15.1.4
+  title: "Risky third-party components flagged"
+  paraphrase: "Documentation singles out the third-party libraries regarded as risky components."
+  question: "Does documentation list which libraries are treated as risky and why?"
+  look_for:
+    - "Risky component list with rationale"
+    - "Selection criteria such as poor maintenance or large attack surface"
+    - "Cross-check against dependency manifests"
+  gap_signs:
+    - "No list despite unmaintained or high-risk libraries"
+    - "Criteria for risk are undefined"
+  reviewer_role: "software architect"
+  context: [security_policy, dependency_manifests]
+- id: V15.1.5
+  title: "Dangerous functionality flagged"
+  paraphrase: "Documentation points out the places in the application that use dangerous functionality."
+  question: "Does documentation identify where dangerous functions are used in the code?"
+  look_for:
+    - "Register of dangerous functionality locations"
+    - "Definition of what counts as dangerous"
+    - "Code search results matching the register"
+  gap_signs:
+    - "Dangerous calls in code absent from the documentation"
+    - "No definition of dangerous functionality"
+  reviewer_role: "software architect"
+  context: [security_policy]
+- id: V15.2.1
+  title: "Components within update time frames"
+  paraphrase: "The application contains only components still inside the documented update and remediation deadlines."
+  question: "Is every component within its documented remediation deadline?"
+  look_for:
+    - "Dependency scan results with ages"
+    - "Open advisories compared to deadlines"
+    - "Exception records"
+  gap_signs:
+    - "Vulnerable component older than its deadline"
+    - "Outdated library with no exception approval"
+  reviewer_role: "engineering manager"
+  context: [dependency_manifests]
+- id: V15.2.2
+  title: "Defences against resource exhaustion"
+  paraphrase: "The application implements the protections against availability loss that were chosen in its documented decisions for heavy functionality."
+  question: "Are the documented protections for each heavy function present and effective?"
+  look_for:
+    - "Queue or async job implementation"
+    - "Rate or concurrency limit configuration"
+    - "Load test showing the limits hold"
+  gap_signs:
+    - "Documented limit not implemented"
+    - "Heavy endpoint runs synchronously without bounds"
+  reviewer_role: "application security engineer"
+- id: V15.2.3
+  title: "Only required functionality in production"
+  paraphrase: "Production holds just the functionality needed to operate, without test code, sample snippets or development features."
+  question: "Does the production build exclude test code, samples and development tooling?"
+  look_for:
+    - "Production artifact contents listing"
+    - "Build configuration excluding test directories"
+    - "Route listing in production"
+  gap_signs:
+    - "Sample apps or test endpoints deployed"
+    - "Development tools in the production image"
+  reviewer_role: "platform or DevOps engineer"
+- id: V15.2.4
+  title: "Dependencies from expected repository"
+  paraphrase: "Third-party components and all their transitive dependencies must come from the intended repository, internal or external, with no risk of dependency confusion."
+  question: "Are all direct and transitive packages resolved from the intended registries, with protection against dependency confusion?"
+  look_for:
+    - "Registry and scoping configuration"
+    - "Lock files with integrity hashes"
+    - "Private package namespace reservation"
+  gap_signs:
+    - "Internal package names resolvable from a public registry"
+    - "Lock file absent or hashes missing"
+  reviewer_role: "engineering manager"
+  context: [dependency_manifests]
+- id: V15.2.5
+  title: "Extra protection around risky parts"
+  paraphrase: "Parts documented as dangerous functionality or risky components get added containment, such as sandboxing, encapsulation, containers or network isolation, to hinder lateral movement."
+  question: "What isolation surrounds each documented dangerous or risky part?"
+  look_for:
+    - "Sandbox or container configuration"
+    - "Network segmentation rules"
+    - "Mapping from the risky list to isolation"
+  gap_signs:
+    - "Risky library runs with full application privileges"
+    - "Isolation applies to none of the listed parts"
+  reviewer_role: "software architect"
+- id: V15.3.1
+  title: "Return only required fields"
+  paraphrase: "The application returns only the needed subset of a data object's fields, not entire objects that carry fields users must not see."
+  question: "Do responses contain only the fields the consumer needs?"
+  look_for:
+    - "Response schemas or serializers with explicit field lists"
+    - "Sample API responses compared to the model"
+    - "Tests on hidden fields"
+  gap_signs:
+    - "Whole database object serialised to the client"
+    - "Internal fields such as password hashes in responses"
+  reviewer_role: "application security engineer"
+  context: [guards_tested]
+- id: V15.3.2
+  title: "Backend calls do not follow redirects"
+  paraphrase: "When the backend calls external URLs, it must not follow redirects unless that is intended behaviour."
+  question: "Is redirect following disabled in outbound HTTP clients except where intended?"
+  look_for:
+    - "HTTP client configuration"
+    - "Test with an endpoint that redirects to an internal address"
+    - "List of intended redirect cases"
+  gap_signs:
+    - "Client follows redirects by default for user-supplied URLs"
+    - "Redirect to internal host succeeds"
+  reviewer_role: "application security engineer"
+  context: [guards_tested]
+- id: V15.3.3
+  title: "Mass assignment protection"
+  paraphrase: "Each controller and action restricts which fields may be set, so no field can be inserted or updated unless intended for that action."
+  question: "Does each write action bind only an explicit set of fields?"
+  look_for:
+    - "Field allowlists or DTOs per action"
+    - "Test submitting an extra field such as role"
+    - "Framework binding configuration"
+  gap_signs:
+    - "Request body bound directly to a model"
+    - "Privileged attribute modifiable through an update call"
+  reviewer_role: "application security engineer"
+  context: [validation_tests, guards_tested]
+- id: V15.3.4
+  title: "Correct original client IP handling"
+  paraphrase: "Proxies and middleware must pass on the user's real IP using trusted fields users cannot forge, and the application and server use it for logs and decisions such as rate limiting, accepting that it may itself be imperfect."
+  question: "Which header carries the client IP, who sets it, and is it trusted only from known proxies?"
+  look_for:
+    - "Trusted proxy configuration"
+    - "Test forging a forwarding header"
+    - "Rate limiter and log source of IP"
+  gap_signs:
+    - "Client-supplied X-Forwarded-For trusted directly"
+    - "Logs record proxy address instead of client"
+  reviewer_role: "platform or DevOps engineer"
+  context: [logging_tests]
+- id: V15.3.5
+  title: "Strict typing and comparisons"
+  paraphrase: "The code must confirm variable types explicitly and use strict equality, avoiding type juggling or confusion based on assumed types."
+  question: "Does the code check types explicitly and use strict comparison for security decisions?"
+  look_for:
+    - "Strict equality use in auth and validation code"
+    - "Type validation of inputs"
+    - "Linter rules enforcing strict comparisons"
+  gap_signs:
+    - "Loose comparison on tokens or hashes"
+    - "Input assumed numeric without check"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V15.3.6
+  title: "Prototype pollution prevention"
+  paraphrase: "JavaScript code must be structured so prototype pollution cannot happen, e.g. holding dynamic keys in a Map or Set instead of plain object literals."
+  question: "Does JavaScript code avoid merging untrusted keys into plain objects?"
+  look_for:
+    - "Use of Map or Set or null-prototype objects for dynamic keys"
+    - "Safe merge utilities"
+    - "Test with __proto__ payload"
+  gap_signs:
+    - "Recursive merge of request body into plain objects"
+    - "Vulnerable library version with known pollution"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V15.3.7
+  title: "HTTP parameter pollution defences"
+  paraphrase: "The application defends against duplicated or mixed-source request parameters, especially when its framework merges query, body, cookie and header values."
+  question: "How does the application handle repeated parameters and parameters from different sources?"
+  look_for:
+    - "Framework parameter-source configuration"
+    - "Test with duplicate parameters"
+    - "Explicit source-specific reads"
+  gap_signs:
+    - "Duplicate parameter changes behaviour unexpectedly"
+    - "Query value overrides body value silently"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V15.4.1
+  title: "Thread-safe shared objects"
+  paraphrase: "Caches, files and in-memory state that several threads touch are handled through thread-safe types and synchronization primitives such as locks or semaphores."
+  question: "How are shared mutable objects protected against concurrent access?"
+  look_for:
+    - "Use of concurrent collections or locks around shared state"
+    - "Concurrency test or race detector output"
+    - "Review of cache implementations"
+  gap_signs:
+    - "Plain map mutated by several threads"
+    - "Shared file written without coordination"
+  reviewer_role: "application security engineer"
+- id: V15.4.2
+  title: "Atomic check and use"
+  paraphrase: "Verifying what state a resource is in (present, permitted) and then acting on that result has to occur as one indivisible step, so another actor cannot change things in between (a TOCTOU race)."
+  question: "Are existence or permission checks and the dependent action done atomically?"
+  look_for:
+    - "Atomic file open or database conditional update"
+    - "Code review of check-then-act patterns"
+    - "Race test"
+  gap_signs:
+    - "Existence check followed by separate open"
+    - "Access check separate from the grant it protects"
+  reviewer_role: "application security engineer"
+  context: [guards_tested]
+- id: V15.4.3
+  title: "Consistent, encapsulated locking"
+  paraphrase: "Locking must be applied consistently so threads neither deadlock nor retry forever, and lock logic stays within the resource's own code so outside classes cannot alter it."
+  question: "Is lock usage consistent with a defined ordering, and are locks private to the owning code?"
+  look_for:
+    - "Lock ordering rules"
+    - "Private lock fields"
+    - "Timeouts on lock acquisition"
+  gap_signs:
+    - "Locks exposed publicly"
+    - "Inconsistent lock order across code paths"
+  reviewer_role: "application security engineer"
+- id: V15.4.4
+  title: "Fair resource allocation"
+  paraphrase: "Allocation policies guard against starving threads: access to resources is shared fairly, for instance via thread pools, so low-priority threads still advance within a sensible time."
+  question: "Do allocation policies ensure that lower-priority work still runs within reasonable time?"
+  look_for:
+    - "Thread pool configuration"
+    - "Priority and queue policy"
+    - "Load test showing no starvation"
+  gap_signs:
+    - "One workload monopolises the pool"
+    - "Unbounded thread creation"
+  reviewer_role: "application security engineer"

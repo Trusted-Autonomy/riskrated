@@ -1,0 +1,156 @@
+- id: V12.1.1
+  title: "Supported TLS versions"
+  paraphrase: "Only current recommended TLS versions, such as 1.2 and 1.3, are enabled, and the newest one takes preference."
+  question: "Which TLS versions do endpoints accept, and is the newest preferred?"
+  look_for:
+    - "TLS scan results per endpoint"
+    - "Server and load balancer protocol configuration"
+    - "Preference ordering"
+  gap_signs:
+    - "TLS 1.0 or 1.1 or SSL enabled"
+    - "TLS 1.3 available but not preferred"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V12.1.2
+  title: "Recommended cipher suites"
+  paraphrase: "Enable only recommended cipher suites and prefer the strongest; at level 3, offer only suites that give forward secrecy."
+  question: "Are only recommended suites enabled with strongest preferred, and forward secrecy only at level 3?"
+  look_for:
+    - "Cipher suite list in server configuration"
+    - "Scan showing suite order"
+    - "Forward secrecy check for level 3 systems"
+  gap_signs:
+    - "Weak or export suites enabled"
+    - "Non-forward-secret suites accepted at level 3"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V12.1.3
+  title: "mTLS client certificate trust"
+  paraphrase: "Client certificates presented over mutual TLS are confirmed trusted before the identity inside is used for authentication or authorization."
+  question: "Is client certificate trust validated before its identity is used for access decisions?"
+  look_for:
+    - "Trust store and chain validation configuration"
+    - "Code mapping certificate identity to a principal after validation"
+    - "Test using an untrusted certificate"
+  gap_signs:
+    - "Identity read from certificate without chain validation"
+    - "Any CA accepted for client certificates"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, crypto_tests]
+- id: V12.1.4
+  title: "Certificate revocation"
+  paraphrase: "Proper revocation checking, for example OCSP stapling, is turned on and configured."
+  question: "Is revocation checking such as OCSP stapling enabled and working?"
+  look_for:
+    - "Server configuration enabling stapling"
+    - "Scan showing a stapled response"
+    - "Renewal and revocation procedure"
+  gap_signs:
+    - "No revocation mechanism configured"
+    - "Stapling enabled but responses stale or missing"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V12.1.5
+  title: "Encrypted Client Hello"
+  paraphrase: "Encrypted Client Hello is enabled in TLS settings so metadata like the Server Name Indication stays hidden during the handshake."
+  question: "Is ECH enabled and effective in the TLS configuration?"
+  look_for:
+    - "TLS server or CDN configuration enabling ECH"
+    - "DNS records advertising ECH keys"
+    - "Handshake capture showing hidden SNI"
+  gap_signs:
+    - "ECH not enabled"
+    - "SNI visible in handshake"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V12.2.1
+  title: "TLS for external HTTP services"
+  paraphrase: "All client connections to HTTP-based services exposed externally use TLS, with no downgrade to plain or insecure communication."
+  question: "Do all external HTTP endpoints require TLS with no plaintext fallback?"
+  look_for:
+    - "Redirect or HSTS configuration"
+    - "Scan of port 80 and other listeners"
+    - "Client configuration refusing plain HTTP"
+  gap_signs:
+    - "Plain HTTP serves content"
+    - "Fallback path to unencrypted transport"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V12.2.2
+  title: "Publicly trusted certificates"
+  paraphrase: "Externally exposed services present TLS certificates issued by publicly trusted authorities."
+  question: "Do external endpoints serve certificates chained to a public trusted CA?"
+  look_for:
+    - "Certificate chain from each endpoint"
+    - "Certificate inventory with issuer"
+    - "Expiry monitoring"
+  gap_signs:
+    - "Self-signed certificate on a public endpoint"
+    - "Expired or untrusted chain"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V12.3.1
+  title: "Encrypted connections everywhere"
+  paraphrase: "Every connection into or out of the application is protected by encryption, TLS for instance, whether it reaches monitoring, admin tools, SSH or other remote access, middleware, a database, a mainframe, a partner, or an external API, and never degrades to plaintext."
+  question: "Is every connection to and from the application encrypted without a plaintext fallback?"
+  look_for:
+    - "Connection inventory by protocol"
+    - "Database and middleware client TLS settings"
+    - "Network capture or scan of listening ports"
+  gap_signs:
+    - "Database connection without TLS"
+    - "Management interface over plain protocol"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V12.3.2
+  title: "TLS client certificate validation"
+  paraphrase: "TLS clients check the certificate a server presents before communicating with it."
+  question: "Do client libraries verify server certificates, including chain and hostname?"
+  look_for:
+    - "Client TLS configuration with verification on"
+    - "Search for disabled verification flags"
+    - "Test connecting to a server with a bad certificate"
+  gap_signs:
+    - "Certificate verification disabled in code"
+    - "Hostname not checked"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V12.3.3
+  title: "Encrypted internal HTTP traffic"
+  paraphrase: "Connections between internal HTTP-based services use TLS or another suitable transport encryption, with no fallback to insecure transport."
+  question: "Is internal service-to-service HTTP traffic encrypted without downgrade?"
+  look_for:
+    - "Service configurations using HTTPS or mesh encryption"
+    - "Network policy or capture"
+    - "Absence of plain HTTP listeners"
+  gap_signs:
+    - "Internal services talk over plain HTTP"
+    - "Fallback to unencrypted transport allowed"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V12.3.4
+  title: "Trusted internal certificates"
+  paraphrase: "Internal TLS connections use trusted certificates, and where internal or self-signed ones are used, consumers trust only the specific internal CAs or specific self-signed certificates."
+  question: "Do consuming services trust only named internal CAs or certificates rather than broad stores?"
+  look_for:
+    - "Trust store configuration of each service"
+    - "List of internal CAs and pinned certificates"
+    - "Test with certificate from another CA"
+  gap_signs:
+    - "Verification disabled to accept self-signed certificates"
+    - "Entire public trust store plus unknown internal CAs"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V12.3.5
+  title: "Strong internal service authentication"
+  paraphrase: "Internal service-to-service communication authenticates each endpoint strongly, such as with TLS client authentication on a public-key infrastructure and replay-resistant mechanisms; a service mesh can ease certificate handling in microservice setups."
+  question: "Does each internal service verify its peer using strong, replay-resistant authentication?"
+  look_for:
+    - "mTLS or equivalent configuration between services"
+    - "Certificate issuance and rotation setup"
+    - "Test calling a service without a valid credential"
+  gap_signs:
+    - "Services trust any caller on the internal network"
+    - "Shared static secret used for service identity"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, crypto_tests]

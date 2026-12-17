@@ -1,0 +1,150 @@
+- id: V17.1.1
+  title: "TURN destination address restrictions"
+  paraphrase: "The TURN relay refuses to forward traffic to IPv4 or IPv6 addresses reserved for special purposes, such as internal networks, broadcast and loopback."
+  question: "Does the TURN configuration deny peer addresses in private, loopback, link-local and broadcast ranges for both IP versions?"
+  look_for:
+    - "TURN server configuration with denied peer address ranges"
+    - "A test requesting relay to 127.0.0.1, RFC 1918 and IPv6 loopback addresses"
+    - "Network firewall rules limiting TURN server egress"
+  gap_signs:
+    - "TURN relays to internal hosts or metadata addresses"
+    - "Only IPv4 ranges are blocked"
+  reviewer_role: "network security engineer"
+- id: V17.1.2
+  title: "TURN port exhaustion resistance"
+  paraphrase: "The TURN service stays usable when legitimate users try to allocate very many ports, so resource exhaustion is not possible."
+  question: "What per-user allocation or quota limits does the TURN server apply, and were they tested with many requests?"
+  look_for:
+    - "Per-user allocation and quota settings in TURN configuration"
+    - "Load test results opening many allocations from one account"
+    - "Monitoring for port-range utilization"
+  gap_signs:
+    - "No limit on allocations per credential"
+    - "A single user can consume the whole relay port range"
+  reviewer_role: "network security engineer"
+- id: V17.2.1
+  title: "DTLS certificate key protection"
+  paraphrase: "The private key behind the DTLS certificate is handled and protected following the organisation's written cryptographic key management policy."
+  question: "Where is the DTLS key stored and rotated, and does that match the key management policy?"
+  look_for:
+    - "Key management policy sections covering DTLS certificates"
+    - "Storage location and access permissions of the key"
+    - "Rotation or regeneration records for the certificate"
+  gap_signs:
+    - "DTLS key stored in plain text in a shared repository or image"
+    - "The key policy does not cover media server certificates"
+  reviewer_role: "security architect"
+  context: [crypto_tests, security_policy]
+- id: V17.2.2
+  title: "Approved DTLS suites and SRTP profile"
+  paraphrase: "Media server settings must offer only vetted DTLS cipher suites, plus a strong protection profile for the DTLS-SRTP key negotiation that secures media."
+  question: "Which DTLS cipher suites and SRTP protection profiles does the media server offer, and are they all on the approved list?"
+  look_for:
+    - "Media server TLS and SRTP profile configuration"
+    - "Handshake scan output listing negotiated suites"
+    - "The organisation's approved cipher suite list"
+  gap_signs:
+    - "Weak or null SRTP protection profiles are enabled"
+    - "Deprecated DTLS suites are still negotiable"
+  reviewer_role: "security architect"
+  context: [crypto_tests]
+- id: V17.2.3
+  title: "SRTP authentication at media server"
+  paraphrase: "The media server checks SRTP authentication, so that injected RTP packets cannot cause denial of service or add audio or video into existing streams."
+  question: "Does the media server verify SRTP authentication tags and discard packets failing the check?"
+  look_for:
+    - "Server configuration enabling SRTP authentication"
+    - "Test sending forged RTP packets to an active session"
+    - "Media server version and its relevant security settings"
+  gap_signs:
+    - "Unauthenticated RTP is accepted on a session"
+    - "Injected packets appear in the live media stream"
+  reviewer_role: "network security engineer"
+  context: [crypto_tests]
+- id: V17.2.4
+  title: "Malformed SRTP packet tolerance"
+  paraphrase: "The media server keeps handling incoming media when malformed SRTP packets arrive."
+  question: "Was the media server fuzzed or tested with malformed SRTP packets, and did it keep serving other media?"
+  look_for:
+    - "Fuzzing or malformed-packet test reports"
+    - "Server logs showing dropped bad packets without crashes"
+    - "Patch status for known SRTP parsing flaws"
+  gap_signs:
+    - "A malformed packet crashes or stalls the media process"
+    - "No malformed-input testing has been done"
+  reviewer_role: "network security engineer"
+- id: V17.2.5
+  title: "Media server flood resilience"
+  paraphrase: "During a flood of SRTP packets from legitimate users, the media server continues to process incoming media traffic."
+  question: "Has load or flood testing shown that media processing continues under a surge of valid SRTP traffic?"
+  look_for:
+    - "Load test reports with packet rates above normal peak"
+    - "Rate limiting or resource isolation settings in the media server"
+    - "Monitoring graphs from the test period"
+  gap_signs:
+    - "Media quality or processing collapses during bursts of valid traffic"
+    - "Capacity limits are unknown"
+  reviewer_role: "network security engineer"
+- id: V17.2.6
+  title: "DTLS ClientHello race condition"
+  paraphrase: "The media server is not affected by the DTLS 'ClientHello' race condition, established either by checking whether the product is publicly known as vulnerable or by running the race test."
+  question: "Is there evidence the media server version is not vulnerable to the DTLS ClientHello race, from vendor advisories or a test run?"
+  look_for:
+    - "Media server version compared against public advisories"
+    - "Results of a ClientHello race condition test"
+    - "Patch records for the DTLS library"
+  gap_signs:
+    - "Version is listed as vulnerable and not patched"
+    - "No check or test was performed"
+  reviewer_role: "network security engineer"
+  context: [crypto_tests]
+- id: V17.2.7
+  title: "Recording path flood resilience"
+  paraphrase: "Any audio or video recording component tied to the media server keeps processing incoming media during a flood of SRTP packets from legitimate users."
+  question: "Was the recording component included in flood testing, and did it keep ingesting media?"
+  look_for:
+    - "Flood test results covering the recording pipeline"
+    - "Recorder resource limits and buffering settings"
+    - "Recording completeness checks after a high-load test"
+  gap_signs:
+    - "Recordings lose segments or the recorder stops under load"
+    - "Only live media was load tested, not recording"
+  reviewer_role: "network security engineer"
+- id: V17.2.8
+  title: "DTLS fingerprint check against SDP"
+  paraphrase: "The DTLS certificate is compared with the fingerprint in the SDP, and the media stream is ended if they differ, confirming the stream's authenticity."
+  question: "Does the media server verify the DTLS certificate fingerprint against the SDP attribute and terminate on mismatch?"
+  look_for:
+    - "Media server code or configuration performing fingerprint verification"
+    - "A test presenting a certificate not matching the SDP fingerprint"
+    - "Logs showing session termination on mismatch"
+  gap_signs:
+    - "Sessions continue when the fingerprint differs"
+    - "Fingerprint check is disabled in configuration"
+  reviewer_role: "network security engineer"
+  context: [crypto_tests]
+- id: V17.3.1
+  title: "Signaling flood handling"
+  paraphrase: "Signaling must stay available to genuine users when it is flooded with messages; rate limits applied to signaling traffic are the expected way to achieve that."
+  question: "What signaling-level rate limits exist, and does a flood test show legitimate messages still served?"
+  look_for:
+    - "Rate limit configuration for signaling connections and messages"
+    - "Flood test results with legitimate clients active"
+    - "Per-client throttling code"
+  gap_signs:
+    - "No rate limiting on signaling messages"
+    - "A single client can stall signaling for others"
+  reviewer_role: "network security engineer"
+- id: V17.3.2
+  title: "Malformed signaling message tolerance"
+  paraphrase: "The signaling server carries on serving legitimate messages when it receives malformed signaling that could trigger denial of service, using input validation, safe integer handling, buffer overflow prevention and robust error handling."
+  question: "Does the signaling server validate message structure and survive malformed or oversized messages without failing?"
+  look_for:
+    - "Message schema validation code"
+    - "Fuzzing or malformed message test results"
+    - "Error handling that isolates a bad message to its connection"
+  gap_signs:
+    - "A malformed message crashes the server process"
+    - "Message lengths and numeric fields are used without bounds checks"
+  reviewer_role: "network security engineer"
+  context: [validation_tests]

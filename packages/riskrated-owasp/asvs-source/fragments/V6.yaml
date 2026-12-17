@@ -1,0 +1,564 @@
+- id: V6.1.1
+  title: "Documented anti-automation defences"
+  paraphrase: "The application's documentation must describe how throttling, bot resistance and adaptive responses are set up to counter credential stuffing and password guessing. It must also show how those settings avoid letting an attacker deliberately lock out genuine users."
+  question: "Does the security documentation describe the throttling, anti-automation and adaptive settings against credential stuffing and brute force, and explain how lockout abuse is avoided?"
+  look_for:
+    - "Authentication design document with the thresholds and delays for failed logins"
+    - "Description of anti-automation or adaptive measures and their configuration values"
+    - "Written reasoning on how an attacker is stopped from locking out a victim's account"
+  gap_signs:
+    - "No document states concrete throttling or lockout parameters"
+    - "Lockout behaviour is described but denial of service against real users is not considered"
+  reviewer_role: "application security engineer"
+  context: [security_policy, auth_tests]
+- id: V6.1.2
+  title: "Documented banned password terms"
+  paraphrase: "A list of words specific to the organisation and system, such as company names, product names, codenames, and team or role names, must be written down so that passwords built from them can be refused."
+  question: "Is there a documented list of context-specific terms (including variations) that must not appear in passwords?"
+  look_for:
+    - "A maintained list of organisation, product, project and department terms for password refusal"
+    - "Policy text saying who owns and updates the list"
+  gap_signs:
+    - "Only a generic common-password list exists, with nothing tailored to the organisation"
+    - "The list is mentioned but has no owner or has never been updated"
+  reviewer_role: "application security engineer"
+  context: [security_policy]
+- id: V6.1.3
+  title: "Documented authentication pathways"
+  paraphrase: "When users can sign in by more than one route, every route must be recorded, along with the security controls and the authentication strength that all of them are expected to enforce equally."
+  question: "Does the documentation enumerate every sign-in route and state the controls and strength each one must enforce?"
+  look_for:
+    - "Inventory of login routes such as web form, API, mobile, SSO and recovery flows"
+    - "A matrix mapping each route to its required factors and controls"
+  gap_signs:
+    - "Routes are listed but expected strength per route is not stated"
+    - "Newer routes such as a mobile API are absent from the design documents"
+  reviewer_role: "application security architect"
+  context: [security_policy]
+- id: V6.2.1
+  title: "Minimum password length"
+  paraphrase: "A password a user picks must contain 8 characters or more; setting the floor at 15 is strongly advised."
+  question: "What minimum length does the server enforce on user-chosen passwords, and is it at least 8 (preferably 15)?"
+  look_for:
+    - "Server-side password policy configuration or validation code showing the minimum length"
+    - "A test submitting a too-short password and being rejected"
+  gap_signs:
+    - "Minimum length is under 8 characters or is only checked in the browser"
+    - "No length limit is enforced at registration or reset"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.2.2
+  title: "User-initiated password change"
+  paraphrase: "Users must be able to change their own password."
+  question: "Can an authenticated user change their password through an available function?"
+  look_for:
+    - "A password change screen or endpoint reachable from the account area"
+    - "A test or walkthrough showing a successful change and login with the new password"
+  gap_signs:
+    - "Changing a password is only possible via support staff or full account recovery"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.2.3
+  title: "Old and new password for change"
+  paraphrase: "The password change function should ask for both the password currently in use and the replacement password before it applies the change."
+  question: "Does the change-password handler reject requests that lack a correct current password or a new password?"
+  look_for:
+    - "Handler code verifying the existing password before updating"
+    - "A negative test with a wrong or missing current password"
+  gap_signs:
+    - "A valid session alone is enough to set a new password"
+    - "The current password field is present but never verified server-side"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.2.4
+  title: "Common password screening"
+  paraphrase: "Whenever a password is set at sign-up or changed, it is compared against a list of at least the 3000 most common passwords, restricted to those that would satisfy the application's own policy such as its length rule."
+  question: "Is a common-password list of at least 3000 entries, filtered by the local policy, applied on registration and password change?"
+  look_for:
+    - "The common password list and its size"
+    - "Validation code applying the list in both registration and change flows"
+    - "A test that a well-known password is refused"
+  gap_signs:
+    - "The list is shorter than 3000 entries or includes only entries too short for the policy"
+    - "Screening runs at registration but not on password change"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, validation_tests]
+- id: V6.2.5
+  title: "No composition rules"
+  paraphrase: "Any mix of characters must be acceptable in a password. The application must not demand particular counts of capitals, lowercase letters, digits or symbols, and must not forbid character types."
+  question: "Does the password policy avoid character-class requirements and restrictions?"
+  look_for:
+    - "Password validation code and error messages"
+    - "A test accepting a long all-lowercase passphrase and one with unusual symbols"
+  gap_signs:
+    - "Users are told to include a digit, symbol or capital letter"
+    - "Certain characters such as spaces or symbols are rejected"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.2.6
+  title: "Masked password entry"
+  paraphrase: "Fields where passwords are typed must hide the text using the password input type. A temporary option to reveal the whole entry or the latest typed character is acceptable."
+  question: "Do all password inputs use the masked password input type, with any reveal option being temporary?"
+  look_for:
+    - "Markup or templates for login, registration and change forms"
+    - "Any show-password toggle implementation"
+  gap_signs:
+    - "A password is entered into a plain text input"
+    - "A reveal toggle leaves the password permanently visible"
+  reviewer_role: "front-end security reviewer"
+- id: V6.2.7
+  title: "Paste and password managers allowed"
+  paraphrase: "Users must be allowed to paste into password fields and to use browser-provided helpers and third-party password managers."
+  question: "Do the password fields permit pasting and autofill from password managers?"
+  look_for:
+    - "Front-end code with no paste-blocking handlers on password fields"
+    - "Form markup with correct autocomplete attributes"
+  gap_signs:
+    - "Scripts cancel paste events on password inputs"
+    - "Autofill is disabled on login or password-change forms"
+  reviewer_role: "front-end security reviewer"
+- id: V6.2.8
+  title: "Password verified unaltered"
+  paraphrase: "The login check must use the password exactly as the user typed it, without trimming, truncating or changing its letter case beforehand."
+  question: "Does the server compare the submitted password without any transformation such as truncation or case folding?"
+  look_for:
+    - "Login and hashing code path between request and hash comparison"
+    - "A test showing a password differing only in case or a trailing part fails"
+  gap_signs:
+    - "Passwords are lowercased or trimmed before hashing"
+    - "A hashing function silently cuts the input at a fixed length"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, crypto_tests]
+- id: V6.2.9
+  title: "Long passwords supported"
+  paraphrase: "Passwords of 64 characters or more must be accepted by the application."
+  question: "Does the application accept and correctly verify a password of at least 64 characters?"
+  look_for:
+    - "Maximum length setting in validation and database schema"
+    - "A test registering and logging in with a 64-character or longer password"
+  gap_signs:
+    - "An upper limit below 64 characters exists"
+    - "Long passwords are accepted but later truncated in storage"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.2.10
+  title: "No periodic password expiry"
+  paraphrase: "A password stays usable until there is evidence it was exposed or the user chooses to change it. The system must not force users to change passwords on a schedule."
+  question: "Is there no time-based forced password rotation, with resets triggered only by compromise or user choice?"
+  look_for:
+    - "Password policy configuration with no expiry interval"
+    - "Account schema without a password-expires-at value driving forced change"
+  gap_signs:
+    - "Users are prompted to change passwords every set number of days"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.2.11
+  title: "Context words applied to passwords"
+  paraphrase: "The written list of organisation-specific terms must be put to work, so that passwords easy to guess from that context are refused when they are created."
+  question: "Is the documented context-word list enforced when passwords are set?"
+  look_for:
+    - "Validation code loading the context-specific list"
+    - "A test where a password built from a listed term is rejected"
+  gap_signs:
+    - "The list exists on paper but password validation never consults it"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, validation_tests]
+- id: V6.2.12
+  title: "Breached password screening"
+  paraphrase: "At registration and on every password change, the submitted password is compared against a collection of passwords known to have been breached."
+  question: "Is a breached-password dataset or service checked in both registration and password change?"
+  look_for:
+    - "Integration with a breach corpus or locally maintained hashed list"
+    - "Test showing a known breached password is rejected"
+  gap_signs:
+    - "No breach check exists"
+    - "The check only runs at registration, not at change"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.3.1
+  title: "Brute-force defences implemented"
+  paraphrase: "The measures against credential stuffing and password guessing must actually exist in the product and match what the security documentation says about them."
+  question: "Does the implemented throttling and anti-automation match the documented design?"
+  look_for:
+    - "Rate limiting or lockout code and its configuration values"
+    - "A test sending repeated failed logins and observing the defined response"
+    - "Comparison of the settings against the documented thresholds"
+  gap_signs:
+    - "Repeated failed logins are never slowed or blocked"
+    - "Deployed thresholds differ from the documented ones"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, guards_tested]
+- id: V6.3.2
+  title: "No default accounts"
+  paraphrase: "Built-in accounts with well-known names such as root, admin or sa must either not exist or be turned off."
+  question: "Are predefined privileged accounts absent or disabled in every environment?"
+  look_for:
+    - "User table export or seed scripts showing no default admin accounts"
+    - "Deployment configuration disabling vendor default logins"
+  gap_signs:
+    - "Seed data creates an admin user with a known password"
+    - "A default account is active in production"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.3.3
+  title: "Multiple factors required"
+  paraphrase: "Access must require either true multi-factor authentication or a combination of separate single-factor mechanisms. At L3 one factor has to be hardware-based, resist phishing and impersonation, and need a deliberate user action such as pressing a button on a FIDO key or phone. Any relaxation needs a written rationale and compensating controls."
+  question: "Does sign-in need more than one factor, and at L3 a phishing-resistant hardware factor with user presence, or a documented exception?"
+  look_for:
+    - "Login flow showing the second factor enforced server-side"
+    - "Configuration for hardware authenticators such as FIDO2 where L3 applies"
+    - "Recorded exception with mitigating controls if any factor is relaxed"
+  gap_signs:
+    - "A password alone grants access"
+    - "Second factor can be skipped by choice of route or by user setting"
+    - "L3 system accepts only software or SMS second factors without a recorded exception"
+  reviewer_role: "application security architect"
+  context: [auth_tests]
+- id: V6.3.4
+  title: "No undocumented login pathways"
+  paraphrase: "Where several ways to authenticate exist, none may be missing from the documentation, and each must apply the same controls and authentication strength."
+  question: "Is every authentication pathway in the code documented and enforcing equivalent controls?"
+  look_for:
+    - "Route listing of all endpoints that establish a session or token"
+    - "Comparison of each route's factor and throttling enforcement"
+  gap_signs:
+    - "A legacy or API login skips the second factor"
+    - "An endpoint issues sessions but is not in the design documents"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, guards_tested]
+- id: V6.3.5
+  title: "Suspicious sign-in notifications"
+  paraphrase: "Users receive a notice about odd authentication events, whether successful or not. Examples are logins from unusual places or clients, only part of the factors passing, a login after long inactivity, or success following many failures."
+  question: "Are users notified of suspicious sign-in attempts according to defined triggers?"
+  look_for:
+    - "Detection rules for unusual location, client, inactivity or failure-then-success"
+    - "Notification templates and a test or log of a sent notice"
+  gap_signs:
+    - "No notification is sent for atypical sign-ins"
+    - "Only failed attempts are reported while suspicious successes are silent"
+  reviewer_role: "application security engineer"
+  context: [logging_tests, auth_tests]
+- id: V6.3.6
+  title: "Email not an authentication factor"
+  paraphrase: "Email must not serve as a sign-in factor, either alone or as one of several factors."
+  question: "Is email-delivered content never used as a login factor?"
+  look_for:
+    - "List of supported factors in the authentication configuration"
+    - "Login flow review for emailed codes or links used to authenticate"
+  gap_signs:
+    - "Emailed one-time codes or magic links act as a second factor"
+    - "Passwordless login by emailed link is available"
+  reviewer_role: "application security architect"
+  context: [auth_tests]
+- id: V6.3.7
+  title: "Notices on credential changes"
+  paraphrase: "Users are informed whenever their authentication details are altered, for example after a credential reset or a change of username or email address."
+  question: "Is a notification sent after resets and after changes to username or email?"
+  look_for:
+    - "Code triggering a message on reset, username change and email change"
+    - "Sample notification and a test showing it is sent"
+  gap_signs:
+    - "Credential resets complete silently"
+    - "Email address changes notify only the new address, not the old one"
+  reviewer_role: "application security engineer"
+  context: [logging_tests, auth_tests]
+- id: V6.3.8
+  title: "No account enumeration"
+  paraphrase: "Attackers must not be able to tell whether an account exists from login failures, whether through message text, status codes or timing differences. Registration and forgotten-password flows need the same protection."
+  question: "Do login, registration and password reset respond identically for existing and non-existing accounts?"
+  look_for:
+    - "Responses for unknown and known users compared in login, registration and reset"
+    - "Timing tests or constant-time handling in the login path"
+  gap_signs:
+    - "Error says the user is unknown versus the password is wrong"
+    - "Reset or registration reveals that an email is registered"
+    - "Measurable response time difference for existing users"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.4.1
+  title: "Safe initial secrets"
+  paraphrase: "Initial passwords or activation codes that the system generates must come from secure randomness, follow the password policy, and expire soon or after first use. They must never be allowed to remain as the user's lasting password."
+  question: "Are generated initial passwords and activation codes random, policy-compliant, short-lived, and forced to be replaced?"
+  look_for:
+    - "Generation code using a secure random source"
+    - "Expiry setting and forced change at first login"
+  gap_signs:
+    - "Initial passwords are predictable or shared across users"
+    - "An initial password never expires and can be kept permanently"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests, auth_tests]
+- id: V6.4.2
+  title: "No hints or secret questions"
+  paraphrase: "Password hints and knowledge-based questions, often called secret questions, must not exist anywhere in the application."
+  question: "Are password hints and security questions absent from registration, login and recovery?"
+  look_for:
+    - "Registration and recovery screens and database schema fields"
+    - "Recovery flow description"
+  gap_signs:
+    - "Users choose a security question such as a mother's maiden name"
+    - "A password hint field is stored or displayed"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.4.3
+  title: "Forgotten password reset"
+  paraphrase: "A sound procedure for resetting a forgotten password must be in place, and it must not allow bypass of any multi-factor authentication the account has enabled."
+  question: "Does the reset flow keep enforcing enabled MFA and avoid weak shortcuts?"
+  look_for:
+    - "Reset flow design and code, including token handling"
+    - "Test of resetting a password on an MFA-enabled account"
+  gap_signs:
+    - "Completing a reset logs the user in without the second factor"
+    - "Reset links remain valid indefinitely or can be reused"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.4.4
+  title: "Identity proofing for lost factors"
+  paraphrase: "If someone loses a multi-factor authentication factor, the identity checks performed before issuing a replacement must be as strong as those done at enrollment."
+  question: "Does the lost-factor recovery process verify identity at the same level as initial enrollment?"
+  look_for:
+    - "Recovery procedure comparing proofing steps to enrollment steps"
+    - "Support runbook or code path for factor replacement"
+  gap_signs:
+    - "Factor can be reset with only an email link while enrollment needed stronger proof"
+    - "Support staff can swap factors without identity checks"
+  reviewer_role: "application security architect"
+  context: [auth_tests]
+- id: V6.4.5
+  title: "Advance renewal reminders"
+  paraphrase: "For authentication mechanisms that expire, instructions for renewal go out early enough for the user to finish before the old one lapses, using automatic reminders where needed."
+  question: "Are renewal instructions sent with sufficient lead time before expiring authenticators lapse?"
+  look_for:
+    - "Reminder schedule or job for expiring credentials or certificates"
+    - "Sample reminder message and lead time setting"
+  gap_signs:
+    - "Users learn of expiry only after access is lost"
+    - "No automated reminder exists for expiring authenticators"
+  reviewer_role: "application security engineer"
+- id: V6.4.6
+  title: "Admin-triggered reset only"
+  paraphrase: "Administrators may start a password reset for a user but must not be able to set or pick the user's password, so no administrator ever learns it."
+  question: "Can administrators only initiate a reset, never set the user's password directly?"
+  look_for:
+    - "Admin interface and API for user credential management"
+    - "Reset flow where the user chooses the new secret"
+  gap_signs:
+    - "An admin form sets a password for the user"
+    - "Admin-initiated resets email or display a plaintext password"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, access_control_tests]
+- id: V6.5.1
+  title: "Single-use factor codes"
+  paraphrase: "Backup lookup secrets, out-of-band requests or codes, and TOTPs each work for a single successful authentication; a second use must fail."
+  question: "Is each lookup secret, out-of-band code and TOTP invalidated after first successful use?"
+  look_for:
+    - "Verification code marking used secrets or recording the last accepted TOTP step"
+    - "A replay test reusing a code that already worked"
+  gap_signs:
+    - "The same TOTP is accepted twice within its window"
+    - "Used recovery codes remain valid"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.5.2
+  title: "Hashed lookup secret storage"
+  paraphrase: "When the backend keeps lookup secrets holding under 112 bits of entropy (equal to 19 random letters-and-digits or 34 random decimal digits), the stored form must be made with an accepted password-hashing scheme and a random 32-bit salt. A secret reaching 112 bits or more is allowed an ordinary hash function."
+  question: "Are low-entropy lookup secrets stored with a salted approved password hash, and are only high-entropy ones stored with a standard hash?"
+  look_for:
+    - "Storage code and schema for recovery or lookup codes"
+    - "Hash algorithm and salt size used per secret length"
+    - "Entropy calculation for generated secrets"
+  gap_signs:
+    - "Short recovery codes stored in plaintext or with a fast unsalted hash"
+    - "Salt shorter than 32 bits or shared across secrets"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V6.5.3
+  title: "CSPRNG for factor secrets"
+  paraphrase: "Lookup secrets, out-of-band codes and TOTP seeds must be produced by a cryptographically secure random number generator so they cannot be predicted."
+  question: "Is a CSPRNG used to generate lookup secrets, out-of-band codes and TOTP seeds?"
+  look_for:
+    - "Generation code calling the platform's secure random API"
+    - "Search results showing no use of general-purpose random functions for these values"
+  gap_signs:
+    - "Codes created using a non-cryptographic random function or time-seeded generator"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V6.5.4
+  title: "Minimum code entropy"
+  paraphrase: "Entropy of 20 bits is the floor for lookup secrets and for codes delivered out of band; roughly 4 random letters or digits, or 6 random digits, achieve that."
+  question: "Is the entropy of each generated lookup secret and out-of-band code at least 20 bits?"
+  look_for:
+    - "Code length and alphabet in generation logic"
+    - "Entropy calculation for the chosen format"
+  gap_signs:
+    - "Codes with fewer than 6 digits or 4 alphanumeric characters"
+    - "Code space is reduced by non-random patterns"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V6.5.5
+  title: "Limited code lifetimes"
+  paraphrase: "Out-of-band requests, codes and tokens, plus TOTPs, expire after a set time. Out-of-band requests last at most 10 minutes and TOTPs at most 30 seconds."
+  question: "Are out-of-band items limited to 10 minutes and TOTPs to 30 seconds?"
+  look_for:
+    - "Expiry configuration for out-of-band codes and TOTP window"
+    - "A test using a code after the lifetime elapsed"
+  gap_signs:
+    - "Out-of-band codes valid for longer than 10 minutes or with no expiry"
+    - "TOTP accepts a window wider than 30 seconds"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.5.6
+  title: "Revocable authentication factors"
+  paraphrase: "It must be possible to cancel any factor, physical devices included, when it goes missing or is stolen."
+  question: "Can users or administrators revoke each factor type after loss or theft?"
+  look_for:
+    - "Revocation function for each factor type in the user or admin interface"
+    - "Test that a revoked factor can no longer authenticate"
+  gap_signs:
+    - "A lost token or device cannot be removed from an account"
+    - "Revocation exists but revoked factors still authenticate"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.5.7
+  title: "Biometrics only as secondary"
+  paraphrase: "Biometric checks may serve only as an additional factor, paired with something the user has or knows, never as the sole means of authentication."
+  question: "Is biometric verification always combined with a possession or knowledge factor?"
+  look_for:
+    - "Authentication configuration listing factor combinations"
+    - "Login flow showing biometric step following or unlocking another factor"
+  gap_signs:
+    - "Biometric match alone grants access"
+  reviewer_role: "application security architect"
+  context: [auth_tests]
+- id: V6.5.8
+  title: "Trusted time for TOTP"
+  paraphrase: "Time-based one-time passwords are validated against a time value from a trusted service, not one the client supplies or another untrusted source."
+  question: "Is TOTP verification based on server-side or trusted time rather than client-provided time?"
+  look_for:
+    - "TOTP verification code showing the time source"
+    - "Server clock synchronisation configuration"
+  gap_signs:
+    - "Request carries a timestamp that is used in validation"
+    - "Server clock is unsynchronised"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, crypto_tests]
+- id: V6.6.1
+  title: "Telephone OTP restrictions"
+  paraphrase: "OTP delivery by voice call or text message is acceptable only to previously validated numbers, next to stronger choices such as TOTP, and with users informed of the risks. At L3 these telephone options are not to be offered."
+  question: "Are phone and SMS OTPs limited to validated numbers with stronger alternatives and risk notice, and absent at L3?"
+  look_for:
+    - "Enrollment flow verifying a number before use for OTP"
+    - "Alternative factor options and the risk text shown to users"
+    - "At L3, configuration showing telephony options removed"
+  gap_signs:
+    - "OTP sent to an unverified number"
+    - "SMS is the only second factor with no warning"
+    - "L3 application still offers SMS or voice codes"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.6.2
+  title: "Out-of-band code binding"
+  paraphrase: "Out-of-band requests, codes and tokens are tied to the specific authentication attempt that created them and cannot be used for an earlier or later attempt."
+  question: "Is each out-of-band code bound to its originating authentication request?"
+  look_for:
+    - "Code storing the request or session identifier it belongs to"
+    - "A test using a code from one login attempt for another"
+  gap_signs:
+    - "A code issued for one login works for a different attempt"
+    - "Codes are looked up by user only, not by request"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.6.3
+  title: "Rate-limited code verification"
+  paraphrase: "Where out-of-band authentication relies on typed codes, throttling must defend it against guessing attacks. Codes carrying 64 bits or more of entropy are a further option."
+  question: "Is attempt rate limiting applied when out-of-band codes are verified?"
+  look_for:
+    - "Rate-limit or attempt-counter configuration on the verification endpoint"
+    - "A test submitting many wrong codes and getting blocked"
+  gap_signs:
+    - "Unlimited guesses are accepted against a short numeric code"
+    - "Limits apply per IP only and are easily sidestepped"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, guards_tested]
+- id: V6.6.4
+  title: "Push bombing protection"
+  paraphrase: "When push notifications approve sign-ins, rate limiting must stop an attacker from flooding a user with requests. Number matching can further reduce this risk."
+  question: "Are push authentication requests rate limited per user?"
+  look_for:
+    - "Limit on push requests per account and time window"
+    - "Number-matching or comparable challenge in the push flow if used"
+  gap_signs:
+    - "Unlimited push prompts can be triggered with a known password"
+    - "Users can approve without any challenge"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, guards_tested]
+- id: V6.7.1
+  title: "Protected verification certificates"
+  paraphrase: "Certificates used to check cryptographic authentication assertions must be kept in a way that prevents them from being modified."
+  question: "Where are assertion-verification certificates stored and who can alter them?"
+  look_for:
+    - "Storage location with write permissions or integrity protection"
+    - "Change-control process for replacing the certificates"
+  gap_signs:
+    - "Certificates sit in a location writable by application users or deployment-wide accounts"
+    - "No integrity check on the trusted certificate set"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V6.7.2
+  title: "Challenge nonce size"
+  paraphrase: "A nonce used as a challenge in cryptographic authentication needs a length of 64 bits minimum, and must be statistically unique or never repeat during the device's life."
+  question: "Are authentication challenge nonces at least 64 bits and generated to be unique?"
+  look_for:
+    - "Nonce generation code, length and random source"
+    - "A test showing nonces are not repeated"
+  gap_signs:
+    - "Nonce shorter than 64 bits"
+    - "Predictable or counter-reset nonces that can repeat"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V6.8.1
+  title: "Identity provider namespacing"
+  paraphrase: "With several identity providers, one provider must not be able to impersonate a user of another through a matching identifier. The usual fix is to identify users by provider ID combined with the user ID at that provider."
+  question: "Are accounts keyed by provider plus provider-specific user ID?"
+  look_for:
+    - "Account schema or linking code using the IdP identifier together with the subject"
+    - "A test where two providers assert the same identifier"
+  gap_signs:
+    - "Users matched across providers by email or username alone"
+    - "A second provider can log in as an existing account"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.8.2
+  title: "Assertion signatures validated"
+  paraphrase: "Digital signatures on authentication assertions, such as JWTs or SAML assertions, must always be present and checked for validity. Unsigned or wrongly signed assertions are refused."
+  question: "Does the application reject assertions with missing or invalid signatures?"
+  look_for:
+    - "Token or assertion validation code and library configuration"
+    - "Tests with an unsigned token and a tampered signature"
+  gap_signs:
+    - "The 'none' algorithm or unsigned assertions are accepted"
+    - "Signature errors are logged but processing continues"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests, auth_tests]
+- id: V6.8.3
+  title: "SAML replay prevention"
+  paraphrase: "Each SAML assertion is processed once only, and cannot be reused during its validity period, which prevents replay."
+  question: "Does the application record processed SAML assertions and reject repeats?"
+  look_for:
+    - "Store of consumed assertion IDs with expiry"
+    - "A replay test submitting the same assertion twice"
+  gap_signs:
+    - "An assertion can be posted repeatedly until it expires"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V6.8.4
+  title: "IdP-reported authentication strength"
+  paraphrase: "If functions rely on a specific strength, method or recency of login from a separate identity provider, the application confirms it from the provider's response, for instance OIDC acr, amr and auth_time claims. Without such data it must follow a documented fallback assuming only the weakest mechanism was used."
+  question: "Does the application check IdP-provided strength and recency claims where needed, with a documented fallback otherwise?"
+  look_for:
+    - "Code checking acr, amr or auth_time claims before sensitive functions"
+    - "Documented fallback assuming single-factor password login"
+  gap_signs:
+    - "Sensitive actions trust that the IdP used MFA without checking"
+    - "No stated assumption when the IdP omits strength information"
+  reviewer_role: "application security architect"
+  context: [auth_tests, security_policy]

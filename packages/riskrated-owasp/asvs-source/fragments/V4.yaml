@@ -1,0 +1,201 @@
+- id: V4.1.1
+  title: "Correct Content-Type with charset"
+  paraphrase: "Every HTTP response with a body carries a Content-Type matching its actual content, with a charset parameter naming a safe encoding for text and XML types."
+  question: "Do sampled responses show a correct Content-Type and charset?"
+  look_for:
+    - "Captured responses of different endpoint types"
+    - "Framework default header settings"
+    - "Tests comparing header with body type"
+  gap_signs:
+    - "Missing Content-Type on error responses"
+    - "Text responses without charset"
+  reviewer_role: "application security engineer"
+- id: V4.1.2
+  title: "HTTP to HTTPS redirect scope"
+  paraphrase: "Only endpoints meant for browsers redirect from HTTP to HTTPS automatically; APIs and other services do not, so mistaken plain HTTP clients are noticed instead of silently redirected."
+  question: "Which endpoints redirect from HTTP, and do API endpoints refuse plain HTTP?"
+  look_for:
+    - "Web server or proxy redirect rules"
+    - "Behaviour of API hosts on port 80"
+    - "List of user-facing versus service endpoints"
+  gap_signs:
+    - "API host redirects HTTP to HTTPS"
+    - "Redirect rules applied to every path"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V4.1.3
+  title: "Protected intermediary headers"
+  paraphrase: "Headers added by an intermediary (load balancer, proxy, backend-for-frontend), such as X-Real-IP, the X-Forwarded family or X-User-ID, must not be replaceable by the end user."
+  question: "How do intermediaries strip or overwrite those headers from client requests?"
+  look_for:
+    - "Proxy configuration removing client-supplied copies"
+    - "Trusted-proxy settings in the application"
+    - "Tests sending spoofed headers"
+  gap_signs:
+    - "Application trusts X-Forwarded-For from anyone"
+    - "User-supplied X-User-ID reaches the backend"
+  reviewer_role: "application security engineer"
+  context: [guards_tested]
+- id: V4.1.4
+  title: "Restricted HTTP methods"
+  paraphrase: "Only HTTP methods the application or API explicitly supports, including OPTIONS for preflight, work; unused ones are blocked."
+  question: "Which methods does each endpoint accept, and are others refused?"
+  look_for:
+    - "Route definitions listing methods"
+    - "Server rules denying other methods"
+    - "Tests with TRACE and unsupported verbs"
+  gap_signs:
+    - "TRACE or arbitrary methods answered"
+    - "Endpoints accept any method"
+  reviewer_role: "application security engineer"
+- id: V4.1.5
+  title: "Per-message signatures"
+  paraphrase: "Highly sensitive requests or transactions, or those crossing many systems, carry per-message digital signatures in addition to transport protection."
+  question: "Which sensitive messages are signed, and is the signature verified by the receiver?"
+  look_for:
+    - "List of messages requiring signatures"
+    - "Signing and verification code"
+    - "Tests with altered signed messages"
+  gap_signs:
+    - "Sensitive multi-hop messages rely on TLS alone"
+    - "Signatures produced but never verified"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V4.2.1
+  title: "Request boundary consistency"
+  paraphrase: "Each component on the path (load balancers, firewalls, application servers) finds message boundaries using whichever mechanism suits the HTTP version, to stop request smuggling. With HTTP/1.x a Transfer-Encoding field means Content-Length is disregarded; with HTTP/2 or HTTP/3 any Content-Length must agree with DATA frame lengths."
+  question: "Do all components agree on message framing, and have smuggling tests been run?"
+  look_for:
+    - "Version and configuration of each proxy and server"
+    - "Smuggling test results"
+    - "Settings for Transfer-Encoding and Content-Length handling"
+  gap_signs:
+    - "Components disagree on framing precedence"
+    - "Inconsistent Content-Length accepted in HTTP/2"
+  reviewer_role: "application security engineer"
+- id: V4.2.2
+  title: "Outgoing Content-Length accuracy"
+  paraphrase: "When the application generates HTTP messages, Content-Length never contradicts the length given by the protocol framing, avoiding smuggling."
+  question: "Could any generated message carry a length header that differs from its real body?"
+  look_for:
+    - "Code setting length headers manually"
+    - "Tests comparing header and body size"
+    - "HTTP library settings that compute length"
+  gap_signs:
+    - "Manually set Content-Length with chunked encoding"
+    - "Length header not updated after body changes"
+  reviewer_role: "application security engineer"
+- id: V4.2.3
+  title: "No connection-specific headers in HTTP/2 and 3"
+  paraphrase: "Neither sending nor accepting messages over HTTP/2 or HTTP/3 that carry connection-specific fields (Transfer-Encoding is one) keeps response splitting and header injection out."
+  question: "Are connection-specific headers dropped or rejected on HTTP/2 and HTTP/3?"
+  look_for:
+    - "Front-end server settings for HTTP/2 downgrade"
+    - "Tests sending Transfer-Encoding over HTTP/2"
+    - "Response header generation code"
+  gap_signs:
+    - "Transfer-Encoding forwarded to backend from HTTP/2"
+    - "Connection-specific headers emitted in responses"
+  reviewer_role: "application security engineer"
+- id: V4.2.4
+  title: "No line breaks in h2/h3 headers"
+  paraphrase: "Header names and values in requests over HTTP/2 or HTTP/3 must be free of CR, LF and CRLF sequences, otherwise the request is refused, preventing header injection."
+  question: "Does the server reject h2/h3 requests with line-break characters in headers?"
+  look_for:
+    - "Server version and validation settings"
+    - "Tests with encoded line breaks in headers"
+    - "Downgrade behaviour configuration"
+  gap_signs:
+    - "Header values with newlines pass to the backend"
+    - "Validation only for HTTP/1.1"
+  reviewer_role: "application security engineer"
+- id: V4.2.5
+  title: "Bounded outgoing URI and header length"
+  paraphrase: "When the application, at the back or front end, composes outgoing requests, it validates or limits URIs and header fields (Authorization, Cookie) so they are not too long for the receiver, which could otherwise cause lasting denial of service."
+  question: "How are lengths of outgoing URIs and headers bounded?"
+  look_for:
+    - "Request-building code with length limits"
+    - "Receiver limits compared to produced sizes"
+    - "Tests with oversized cookie or token values"
+  gap_signs:
+    - "Cookies grow without a cap"
+    - "URIs built from unbounded user data"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V4.3.1
+  title: "GraphQL query cost limits"
+  paraphrase: "A query allowlist, depth limit, amount limit or cost analysis stops expensive nested queries from causing denial of service in GraphQL or data-layer expressions."
+  question: "Which limit mechanism restricts query cost on the GraphQL endpoint?"
+  look_for:
+    - "Server configuration of depth or cost limits"
+    - "Allowlist of persisted queries"
+    - "Tests with deeply nested queries"
+  gap_signs:
+    - "No depth or cost limit"
+    - "Arbitrary nested queries executed"
+  reviewer_role: "application security engineer"
+- id: V4.3.2
+  title: "GraphQL introspection disabled"
+  paraphrase: "Introspection queries are turned off in production unless the GraphQL API is intended for use by other parties."
+  question: "Is introspection disabled in the production configuration?"
+  look_for:
+    - "Production GraphQL server settings"
+    - "Introspection query result against production"
+    - "Decision record if the API is public"
+  gap_signs:
+    - "Schema retrievable in production"
+    - "Introspection enabled by default setting"
+  reviewer_role: "application security engineer"
+  context: [security_policy]
+- id: V4.4.1
+  title: "WSS for all WebSockets"
+  paraphrase: "All WebSocket connections use WebSocket over TLS (WSS)."
+  question: "Do all WebSocket endpoints use wss:// and refuse ws://?"
+  look_for:
+    - "Client code WebSocket URLs"
+    - "Server listener and proxy configuration"
+    - "Connection tests on plain ws"
+  gap_signs:
+    - "Plain ws:// endpoint reachable"
+    - "Mixed ws and wss URLs in clients"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V4.4.2
+  title: "WebSocket Origin check"
+  paraphrase: "During the HTTP handshake that starts a WebSocket, the Origin header is compared with a list of origins the application allows."
+  question: "Does the handshake code compare Origin against an allowlist?"
+  look_for:
+    - "Handshake handler code"
+    - "Allowlist configuration"
+    - "Tests with a foreign Origin"
+  gap_signs:
+    - "Origin ignored during upgrade"
+    - "Wildcard origins accepted"
+  reviewer_role: "application security engineer"
+  context: [guards_tested]
+- id: V4.4.3
+  title: "Dedicated WebSocket tokens"
+  paraphrase: "If standard session management cannot serve WebSockets, dedicated tokens are used that meet the relevant session management requirements."
+  question: "If separate tokens are used for WebSockets, do they meet the session token requirements?"
+  look_for:
+    - "Token generation and expiry code"
+    - "Comparison with session token rules"
+    - "Tests of token reuse and expiry"
+  gap_signs:
+    - "Long-lived static token for sockets"
+    - "Predictable WebSocket token"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V4.4.4
+  title: "Token issuance via authenticated HTTPS"
+  paraphrase: "When an existing HTTPS session moves to WebSocket, dedicated tokens are first obtained or validated through that previously authenticated HTTPS session."
+  question: "How does the client obtain its WebSocket token, and is the HTTPS session checked?"
+  look_for:
+    - "Token issuing endpoint requiring authentication"
+    - "Handshake validation code"
+    - "Tests connecting without an issued token"
+  gap_signs:
+    - "Token issued to unauthenticated callers"
+    - "Token not tied to the originating session"
+  reviewer_role: "application security engineer"
+  context: [session_tests]

@@ -1,0 +1,169 @@
+- id: V5.1.1
+  title: "Documented upload rules"
+  paraphrase: "Documentation covers every upload feature: allowed types and extensions, maximum size (also once unpacked), and the way files are made safe for users to fetch and handle, including the application's reaction to a file found to be malicious."
+  question: "Does each upload feature have written limits for type, extension and size (packed and unpacked) and a defined response to malicious files?"
+  look_for:
+    - "A per-feature table of allowed types, extensions and size limits"
+    - "A documented procedure for handling a detected malicious file"
+    - "Description of how stored files are made safe for later download"
+  gap_signs:
+    - "Upload features exist with no written limits"
+    - "Nothing states what the application does when a file is found malicious"
+  reviewer_role: "application security engineer"
+  context: [upload_tests, security_policy]
+- id: V5.2.1
+  title: "Processable file size limits"
+  paraphrase: "The application accepts only files small enough to handle without degrading performance or opening a denial-of-service route."
+  question: "Where is a maximum upload size enforced, and was it chosen based on what the processing can handle?"
+  look_for:
+    - "Size limit settings at proxy, framework and application layers"
+    - "A test uploading a file over the limit"
+    - "Load or capacity reasoning behind the limit"
+  gap_signs:
+    - "No upper bound on upload size"
+    - "Limit is checked only in client-side JavaScript"
+  reviewer_role: "application security engineer"
+  context: [upload_tests]
+- id: V5.2.2
+  title: "Extension and content type verification"
+  paraphrase: "Every accepted file, including ones inside archives, has its extension checked against an expected list and its actual content verified to match that type, using magic bytes, image re-encoding or dedicated libraries. Level 1 may limit this to files driving business or security decisions; Level 2 and up covers all files."
+  question: "Does the code verify both the extension and the real content type of each uploaded file, including archive members?"
+  look_for:
+    - "Upload handler code checking extension allowlist and content signatures"
+    - "Use of image re-writing or format-specific parsing libraries"
+    - "Tests uploading a file with a mismatched extension and content"
+  gap_signs:
+    - "Only the client-supplied Content-Type or extension is trusted"
+    - "Files inside archives are not examined"
+  reviewer_role: "application security engineer"
+  context: [upload_tests, validation_tests]
+- id: V5.2.3
+  title: "Pre-extraction archive limits"
+  paraphrase: "Compressed uploads such as zip, gz, docx and odt are checked, before extraction, against a ceiling for total uncompressed size and a ceiling for the number of contained files."
+  question: "Before decompressing an archive, does the code compare declared uncompressed size and entry count with set maximums?"
+  look_for:
+    - "Archive handling code reading entry metadata before extraction"
+    - "Configured values for maximum expanded size and file count"
+    - "A test with a zip bomb or an archive with very many entries"
+  gap_signs:
+    - "Archives are extracted first and sizes checked afterward"
+    - "No cap on the number of entries"
+  reviewer_role: "application security engineer"
+  context: [upload_tests]
+- id: V5.2.4
+  title: "Per-user storage quota"
+  paraphrase: "Each user is limited in total stored file volume and in file count, so one account cannot exhaust storage."
+  question: "Are a per-user byte quota and file count limit enforced server-side on uploads?"
+  look_for:
+    - "Quota configuration and the code that enforces it"
+    - "Storage accounting per user"
+    - "A test uploading past the quota"
+  gap_signs:
+    - "Only a per-file limit exists, with no cumulative limit"
+    - "Quota is displayed but not enforced on the server"
+  reviewer_role: "application security engineer"
+  context: [upload_tests, guards_tested]
+- id: V5.2.5
+  title: "Symlinks in archives"
+  paraphrase: "Compressed uploads containing symbolic links are refused unless truly needed, and where needed an allowlist restricts what links may point to."
+  question: "Does archive extraction reject symlink entries, or restrict their targets with an allowlist where required?"
+  look_for:
+    - "Extraction code handling symlink entry types"
+    - "A test archive containing a symlink to a sensitive path"
+    - "Documented requirement and allowlist where symlinks are allowed"
+  gap_signs:
+    - "Extraction library creates symlinks from archive entries by default"
+    - "Symlink targets are unrestricted"
+  reviewer_role: "application security engineer"
+  context: [upload_tests]
+- id: V5.2.6
+  title: "Image dimension limit"
+  paraphrase: "Uploaded images whose pixel dimensions exceed an allowed maximum are rejected, defending against pixel flood attacks."
+  question: "Is image width and height (or total pixels) checked against a maximum before the image is decoded or processed?"
+  look_for:
+    - "Image processing code reading dimensions from headers first"
+    - "Configured maximum pixel dimensions or pixel count"
+    - "A test uploading a very large-dimension but small-bytes image"
+  gap_signs:
+    - "Images are decoded fully with only a byte size limit"
+    - "No maximum pixel dimension is defined"
+  reviewer_role: "application security engineer"
+  context: [upload_tests]
+- id: V5.3.1
+  title: "No server-side execution of uploads"
+  paraphrase: "Files created from untrusted input and kept in a publicly reachable location must not be run as server-side code when requested over HTTP."
+  question: "Is the upload storage location configured so that requested files are served as static data and never interpreted by the server runtime?"
+  look_for:
+    - "Web server configuration for the upload directory disabling script handlers"
+    - "Storage placement outside the application code path or on separate static hosting"
+    - "A test uploading a script file and requesting it"
+  gap_signs:
+    - "Uploads land in a directory where the runtime executes scripts"
+    - "Attacker-controlled extensions are kept as uploaded"
+  reviewer_role: "application security engineer"
+  context: [upload_tests]
+- id: V5.3.2
+  title: "Trusted data for file paths"
+  paraphrase: "File paths are built from internally generated or trusted values rather than user-submitted names. If a user-supplied name or metadata must be used, it is strictly validated and sanitized to prevent path traversal, LFI, RFI and SSRF."
+  question: "How is the storage path for an uploaded file produced, and does user input ever influence it unvalidated?"
+  look_for:
+    - "Code generating random or internal identifiers for stored files"
+    - "Validation applied wherever a client filename is used"
+    - "Path traversal test strings such as ../ in filename fields"
+  gap_signs:
+    - "Client-supplied filename is concatenated into a filesystem path"
+    - "Filenames or metadata can contain URLs that the server fetches"
+  reviewer_role: "application security engineer"
+  context: [upload_tests, validation_tests]
+- id: V5.3.3
+  title: "Ignoring path info during extraction"
+  paraphrase: "When the server processes files, for instance unpacking archives, it must disregard directory paths supplied by the user, which prevents flaws such as zip slip."
+  question: "Does extraction resolve each entry's final path and confirm it stays within the intended directory?"
+  look_for:
+    - "Extraction code that canonicalizes and checks entry destinations"
+    - "A test archive with ../ entry names"
+    - "Library version and its zip-slip handling"
+  gap_signs:
+    - "Entry names are appended to the target directory without checks"
+    - "A crafted archive writes outside the extraction folder"
+  reviewer_role: "application security engineer"
+  context: [upload_tests]
+- id: V5.4.1
+  title: "Filename handling on download"
+  paraphrase: "User-submitted filenames, including those arriving in JSON, JSONP or URL parameters, are validated or ignored, and responses give the filename explicitly in the Content-Disposition header."
+  question: "Do download responses set Content-Disposition with a controlled filename, with any user-provided name validated or discarded?"
+  look_for:
+    - "Download handler code setting the Content-Disposition header"
+    - "Source of the filename value in that header"
+    - "Tests passing unusual filenames in request parameters"
+  gap_signs:
+    - "Response uses a request parameter as filename unchecked"
+    - "No Content-Disposition header on file downloads"
+  reviewer_role: "application security engineer"
+  context: [upload_tests, validation_tests]
+- id: V5.4.2
+  title: "Encoded served filenames"
+  paraphrase: "Names of files delivered in HTTP headers or attached to emails are encoded or cleaned (RFC 6266 is one model), so they cannot change the structure of the document or enable injection."
+  question: "Are filenames in headers and attachments encoded according to RFC 6266 or equivalent, and tested with special characters?"
+  look_for:
+    - "Header-building code using a filename encoding helper"
+    - "Test with quotes, newlines and non-ASCII characters in a filename"
+    - "Email attachment generation code path"
+  gap_signs:
+    - "Filename is inserted raw into a header string"
+    - "CR/LF or quote characters survive into the response"
+  reviewer_role: "application security engineer"
+  context: [upload_tests, validation_tests]
+- id: V5.4.3
+  title: "Antivirus scanning of untrusted files"
+  paraphrase: "Files from untrusted sources are checked by antivirus scanning so that known malicious content is not delivered to others."
+  question: "Is there a scanning step for every untrusted upload before it can be served, and what happens on a detection?"
+  look_for:
+    - "Scanner integration in the upload pipeline"
+    - "Signature update configuration"
+    - "A test using a standard antivirus test file"
+  gap_signs:
+    - "Files are served directly after upload with no scan"
+    - "Scan results are ignored or only logged"
+  reviewer_role: "application security engineer"
+  context: [upload_tests]

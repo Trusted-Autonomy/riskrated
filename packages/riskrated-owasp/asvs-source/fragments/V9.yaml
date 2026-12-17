@@ -1,0 +1,91 @@
+- id: V9.1.1
+  title: "Token signature or MAC verification"
+  paraphrase: "The application checks the signature or message authentication code of every self-contained token before it trusts anything inside it, so tampered tokens are refused."
+  question: "Does the token-handling code verify the signature or MAC before any claim is read or used?"
+  look_for:
+    - "Token parsing code showing verification runs before claims are consumed"
+    - "A test that submits a token with altered payload and expects rejection"
+    - "Library configuration that does not offer a decode-without-verify path"
+  gap_signs:
+    - "Claims are read from a decoded token without verification"
+    - "Unsigned or altered tokens are accepted in a test"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V9.1.2
+  title: "Token algorithm allowlist"
+  paraphrase: "Each context that issues or verifies self-contained tokens uses a fixed list of permitted algorithms, which excludes 'None'. Ideally the list holds only symmetric or only asymmetric algorithms; if both are needed, extra safeguards stop key confusion."
+  question: "Is there a configured algorithm list per token context that omits 'None' and is enforced when verifying?"
+  look_for:
+    - "Verifier configuration naming the permitted algorithms"
+    - "A test presenting a token with algorithm 'None' that is rejected"
+    - "Safeguards that bind a key to one algorithm when symmetric and asymmetric both occur"
+  gap_signs:
+    - "The algorithm is taken from the token header without restriction"
+    - "'None' or a mixed symmetric/asymmetric set is allowed with no key binding"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V9.1.3
+  title: "Trusted token key sources"
+  paraphrase: "Keys used to validate tokens come only from sources the issuer has pre-configured, so an attacker cannot point the verifier at their own key. For JWS structures, the 'jku', 'x5u' and 'jwk' headers must be checked against a list of trusted sources."
+  question: "Does key lookup use only pre-configured issuer sources, with key-location headers checked against an allowlist?"
+  look_for:
+    - "Key resolution code or configuration listing trusted issuers and key endpoints"
+    - "Handling of 'jku', 'x5u' and 'jwk' headers in the verifier"
+    - "A test with a token referencing an attacker-hosted key that fails"
+  gap_signs:
+    - "A key URL or embedded key from the token header is fetched and trusted"
+    - "Issuer key sources are taken from request data"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V9.2.1
+  title: "Token validity window checks"
+  paraphrase: "When a token carries a validity period, it is accepted only if the current time falls inside it. For JWTs this means checking the 'nbf' and 'exp' claims."
+  question: "Do tests show that expired and not-yet-valid tokens are refused?"
+  look_for:
+    - "Validation code that evaluates 'nbf' and 'exp'"
+    - "Tests with an expired token and a future-dated token"
+    - "Clock skew tolerance setting, if any"
+  gap_signs:
+    - "Expiry claims are present but never evaluated"
+    - "Expired tokens still authorize requests"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V9.2.2
+  title: "Token type and purpose validation"
+  paraphrase: "A service confirms a token is of the proper kind and meant for the use at hand before trusting its content; for instance only access tokens inform authorization, and only ID Tokens prove who authenticated."
+  question: "Does the receiving service check token type against its intended use before accepting it?"
+  look_for:
+    - "Code checking a type or purpose claim on each token kind"
+    - "A test submitting an ID Token where an access token is required"
+    - "Documentation of the token types the service issues and consumes"
+  gap_signs:
+    - "An ID Token is accepted as an access token or the reverse"
+    - "No type distinction exists between token kinds"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V9.2.3
+  title: "Token audience allowlist"
+  paraphrase: "A service accepts only tokens that name it as the intended audience. For JWTs, the 'aud' claim is compared with a list of values configured in that service."
+  question: "Is the 'aud' claim compared against a configured list and does a token for another service fail?"
+  look_for:
+    - "Validator configuration listing allowed audience values"
+    - "A test with a token issued for a different service"
+    - "Code path showing audience check is mandatory"
+  gap_signs:
+    - "Audience is not checked"
+    - "Any audience value is accepted or the list is wildcarded"
+  reviewer_role: "application security engineer"
+  context: [auth_tests]
+- id: V9.2.4
+  title: "Audience restriction for shared keys"
+  paraphrase: "If one private key signs tokens for several audiences, each token must carry an audience value that uniquely names its target, preventing reuse elsewhere. Where audience identifiers are provisioned dynamically, the issuer must verify them to block audience impersonation."
+  question: "For issuers sharing a signing key across audiences, do issued tokens carry a unique audience and are dynamic identifiers verified?"
+  look_for:
+    - "Issuer code adding audience claims to tokens"
+    - "Inventory of signing keys and the audiences each serves"
+    - "Validation of dynamically registered audience identifiers"
+  gap_signs:
+    - "Tokens for different audiences are indistinguishable"
+    - "Clients can register arbitrary audience names that the issuer trusts"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]

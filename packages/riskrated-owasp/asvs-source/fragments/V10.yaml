@@ -1,0 +1,468 @@
+- id: V10.1.1
+  title: "Token exposure limited to need"
+  paraphrase: "Tokens may be delivered only to the components that strictly require them; with a backend-for-frontend design, browser code must never hold access or refresh tokens, only the backend."
+  question: "Which components receive access and refresh tokens, and is each one necessary?"
+  look_for:
+    - "Architecture diagram of token flow between components"
+    - "Browser storage and network inspection showing no tokens in front-end code"
+    - "BFF configuration keeping tokens server-side"
+  gap_signs:
+    - "Access tokens stored in browser local storage or passed to scripts that do not need them"
+    - "Refresh tokens forwarded to components that never refresh"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.1.2
+  title: "Transaction-bound client secrets"
+  paraphrase: "Codes and ID Tokens returned by the authorization server are honoured only if the browser session and transaction that began the flow is the one receiving them; state, nonce and PKCE code_verifier values must be unpredictable, per-transaction and tied to both client and browser session."
+  question: "How are state, nonce and code_verifier generated and bound to the initiating session?"
+  look_for:
+    - "Code generating these values with a cryptographic random source"
+    - "Storage of values in the session or cookie bound to the browser"
+    - "Callback handler comparing them to the stored transaction"
+  gap_signs:
+    - "State or nonce values that are constant, sequential or reused"
+    - "Callback accepted without a match to a stored pending transaction"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, crypto_tests]
+- id: V10.2.1
+  title: "Code flow CSRF protection"
+  paraphrase: "An OAuth client using the code flow must resist cross-site request forgery that triggers token requests, via PKCE or by verifying the state parameter it sent."
+  question: "Does the client verify PKCE or the state parameter on every authorization response?"
+  look_for:
+    - "Authorization request code adding code_challenge or state"
+    - "Callback code rejecting a missing or mismatched state"
+    - "Test replaying a callback from another session"
+  gap_signs:
+    - "Callback processed without state or PKCE checks"
+    - "State validated only when present, so omission bypasses it"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.2.2
+  title: "Authorization server mix-up defence"
+  paraphrase: "Where a client can work with several authorization servers it needs a mix-up attack defence, for instance demanding the iss parameter and validating it on the authorization response as well as the token response."
+  question: "How does a multi-server client confirm which server issued a response?"
+  look_for:
+    - "Code validating the iss parameter against the expected server"
+    - "Per-server configuration with distinct redirect endpoints or state"
+    - "Test with a response claiming a different issuer"
+  gap_signs:
+    - "Responses from any configured server treated identically with no issuer check"
+    - "iss value read but never compared"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.2.3
+  title: "Minimal scope requests"
+  paraphrase: "When the client calls the authorization server, it asks only for the scopes or similar authorization parameters it truly requires."
+  question: "Does each authorization request list only the scopes the client's features need?"
+  look_for:
+    - "Client configuration or code showing requested scopes"
+    - "Mapping of each scope to a feature that uses it"
+    - "Review of scopes asked for compared with APIs called"
+  gap_signs:
+    - "Requests ask for broad or all scopes by default"
+    - "Scopes requested that no feature ever uses"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.3.1
+  title: "Audience restriction at resource server"
+  paraphrase: "A resource server must accept only access tokens meant for it, either by reading an audience claim such as JWT aud or by asking the introspection endpoint."
+  question: "Does the resource server check that the token's audience names this service?"
+  look_for:
+    - "JWT validation configuration with expected audience"
+    - "Introspection response handling that checks audience"
+    - "Test presenting a token issued for another service"
+  gap_signs:
+    - "Any validly signed token accepted regardless of audience"
+    - "Audience check disabled in library configuration"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, guards_tested]
+- id: V10.3.2
+  title: "Delegated claims in authorization decisions"
+  paraphrase: "The resource server must base access decisions on the claims describing delegated permission; when sub, scope or authorization_details appear in the token, they have to be part of the decision."
+  question: "Do authorization decisions use the scope, sub and authorization_details claims present in the token?"
+  look_for:
+    - "Code mapping scope values to permitted operations"
+    - "Handling of authorization_details where the server issues it"
+    - "Test with a token lacking the required scope"
+  gap_signs:
+    - "Token only checked for validity and not for scope"
+    - "Claims such as authorization_details ignored although issued"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, access_control_tests]
+- id: V10.3.3
+  title: "Non-reassignable user identification"
+  paraphrase: "Where a decision needs to identify one user from an access token or introspection response, the resource server should use claims that can never be assigned to another user, normally the pair of iss and sub."
+  question: "Which token claims identify the user, and can they be reused for a different person?"
+  look_for:
+    - "User lookup keyed on iss plus sub"
+    - "Absence of lookups keyed on email, username or name"
+    - "Account-linking code showing the identity key"
+  gap_signs:
+    - "Users matched by email address or username claims"
+    - "sub used without the issuer when multiple issuers exist"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.3.4
+  title: "Authentication strength checks on tokens"
+  paraphrase: "When the resource server needs a given strength, method or recency of login, it must check the presented token satisfies that, (the OIDC claims acr, amr and auth_time carry this information)."
+  question: "Does the server verify acr, amr or auth_time where operations demand stronger or recent authentication?"
+  look_for:
+    - "Code comparing acr or amr values to required levels"
+    - "auth_time age check on sensitive operations"
+    - "Test with a token from weak or old authentication"
+  gap_signs:
+    - "Sensitive operations accept any token regardless of how or when the user authenticated"
+    - "Claims read but not compared against a requirement"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.3.5
+  title: "Sender-constrained access tokens"
+  paraphrase: "The resource server must block stolen or replayed access tokens by demanding sender-constrained tokens, using either OAuth 2 mutual TLS or DPoP."
+  question: "Does the resource server require mTLS-bound or DPoP-bound tokens?"
+  look_for:
+    - "DPoP proof validation or certificate-thumbprint check code"
+    - "Server TLS configuration for client certificates"
+    - "Test replaying a token from a different client key"
+  gap_signs:
+    - "Plain bearer tokens accepted"
+    - "DPoP header accepted but its proof not validated"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, crypto_tests]
+- id: V10.4.1
+  title: "Exact redirect URI allowlist"
+  paraphrase: "The authorization server checks redirect URIs against an allowlist registered for the specific client, using exact string comparison."
+  question: "Is the redirect URI compared exactly with a pre-registered per-client value?"
+  look_for:
+    - "Client registration records with full redirect URIs"
+    - "Comparison code using equality rather than prefix or pattern"
+    - "Test with a modified path or subdomain redirect"
+  gap_signs:
+    - "Wildcard or prefix matching of redirect URIs"
+    - "Redirect URI allowlist shared across all clients"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.2
+  title: "Single-use authorization codes"
+  paraphrase: "An authorization code must work for only one token request; a second valid attempt with an already redeemed code must be rejected and all tokens issued from it revoked."
+  question: "What happens when an authorization code is presented twice?"
+  look_for:
+    - "Code storage marking codes as consumed"
+    - "Revocation logic for tokens issued from a reused code"
+    - "Test redeeming the same code twice"
+  gap_signs:
+    - "Codes remain valid after first use"
+    - "Second use is refused but earlier issued tokens stay active"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.3
+  title: "Short authorization code lifetime"
+  paraphrase: "Authorization codes expire fast: the ceiling is ten minutes at L1 or L2, and one minute at L3."
+  question: "What lifetime is configured for authorization codes, and does it fit the application's level?"
+  look_for:
+    - "Server setting for code expiry"
+    - "Test redeeming a code after the limit"
+    - "Level targeted by the application"
+  gap_signs:
+    - "Code lifetime over 10 minutes"
+    - "Codes with no expiry set"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.4
+  title: "Per-client grant restriction"
+  paraphrase: "Each client may use only the grant types it needs, and the implicit grant (token) and password grant must not be used at all."
+  question: "Which grants are enabled per client, and are implicit and password grants absent?"
+  look_for:
+    - "Client registration listing allowed grant types"
+    - "Server configuration with implicit and password grants disabled"
+    - "Test requesting a disallowed grant"
+  gap_signs:
+    - "Implicit or password grant enabled for any client"
+    - "All grants enabled globally for every client"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.5
+  title: "Refresh token replay mitigation"
+  paraphrase: "For public clients, the server must counter refresh token replay, preferably through sender-constrained refresh tokens (DPoP or mTLS-bound); for L1 and L2, rotation is acceptable if each used token is invalidated and all tokens for that grant are revoked when an invalidated one reappears."
+  question: "How does the server stop a stolen refresh token from being replayed by a public client?"
+  look_for:
+    - "DPoP or mTLS binding on refresh tokens, or rotation settings"
+    - "Token store marking used refresh tokens as invalid"
+    - "Test replaying an old refresh token and checking the family is revoked"
+  gap_signs:
+    - "Refresh tokens reusable repeatedly with no binding or rotation"
+    - "Rotation without revoking the grant on reuse detection"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.6
+  title: "PKCE enforcement"
+  paraphrase: "For the code grant, the server must require PKCE: a valid code_challenge on authorization requests, no code_challenge_method of plain, and code_verifier validation at token time."
+  question: "Does the server reject code requests lacking PKCE or using the plain method?"
+  look_for:
+    - "Server settings requiring PKCE"
+    - "Rejection of plain method in code"
+    - "Token endpoint verifying code_verifier against challenge"
+  gap_signs:
+    - "PKCE optional or accepted with plain method"
+    - "Token request succeeds with missing or wrong code_verifier"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, crypto_tests]
+- id: V10.4.7
+  title: "Unauthenticated dynamic registration safeguards"
+  paraphrase: "If clients can register themselves without authentication, the server must reduce malicious-client risk by validating metadata such as registered URIs, obtaining user consent and warning users about untrusted clients before authorizing."
+  question: "How does the server handle dynamically registered, unauthenticated clients?"
+  look_for:
+    - "Metadata validation code for URIs and fields"
+    - "Consent screen with an untrusted-client warning"
+    - "Setting showing whether open registration is enabled"
+  gap_signs:
+    - "Registration accepts any metadata unchecked"
+    - "Dynamic clients authorize without a distinct warning or consent"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.8
+  title: "Absolute refresh token expiry"
+  paraphrase: "Refresh tokens carry an absolute expiration, even where sliding expiration extends them on use."
+  question: "Is there a maximum lifetime for refresh tokens that sliding renewal cannot exceed?"
+  look_for:
+    - "Configuration of absolute and sliding lifetimes"
+    - "Token record containing an original issue time"
+    - "Test refreshing past the absolute limit"
+  gap_signs:
+    - "Sliding expiry allows indefinite lifetime"
+    - "No expiration set on refresh tokens"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, session_tests]
+- id: V10.4.9
+  title: "User revocation of tokens"
+  paraphrase: "Through the authorization server's own UI, an authorised person can cancel refresh tokens as well as opaque (reference) access tokens, which limits damage from rogue clients or stolen tokens."
+  question: "Can a user revoke their own refresh and reference tokens in the authorization server UI?"
+  look_for:
+    - "Token or application management page for users"
+    - "Revocation code invalidating the stored token"
+    - "Test revoking and then using the token"
+  gap_signs:
+    - "No user-facing way to revoke tokens"
+    - "Revocation hides the entry but the token still works"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.10
+  title: "Confidential client authentication"
+  paraphrase: "Confidential clients must authenticate on back-channel requests to the authorization server, including token, pushed authorization and revocation requests."
+  question: "Which back-channel endpoints require client authentication, and is it enforced for confidential clients?"
+  look_for:
+    - "Endpoint configuration requiring client credentials"
+    - "Client registration with an authentication method"
+    - "Test calling token, PAR and revocation endpoints unauthenticated"
+  gap_signs:
+    - "Token endpoint accepts a confidential client without credentials"
+    - "Revocation or PAR endpoint left unauthenticated"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.11
+  title: "Scope assignment limited to need"
+  paraphrase: "The authorization server configuration gives each OAuth client only the scopes it requires."
+  question: "Does each client's registration grant only the scopes its function needs?"
+  look_for:
+    - "Per-client scope assignments"
+    - "Rationale linking scopes to client functions"
+    - "Test requesting a scope outside the client's assignment"
+  gap_signs:
+    - "Clients allowed every available scope"
+    - "Old scopes still assigned after features were removed"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, access_control_tests]
+- id: V10.4.12
+  title: "Response mode restriction"
+  paraphrase: "For each client the server permits only the response_mode it needs, for example by validating against expected values or by using PAR or JAR."
+  question: "Which response_mode values does each client's configuration allow?"
+  look_for:
+    - "Client record restricting response modes"
+    - "Validation code rejecting other modes"
+    - "Use of PAR or JAR to fix the parameter"
+  gap_signs:
+    - "Any response_mode accepted from request parameters"
+    - "Unneeded modes such as fragment or form_post enabled for all clients"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.13
+  title: "Code grant with pushed requests"
+  paraphrase: "Whenever the code grant type is used, it must be paired with pushed authorization requests (PAR)."
+  question: "Does the server insist on PAR for every code-grant authorization request?"
+  look_for:
+    - "Server setting requiring PAR"
+    - "Rejection of authorization requests sent directly via browser parameters"
+    - "Test sending a non-PAR code request"
+  gap_signs:
+    - "PAR optional for code grant clients"
+    - "Direct authorization requests still accepted"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.14
+  title: "Sender-constrained tokens only"
+  paraphrase: "The authorization server issues exclusively sender-constrained access tokens: certificate-bound via mutual TLS or DPoP-bound."
+  question: "Are all issued access tokens bound to a client certificate or DPoP key?"
+  look_for:
+    - "Token issuance code attaching cnf thumbprint or DPoP binding"
+    - "Configuration disallowing bearer tokens"
+    - "Decoded sample token showing the binding claim"
+  gap_signs:
+    - "Bearer tokens still issued to some clients"
+    - "Binding optional at the client's choice"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, crypto_tests]
+- id: V10.4.15
+  title: "Authorization details integrity"
+  paraphrase: "For server-side clients, the server must be sure authorization_details came from the client backend and was not altered by the user, for instance by requiring PAR or JAR."
+  question: "How does the server ensure authorization_details cannot be modified by the end user?"
+  look_for:
+    - "PAR or JAR requirement in server config"
+    - "Rejection of authorization_details sent in browser query"
+    - "Test altering the parameter in the browser request"
+  gap_signs:
+    - "authorization_details accepted from the front-channel URL"
+    - "Request object not signed or required"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.4.16
+  title: "Strong client authentication"
+  paraphrase: "Only confidential clients qualify, and the server insists they prove their identity with asymmetric-key mechanisms that cannot be replayed, for example mTLS in its tls_client_auth or self_signed_tls_client_auth forms, or private_key_jwt."
+  question: "Which client authentication method is required, and is it public-key based?"
+  look_for:
+    - "Client registration showing private_key_jwt or mTLS method"
+    - "Disabled client_secret_basic and client_secret_post methods"
+    - "Test authenticating with a shared secret"
+  gap_signs:
+    - "Shared client secrets still accepted"
+    - "Client is public yet expected to meet the requirement"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, crypto_tests]
+- id: V10.5.1
+  title: "ID Token replay mitigation"
+  paraphrase: "The relying-party client defends against ID Token replay, for example by checking that the token's nonce claim equals the nonce sent in the authentication request."
+  question: "Does the client compare the ID Token nonce with the stored request nonce?"
+  look_for:
+    - "Callback code comparing nonce claim to session value"
+    - "Nonce generation per authentication request"
+    - "Test submitting a token with a different nonce"
+  gap_signs:
+    - "Nonce claim never verified"
+    - "One nonce value reused across requests"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.5.2
+  title: "ID Token user identification"
+  paraphrase: "The client recognises a user through an ID Token claim that an identity provider never hands to a different person, typically sub."
+  question: "Which ID Token claim does the client use as the user key?"
+  look_for:
+    - "User mapping code keyed on sub (with issuer)"
+    - "No matching on email or name claims"
+    - "Account-creation logic from ID Token"
+  gap_signs:
+    - "Accounts matched on email address claim"
+    - "Mutable claims used as the primary identifier"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.5.3
+  title: "Issuer metadata verification"
+  paraphrase: "The client rejects authorization server metadata when the issuer URL in it does not exactly equal the issuer URL the client was configured to expect, blocking impersonation."
+  question: "Does the client compare the metadata issuer with its pre-configured issuer exactly?"
+  look_for:
+    - "Discovery handling code comparing issuer strings"
+    - "Pre-configured issuer setting"
+    - "Test with metadata whose issuer differs"
+  gap_signs:
+    - "Metadata accepted from whatever URL was fetched"
+    - "Issuer compared loosely or not at all"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.5.4
+  title: "ID Token audience check"
+  paraphrase: "The client confirms the ID Token is meant for it by requiring that the aud claim equals its own client_id."
+  question: "Does ID Token validation compare aud to this client's client_id?"
+  look_for:
+    - "Token validation configuration with expected audience"
+    - "Test with a token issued for another client"
+    - "Library settings that enable audience checks"
+  gap_signs:
+    - "aud not validated"
+    - "Tokens accepted when aud lists other clients only"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.5.5
+  title: "Back-channel logout token validation"
+  paraphrase: "When back-channel logout is used, the relying party must stop attackers forcing logouts or substituting other JWTs: it checks the typ is logout+jwt, that the events claim uses the proper member name, and that no nonce is present. Short token lifetimes, around 2 minutes, are recommended."
+  question: "What checks does the logout endpoint perform on incoming logout tokens?"
+  look_for:
+    - "Logout handler verifying typ of logout+jwt"
+    - "Check of the events member name and absence of nonce"
+    - "Expiry validation on logout tokens"
+  gap_signs:
+    - "Any signed JWT accepted at the logout endpoint"
+    - "Logout token with a nonce claim accepted"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, session_tests]
+- id: V10.6.1
+  title: "OpenID Provider response types"
+  paraphrase: "Only the values code, ciba, id_token and id_token code are accepted by the OpenID Provider; plain code beats the hybrid id_token code, and the implicit token value is forbidden."
+  question: "Which response types does the provider permit, and is the implicit token type disabled?"
+  look_for:
+    - "Provider configuration listing allowed response types"
+    - "Rejection of the token type in code"
+    - "Test requesting response_type=token"
+  gap_signs:
+    - "Implicit token response type enabled"
+    - "Hybrid flow used where plain code would suffice"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.6.2
+  title: "Forced logout protection"
+  paraphrase: "The OpenID Provider counters denial of service by forced logout, either through explicit confirmation from the user or by validating parameters like id_token_hint in the relying party's logout request."
+  question: "How does the provider confirm that a logout request is legitimate?"
+  look_for:
+    - "Logout endpoint showing confirmation prompt"
+    - "Validation code for id_token_hint"
+    - "Test with a logout request lacking valid hint"
+  gap_signs:
+    - "Logout performed from any unauthenticated GET request"
+    - "id_token_hint ignored"
+  reviewer_role: "identity and access engineer"
+  context: [session_tests, auth_tests]
+- id: V10.7.1
+  title: "Consent for each request"
+  paraphrase: "The server ensures the user consents to every authorization request, and when it cannot be sure of the client's identity it must always show an explicit consent prompt."
+  question: "Does each authorization request obtain consent, and are unverified clients always prompted?"
+  look_for:
+    - "Consent step in the authorization flow"
+    - "Logic forcing a prompt for unverified clients"
+    - "Test authorizing a new client without prior consent"
+  gap_signs:
+    - "Consent skipped for dynamically registered or unverified clients"
+    - "Prior consent reused for different scopes without a new prompt"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.7.2
+  title: "Clear consent information"
+  paraphrase: "A consent prompt must give enough clear detail: what is authorized (scopes, resource server, RAR authorization_details), which application is asking, and how long the permissions last."
+  question: "What does the consent screen tell the user about the request?"
+  look_for:
+    - "Screenshot or template of the consent page"
+    - "Display of scope descriptions and application name"
+    - "Display of authorization duration"
+  gap_signs:
+    - "Raw scope identifiers shown with no explanation"
+    - "Application identity or lifetime absent from the prompt"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]
+- id: V10.7.3
+  title: "User consent management"
+  paraphrase: "Users must be able to look at, change and withdraw consents they gave via the authorization server."
+  question: "Can a user list, edit and revoke their granted consents in the authorization server?"
+  look_for:
+    - "Consent management page or API"
+    - "Revocation code that invalidates related tokens"
+    - "Test revoking a consent and attempting reuse"
+  gap_signs:
+    - "No way for users to see granted consents"
+    - "Revoked consent leaves existing tokens valid"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests]

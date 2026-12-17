@@ -1,0 +1,262 @@
+- id: V13.1.1
+  title: "Documented communication needs"
+  paraphrase: "The team must keep a written record of every connection the application needs, including third-party services and any case where a user can supply a destination the application then contacts."
+  question: "Does a document list each external service and each user-controllable destination the application connects to?"
+  look_for:
+    - "Architecture or integration inventory naming each outbound dependency"
+    - "Description of features where a user enters a URL or host the server will call"
+    - "Network diagram matching the inventory"
+  gap_signs:
+    - "A feature that fetches user-supplied locations is absent from the documented list"
+    - "Outbound dependencies found in code or config but not documented"
+  reviewer_role: "software architect"
+- id: V13.1.2
+  title: "Connection limits and saturation behaviour"
+  paraphrase: "For each service in use, documentation sets the cap on simultaneous connections and describes what happens at the cap, including fallbacks or recovery, so overload cannot cause denial of service."
+  question: "For each service, does the documentation give a connection cap and the defined behaviour when it is reached?"
+  look_for:
+    - "Per-service connection pool size documented"
+    - "Described fallback, queuing or recovery behaviour at saturation"
+    - "Load or failure test results showing the documented behaviour"
+  gap_signs:
+    - "Pool limits unstated or left at library defaults without a decision"
+    - "No description of what happens when the pool is exhausted"
+  reviewer_role: "software architect"
+- id: V13.1.3
+  title: "Resource management strategy per dependency"
+  paraphrase: "Documentation must set out, for each external system, how resources are released, timeouts, failure handling and retry rules (limits, delays, back-off). Synchronous HTTP request-response calls should use short timeouts and few or no retries."
+  question: "Does the documentation specify release, timeout, failure and retry settings for each external system, with short timeouts and restricted retries on synchronous HTTP calls?"
+  look_for:
+    - "Timeout values per dependency"
+    - "Retry count, delay and back-off algorithm where retries exist"
+    - "Procedure for closing connections, file handles and threads"
+  gap_signs:
+    - "Unbounded or immediate retries on synchronous calls"
+    - "No timeouts defined for a dependency"
+    - "Release procedures missing for handles or connections"
+  reviewer_role: "software architect"
+- id: V13.1.4
+  title: "Critical secrets and rotation schedule"
+  paraphrase: "Documentation names the secrets the application's security depends on and sets a rotation schedule justified by the organisation's threat model and business needs."
+  question: "Is there a list of security-critical secrets with a rotation interval for each, tied to a threat model or business rationale?"
+  look_for:
+    - "Secrets register naming each critical secret"
+    - "Rotation schedule with stated intervals"
+    - "Link between intervals and the threat model"
+  gap_signs:
+    - "A secret in use is missing from the register"
+    - "No rotation interval or rationale given"
+  reviewer_role: "software architect"
+  context: [security_policy]
+- id: V13.2.1
+  title: "Authenticated backend-to-backend calls"
+  paraphrase: "Internal calls between components that do not use the normal user session, such as APIs, middleware and data stores, must be authenticated using per-service accounts, short-lived tokens or certificates rather than static passwords, API keys or shared privileged accounts."
+  question: "Which mechanism authenticates each backend connection, and is it per-service, short-lived or certificate-based?"
+  look_for:
+    - "Service-to-service auth configuration (mTLS, workload identity, token issuance)"
+    - "Account list showing one identity per service"
+    - "Connection strings and config files for database and middleware"
+  gap_signs:
+    - "Long-lived shared API key or password used between services"
+    - "One privileged account shared by several components"
+  reviewer_role: "platform or DevOps engineer"
+  context: [auth_tests]
+- id: V13.2.2
+  title: "Least-privilege backend accounts"
+  paraphrase: "Whenever backend parts talk to each other (OS-level services, APIs, middleware, data stores), the account used for the call may hold only the rights that call really needs."
+  question: "What permissions does each backend service account hold, and do they match what the calls need?"
+  look_for:
+    - "Database grants and IAM policies per service account"
+    - "Operating system service user and its permissions"
+    - "Review record trimming excess permissions"
+  gap_signs:
+    - "Backend connects as database owner or administrator"
+    - "Wildcard permissions on service roles"
+  reviewer_role: "platform or DevOps engineer"
+  context: [access_control_tests]
+- id: V13.2.3
+  title: "No default service credentials"
+  paraphrase: "When a credential is needed to authenticate to a service, the application must not use the vendor default pair such as root/root or admin/admin."
+  question: "Do deployed configurations for each service use credentials other than vendor defaults?"
+  look_for:
+    - "Provisioning scripts that set non-default credentials"
+    - "Configuration review of databases, brokers and admin consoles"
+    - "Scan results for default logins"
+  gap_signs:
+    - "Default account still enabled or its password unchanged"
+    - "Sample credentials from documentation present in deployment config"
+  reviewer_role: "platform or DevOps engineer"
+  context: [auth_tests]
+- id: V13.2.4
+  title: "Allowlist of outbound destinations"
+  paraphrase: "A permitted-destinations list defines the outside systems the application may contact for outgoing requests, data imports or file access; it may be enforced in the app, the web server, a firewall, or several of these."
+  question: "Where is the allowlist of permitted outbound destinations defined and enforced, and what does it contain?"
+  look_for:
+    - "Egress firewall rules or proxy allowlist"
+    - "Application-level destination check code"
+    - "Test showing a request to an unlisted host is refused"
+  gap_signs:
+    - "Outbound calls permitted to any host"
+    - "Allowlist exists in documentation only and is not enforced"
+  reviewer_role: "platform or DevOps engineer"
+  context: [guards_tested]
+- id: V13.2.5
+  title: "Server-level request allowlist"
+  paraphrase: "The web or application server itself must be configured with an allowlist of the systems it may send requests to or load data and files from."
+  question: "Is the server configured with an explicit list of destinations it may contact or load content from?"
+  look_for:
+    - "Server or container egress configuration"
+    - "Network policy objects for the workload"
+    - "Blocked-request test from the server host"
+  gap_signs:
+    - "Server can reach arbitrary internal or internet hosts"
+    - "Allowlist applies only to some environments"
+  reviewer_role: "platform or DevOps engineer"
+- id: V13.2.6
+  title: "Connections follow documented settings"
+  paraphrase: "Where the application talks to separate services, its actual configuration must match the documented parallel-connection limits, behaviour at the limit, timeouts and retry strategy."
+  question: "Do the real connection settings for each service match the documented limits, timeouts and retry rules?"
+  look_for:
+    - "Config values compared side by side with the documentation"
+    - "Client library settings for pool size, timeout and retry"
+    - "Test of saturation behaviour"
+  gap_signs:
+    - "Configured timeouts or pool sizes differ from the documented ones"
+    - "Retry behaviour in code contradicts the documented strategy"
+  reviewer_role: "software architect"
+- id: V13.3.1
+  title: "Secrets management solution"
+  paraphrase: "Backend secrets such as passwords, keys, integration credentials and token seeds must be created, stored, access-controlled and destroyed through a secrets manager, never in source code or build artifacts. Level 3 applications need hardware-backed storage such as an HSM."
+  question: "Are backend secrets held in a secrets manager, and are none present in the repository or build output?"
+  look_for:
+    - "Vault or key management configuration and its audit log"
+    - "Secret scanning results over repository history and artifacts"
+    - "HSM evidence for L3 scope"
+  gap_signs:
+    - "Credentials committed in source or baked into images"
+    - "Secrets in plain environment files on disk"
+    - "No hardware-backed store where L3 applies"
+  reviewer_role: "platform or DevOps engineer"
+  context: [crypto_tests]
+- id: V13.3.2
+  title: "Least-privilege secret access"
+  paraphrase: "Access to stored secrets must be limited to those identities that need each one."
+  question: "Which identities can read each secret, and is that limited to what they need?"
+  look_for:
+    - "Secrets manager access policies"
+    - "Access audit log showing readers"
+    - "Policy scoping by service and environment"
+  gap_signs:
+    - "Any service can read every secret"
+    - "Broad administrator group with read access to production secrets"
+  reviewer_role: "platform or DevOps engineer"
+  context: [access_control_tests]
+- id: V13.3.3
+  title: "Crypto operations in isolated module"
+  paraphrase: "Every cryptographic operation must be carried out within an isolated security module (a vault or HSM) so keys are never exposed beyond that module."
+  question: "Are cryptographic operations delegated to a vault or HSM so that keys never leave it?"
+  look_for:
+    - "Architecture showing sign/encrypt calls to the module"
+    - "Key attributes marking keys non-exportable"
+    - "Code paths for crypto calls"
+  gap_signs:
+    - "Application loads raw key bytes into its own memory to encrypt"
+    - "Exportable keys in the module"
+  reviewer_role: "software architect"
+  context: [crypto_tests]
+- id: V13.3.4
+  title: "Secret expiry and rotation applied"
+  paraphrase: "Secrets must actually be set to expire and be rotated according to the schedule in the application's documentation."
+  question: "Do configured secret expiry and rotation events match the documented schedule?"
+  look_for:
+    - "Expiry settings on stored secrets"
+    - "Rotation job history or logs"
+    - "Comparison with the documented schedule"
+  gap_signs:
+    - "Secrets with no expiry or older than the documented interval"
+    - "Rotation is a manual task with no record"
+  reviewer_role: "platform or DevOps engineer"
+- id: V13.4.1
+  title: "No source control metadata deployed"
+  paraphrase: "Deployed artifacts must not carry .git or .svn directories, or must keep them unreachable both from outside and from the application."
+  question: "Do production artifacts lack version control folders, or are they blocked from all access?"
+  look_for:
+    - "Build output listing without .git or .svn"
+    - "Request to /.git/ returning an error in production"
+    - "Container image file listing"
+  gap_signs:
+    - "Version control directory reachable by URL"
+    - "Repository folder included in the image"
+  reviewer_role: "platform or DevOps engineer"
+- id: V13.4.2
+  title: "Debug modes disabled in production"
+  paraphrase: "Every component in production must have debugging features turned off so no debug functions or information leak."
+  question: "Is debug mode off for each production component?"
+  look_for:
+    - "Production configuration of framework, server and database debug flags"
+    - "Environment variable settings in deployment manifests"
+    - "Response from a debug route in production"
+  gap_signs:
+    - "Debug flag enabled in production config"
+    - "Debug console or profiler endpoint reachable"
+  reviewer_role: "platform or DevOps engineer"
+- id: V13.4.3
+  title: "No directory listings"
+  paraphrase: "Web servers must not return directory index listings unless that exposure is deliberate."
+  question: "Does requesting a directory without an index file avoid showing its contents?"
+  look_for:
+    - "Server config disabling autoindex or directory browsing"
+    - "Test request to a static folder"
+    - "Documented exceptions"
+  gap_signs:
+    - "Folder contents listed in the response"
+    - "Autoindex enabled globally"
+  reviewer_role: "platform or DevOps engineer"
+- id: V13.4.4
+  title: "HTTP TRACE disabled"
+  paraphrase: "Production must not accept the HTTP TRACE method, so requests are not echoed back."
+  question: "Does a TRACE request to production get rejected?"
+  look_for:
+    - "Server config disabling TRACE"
+    - "TRACE request test result"
+    - "Load balancer or WAF method rules"
+  gap_signs:
+    - "TRACE returns the request echo"
+    - "Only some servers in the chain block it"
+  reviewer_role: "platform or DevOps engineer"
+- id: V13.4.5
+  title: "Docs and monitoring endpoints not exposed"
+  paraphrase: "API documentation and monitoring or metrics endpoints must not be reachable unless exposure is a deliberate choice."
+  question: "Are documentation and monitoring endpoints unreachable from untrusted networks unless intentionally exposed?"
+  look_for:
+    - "Route inventory marking docs and metrics paths"
+    - "Access restrictions on those paths"
+    - "Probe results from outside the trusted network"
+  gap_signs:
+    - "Swagger or metrics endpoint open on the internet"
+    - "Health endpoint showing internal details to anyone"
+  reviewer_role: "platform or DevOps engineer"
+- id: V13.4.6
+  title: "No detailed backend version disclosure"
+  paraphrase: "Responses must not disclose precise version numbers for any backend component."
+  question: "Do responses and error pages omit exact versions of servers, frameworks and databases?"
+  look_for:
+    - "Response headers from production"
+    - "Error page samples"
+    - "Server configuration hiding version tokens"
+  gap_signs:
+    - "Server header with exact version"
+    - "Stack trace or banner naming component versions"
+  reviewer_role: "platform or DevOps engineer"
+- id: V13.4.7
+  title: "Web tier serves allowed file types only"
+  paraphrase: "The web tier must serve only files with specifically allowed extensions, preventing leakage of information, configuration or source."
+  question: "Is the web tier restricted to an explicit set of file extensions?"
+  look_for:
+    - "Server rules listing permitted extensions"
+    - "Test requests for backup, config and source files"
+    - "Webroot contents review"
+  gap_signs:
+    - "Backup or config files retrievable from the web root"
+    - "Server delivers any file present in the document root"
+  reviewer_role: "platform or DevOps engineer"

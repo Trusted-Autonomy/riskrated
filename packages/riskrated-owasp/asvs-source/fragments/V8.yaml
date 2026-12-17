@@ -1,0 +1,169 @@
+- id: V8.1.1
+  title: "Authorization rules documentation"
+  paraphrase: "Written rules must state who may use each function and who may touch each data item, taking into account the caller's permissions and the attributes of the resource."
+  question: "Does a written authorization policy define, for functions and for data records, which permissions and resource attributes grant access?"
+  look_for:
+    - "Authorization policy or access matrix listing functions and roles"
+    - "Rules tying data access to resource attributes such as owner or status"
+    - "Document version history showing it is maintained"
+  gap_signs:
+    - "Only a list of roles exists, with no per-function or per-record rules"
+    - "Rules live only in developers' heads or scattered code comments"
+  reviewer_role: "application security engineer"
+  context: [security_policy]
+- id: V8.1.2
+  title: "Field-level access rules documentation"
+  paraphrase: "Documentation must set out which fields a caller may read and which they may write, depending on permissions and resource attributes, including cases where the object's state or status changes the answer."
+  question: "Does the authorization documentation list per-field read and write rules, including state-dependent ones?"
+  look_for:
+    - "Field-by-field read/write matrix per role"
+    - "Rules showing how object state (e.g. approved, locked) alters field writability"
+    - "Examples of sensitive fields with restricted visibility"
+  gap_signs:
+    - "Documentation stops at object level and never mentions individual fields"
+    - "State-dependent field restrictions are implemented but not written down"
+  reviewer_role: "application security engineer"
+  context: [security_policy]
+- id: V8.1.3
+  title: "Contextual attributes documentation"
+  paraphrase: "The application's documentation must name the environmental and contextual signals (such as time of day, location, IP address, device) it uses for security decisions, covering both authentication and authorization."
+  question: "Does a document enumerate each contextual attribute used in security decisions?"
+  look_for:
+    - "List of contextual signals such as time, geolocation, IP, device"
+    - "Mapping of each signal to the decisions it influences"
+    - "Data source or collection method for each signal"
+  gap_signs:
+    - "Code uses contextual signals that no document mentions"
+    - "Document mentions contextual checks in general terms without naming attributes"
+  reviewer_role: "application security engineer"
+  context: [security_policy]
+- id: V8.1.4
+  title: "Contextual decision rules documentation"
+  paraphrase: "Documentation must describe how contextual signals feed decisions beyond function, data and field rules: which attributes are evaluated, the risk thresholds, and the resulting action such as allow, challenge, deny or step-up authentication."
+  question: "Does the documentation state attributes, risk thresholds and resulting actions for contextual decisions?"
+  look_for:
+    - "Decision table linking attribute values or risk score to allow, challenge, deny, step-up"
+    - "Documented numeric or categorical thresholds"
+    - "Description of how this combines with role and object checks"
+  gap_signs:
+    - "Thresholds are hard-coded but undocumented"
+    - "Actions on elevated risk are undefined or left to individual developers"
+  reviewer_role: "application security engineer"
+  context: [security_policy]
+- id: V8.2.1
+  title: "Function-level access checks"
+  paraphrase: "Each function must be usable only by callers who have been explicitly granted permission for it; absence of a grant means no access."
+  question: "Does every protected function check for an explicit permission, and is access denied by default?"
+  look_for:
+    - "Authorization middleware or annotations on each route or handler"
+    - "Default-deny configuration for unmapped endpoints"
+    - "Tests where a caller without the permission is refused"
+  gap_signs:
+    - "Endpoints reachable by any authenticated user without a permission check"
+    - "Newly added routes are open until someone secures them"
+  reviewer_role: "application security engineer"
+  context: [access_control_tests, guards_tested]
+- id: V8.2.2
+  title: "Data-specific access checks"
+  paraphrase: "Access to individual data items must require explicit permission for that particular item, defending against insecure direct object reference and broken object level authorization."
+  question: "Do handlers verify the caller's right to the specific record requested, not just to the record type?"
+  look_for:
+    - "Queries scoped by owner or permission when fetching by identifier"
+    - "Tests requesting another user's record identifier and expecting refusal"
+    - "Shared object-authorization helper used by endpoints"
+  gap_signs:
+    - "Record lookup by ID alone with no ownership or permission condition"
+    - "Sequential or guessable IDs relied on as the only protection"
+  reviewer_role: "application security engineer"
+  context: [cross_tenant_pattern, access_control_tests]
+- id: V8.2.3
+  title: "Field-level access checks"
+  paraphrase: "Reading or writing a particular field must depend on explicit permission for that field, preventing broken object property level authorization such as mass assignment or excess data exposure."
+  question: "Are field-level read and write permissions enforced on responses and on updates?"
+  look_for:
+    - "Response serializers filtering fields per role"
+    - "Update handlers with allowlisted writable properties"
+    - "Tests attempting to set or read a restricted field"
+  gap_signs:
+    - "Whole objects returned and trimmed only in the UI"
+    - "Request bodies bound directly to models, letting callers set privileged fields"
+  reviewer_role: "application security engineer"
+  context: [access_control_tests]
+- id: V8.2.4
+  title: "Adaptive contextual controls"
+  paraphrase: "Controls that react to a caller's environment or context (time, location, IP, device) must exist as documented, and must be applied both when a session starts and while it continues."
+  question: "Is there code applying the documented contextual rules at login and again during an active session?"
+  look_for:
+    - "Login-time checks of documented contextual attributes"
+    - "Mid-session re-evaluation or step-up trigger code"
+    - "Tests changing context during a session and observing the outcome"
+  gap_signs:
+    - "Contextual checks run only at login"
+    - "Documented contextual rules have no corresponding implementation"
+  reviewer_role: "application security engineer"
+  context: [session_tests, guards_tested]
+- id: V8.3.1
+  title: "Trusted-layer authorization enforcement"
+  paraphrase: "Authorization must be decided in a service layer the caller cannot tamper with, never depending on checks that run in client-side code or other consumer-controlled places."
+  question: "Are authorization decisions made server-side for every request, independent of client behaviour?"
+  look_for:
+    - "Server-side permission checks on each API endpoint"
+    - "Evidence that hidden UI elements are also blocked at the API"
+    - "Test calling the API directly while bypassing the front end"
+  gap_signs:
+    - "Access depends on hidden buttons or client-side role flags"
+    - "Authorization role read from a client-supplied field or token the client can alter"
+  reviewer_role: "application security engineer"
+  context: [access_control_tests, guards_tested]
+- id: V8.3.2
+  title: "Immediate authorization changes"
+  paraphrase: "When values that drive authorization change, the effect must be immediate; where it cannot be (such as data embedded in self-contained tokens), compensating controls must flag actions by no-longer-authorized callers and reverse them, though information disclosure stays unmitigated."
+  question: "Do permission changes take effect immediately, or is there alerting and rollback for stale-token actions?"
+  look_for:
+    - "Test revoking a role and then calling a protected function"
+    - "Token lifetime settings or revocation list for self-contained tokens"
+    - "Alert and rollback logic for actions after permission loss"
+  gap_signs:
+    - "Revoked users keep access until a long-lived token expires"
+    - "No detection of actions performed after authorization was withdrawn"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, access_control_tests]
+- id: V8.3.3
+  title: "Originating-subject permission checks"
+  paraphrase: "Object access must be decided from the permissions of the original caller, not those of an intermediate service acting for them; downstream services should receive and use the caller's own credential rather than a service-to-service one."
+  question: "When one service calls another for a user, which identity's permissions decide access?"
+  look_for:
+    - "Propagation of the user token to downstream calls"
+    - "Downstream authorization code reading the end user's identity"
+    - "Architecture diagram of service-to-service call chains"
+  gap_signs:
+    - "Downstream services trust a broad machine credential from the first service"
+    - "Back-end services return data using the intermediary's privileges"
+  reviewer_role: "application security engineer"
+  context: [access_control_tests]
+- id: V8.4.1
+  title: "Cross-tenant controls"
+  paraphrase: "In a multi-tenant application, controls must ensure that no action by one tenant's consumer can affect tenants they have no permission to interact with."
+  question: "What mechanism prevents operations from reaching data or settings of other tenants?"
+  look_for:
+    - "Tenant identifier enforced in queries or row-level security"
+    - "Tests acting as tenant A against tenant B's resources"
+    - "Tenant context derived from the authenticated identity, not request input"
+  gap_signs:
+    - "Tenant ID accepted from request parameters without verification"
+    - "Queries lacking a tenant filter in shared tables or caches"
+  reviewer_role: "application security engineer"
+  context: [cross_tenant_pattern, access_control_tests]
+- id: V8.4.2
+  title: "Layered administrative interface protection"
+  paraphrase: "Admin interfaces need stacked defences: identity re-verified continuously, device posture assessed and contextual risk analysed. Being on a given network or trusted endpoint can lower risk but must never be the sole basis for access."
+  question: "Beyond network location, which layered controls guard access to admin interfaces?"
+  look_for:
+    - "Admin access configuration showing continuous re-verification"
+    - "Device posture or compliance check integration"
+    - "Risk analysis rules applied to admin sessions"
+  gap_signs:
+    - "Admin console exposed to anyone on the internal network or VPN"
+    - "A single login is the only barrier, with no later re-verification"
+  reviewer_role: "identity and access engineer"
+  context: [auth_tests, session_tests]

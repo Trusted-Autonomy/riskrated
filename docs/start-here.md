@@ -36,10 +36,23 @@ only) and `rr review` (advisory test review by a model service you run yourself,
 TypedAsk ([github.com/Trusted-Autonomy/typed-ask](https://github.com/Trusted-Autonomy/typed-ask)) is
 a small library that asks a local model one closed question and gets back a typed answer and a
 confidence. By default riskrated speaks its Decider server's HTTP protocol directly, and the address
-is a setting (`[review] url`, loopback only). `pip install "riskrated[typedask]"` adds the typed-ask
-library instead: set `[review] backend = "typedask"` to reach the server through it, or add an
-absolute `serve_script` and rr starts your server for the run and stops it after (docs/review.md).
-riskrated bundles no server and no model. Outside those, the only network call is
+is a setting (`[review] url`, loopback only). riskrated bundles no server and no model; there are
+three ways to get one:
+
+* **One command** (recommended to start): `pip install "riskrated[decider]"`, then
+  `rr review setup`. It installs typed-ask and the Decider server (the open-source `decider-ai`
+  package, which pulls in PyTorch, a large download), downloads the model from Hugging Face
+  (`Mapika/decider-4b`, about 8 GB; the only time rr downloads a model, and only when you run this
+  command), starts the server on a free loopback port, asks two test questions, stops it, and prints
+  the `[review]` table to paste into `riskrated.toml`
+  (`backend = "typedask"`, `serve_script = "decider"`). Later runs start and stop the server for you.
+  On a Mac that fails with a Metal or MPS error, run it on the CPU: `DECIDER_DEVICE=cpu rr review setup`
+  (and the same variable for later runs).
+* **Your own server**: run Decider (or anything that speaks its protocol) yourself and set
+  `[review] url`; or add an absolute `serve_script` and rr starts yours (docs/review.md).
+* **Neither**: everything except `rr review` and the `--domain-check` option works with no model.
+
+Outside those, the only network call is
 `rr ci publish github --comment`, which posts to the GitHub API with your `GITHUB_TOKEN`. In this
 page, recipes 1, 2, 4 and 5 are plain code and recipe 3 is `rr draft`.
 
@@ -113,7 +126,7 @@ riskrated is **not on PyPI**, so `pip install riskrated` and `pip install 'riskr
 Python 3.11+. Every `pip install '.[...]'` in these docs is run from the root of a checkout.
 
 ```
-pip install '.[rust]'      # in a checkout; extras: rust, typescript, c, cpp, go, java, kotlin (Python needs none)
+pip install '.[rust]'      # in a checkout; extras: rust, typescript, c, cpp, go, java, kotlin (Python needs none); also typedask, decider (see above) and owasp (OWASP packs)
 pip install 'riskrated[rust] @ git+https://github.com/Trusted-Autonomy/riskrated.git@<40-hex-sha>'
 ```
 
@@ -405,10 +418,10 @@ found by the engine) or `outline` (the model reads the text only).
 You get: a plan of what to cover for a standard, and a report of the evidence riskrated found against
 each clause of it. Costs: seconds, no model. It does not say you comply with anything; each clause is
 marked `compiled` (a riskrated check gives partial evidence), `judgment` (a person decides) or
-`out_of_scope`. The packs are unreviewed drafts (details: [standards-and-choices.md](standards-and-choices.md)). The OWASP pack is a separate package under a different licence (CC BY-SA 4.0): `pip install "riskrated[owasp]"`.
+`out_of_scope`. The packs are unreviewed drafts (details: [standards-and-choices.md](standards-and-choices.md)). The OWASP packs (`owasp-asvs`, `owasp-api-top10`) are a separate package under a different licence (CC BY-SA 4.0): `pip install "riskrated[owasp]"`.
 
 ```
-rr standard list                              # shipped: nist-ssdf, gdpr; plus owasp-api-top10 once riskrated-owasp is installed
+rr standard list                              # shipped: nist-ssdf, gdpr; plus owasp-asvs and owasp-api-top10 once riskrated-owasp is installed
 rr standard show nist-ssdf                    # one pack, clause by clause
 rr plan recommend --standard nist-ssdf        # writes riskrated.plan.yaml
 rr plan check ; rr plan apply                 # after you edit the plan: stubs and proposed register rows

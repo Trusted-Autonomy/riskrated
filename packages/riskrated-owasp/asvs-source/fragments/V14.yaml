@@ -1,0 +1,164 @@
+- id: V14.1.1
+  title: "Sensitive data identified and classified"
+  paraphrase: "All sensitive data the application creates or handles is identified and assigned a protection level, counting merely encoded data such as Base64 or JWT payloads, and considering applicable privacy rules."
+  question: "Is there a data inventory assigning a protection level to each sensitive item, including encoded ones?"
+  look_for:
+    - "Data classification register"
+    - "Mapping of classes to regulations"
+    - "Review of tokens and encoded fields in the classification"
+  gap_signs:
+    - "Encoded values treated as non-sensitive"
+    - "Data stored by the application missing from the inventory"
+  reviewer_role: "data protection officer or security architect"
+  context: [security_policy]
+- id: V14.1.2
+  title: "Protection requirements per level"
+  paraphrase: "Each protection level has written requirements covering encryption, integrity checking, retention, logging, log access, database encryption, privacy techniques and other confidentiality needs."
+  question: "For every protection level, are the required controls in each of these areas written down?"
+  look_for:
+    - "Data protection standard table by level"
+    - "Retention and logging rules per level"
+    - "Database encryption requirement per level"
+  gap_signs:
+    - "A level defined without retention or logging rules"
+    - "Requirements too vague to test"
+  reviewer_role: "data protection officer or security architect"
+  context: [security_policy]
+- id: V14.2.1
+  title: "No sensitive data in URLs"
+  paraphrase: "Sensitive values such as API keys or session tokens must travel only in the message body or headers, not in the URL or query string."
+  question: "Do any request URLs or query strings carry secrets or personal data?"
+  look_for:
+    - "Route definitions and client code building URLs"
+    - "Access log samples for tokens in paths"
+    - "Proxy traces of requests"
+  gap_signs:
+    - "API key passed as query parameter"
+    - "Session identifier appearing in URLs"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V14.2.2
+  title: "Sensitive data not cached on server side"
+  paraphrase: "Load balancers, application caches and similar server-side parts must not keep sensitive data around; if they do, it has to be securely erased once used."
+  question: "Is sensitive data excluded from server-side caches or purged after use?"
+  look_for:
+    - "Cache configuration and key rules"
+    - "Cache contents inspection"
+    - "Purge logic after use"
+  gap_signs:
+    - "Authenticated responses stored in a shared cache"
+    - "Sensitive records remain in application cache after use"
+  reviewer_role: "platform or DevOps engineer"
+- id: V14.2.3
+  title: "No sensitive data to untrusted parties"
+  paraphrase: "Defined sensitive data must not be sent to third parties outside the application's control, such as trackers."
+  question: "Which third-party endpoints does the application contact, and does any request carry sensitive data?"
+  look_for:
+    - "Inventory of third-party scripts and calls"
+    - "Network capture of a session"
+    - "Data-flow diagram of external recipients"
+  gap_signs:
+    - "Tracker receiving user identifiers or form content"
+    - "Analytics payloads include sensitive fields"
+  reviewer_role: "application security engineer"
+- id: V14.2.4
+  title: "Data controls implemented as documented"
+  paraphrase: "Controls for encryption, integrity, retention, logging, log access and privacy must be in place as the documentation defines for each data protection level."
+  question: "Do implemented controls match the documented requirements for each protection level?"
+  look_for:
+    - "Sampled datasets compared to their level's requirements"
+    - "Encryption and retention settings"
+    - "Log redaction configuration"
+  gap_signs:
+    - "Documented encryption not present in the store"
+    - "Sensitive fields visible in logs despite policy"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests, logging_tests]
+- id: V14.2.5
+  title: "Caches limited to safe content"
+  paraphrase: "Caches must store only responses of the expected content type and nothing dynamic or sensitive; requesting a non-existent file should yield 404 or 302, not a different valid file, to stop Web Cache Deception."
+  question: "Do cache rules restrict stored responses by content type, and do missing paths return 404 or 302?"
+  look_for:
+    - "CDN or proxy cache rules"
+    - "Test requests with fake static suffixes on dynamic URLs"
+    - "Cache-key configuration"
+  gap_signs:
+    - "Dynamic page cached when fake .css suffix is appended"
+    - "Unknown path returns the parent page"
+  reviewer_role: "platform or DevOps engineer"
+- id: V14.2.6
+  title: "Return minimum sensitive data"
+  paraphrase: "Responses carry only the sensitive data needed for the function, for instance partial card digits, and full values are masked in the interface unless the user deliberately reveals them."
+  question: "Do responses and screens expose only the required portion of sensitive values?"
+  look_for:
+    - "API response samples"
+    - "UI masking behaviour"
+    - "Serializer or field configuration"
+  gap_signs:
+    - "Full card or identifier numbers returned when partial would do"
+    - "Sensitive field shown unmasked by default"
+  reviewer_role: "application security engineer"
+- id: V14.2.7
+  title: "Retention classification and deletion"
+  paraphrase: "Sensitive information carries a retention class so outdated or unneeded data is removed automatically, on a schedule, or when circumstances require."
+  question: "Is each sensitive data set assigned a retention class with a working deletion mechanism?"
+  look_for:
+    - "Retention schedule"
+    - "Deletion job configuration and run logs"
+    - "Query showing no records older than the retention period"
+  gap_signs:
+    - "Records retained beyond their period"
+    - "No deletion mechanism, only a policy"
+  reviewer_role: "data protection officer or security architect"
+- id: V14.2.8
+  title: "Metadata stripped from uploads"
+  paraphrase: "Sensitive information in metadata of user-submitted files must be removed unless the user consents to storing it."
+  question: "Is file metadata such as location or author removed on upload, unless the user agreed to keep it?"
+  look_for:
+    - "Upload pipeline step that strips metadata"
+    - "Before/after test with a tagged image"
+    - "Consent record where retention is allowed"
+  gap_signs:
+    - "EXIF location data preserved in stored images"
+    - "No processing of uploaded file metadata"
+  reviewer_role: "application security engineer"
+  context: [upload_tests]
+- id: V14.3.1
+  title: "Client data cleared at session end"
+  paraphrase: "When a client or session ends, authenticated data has to be removed from client-side storage (for example the DOM). The Clear-Site-Data header can assist, yet the client must also tidy up itself if the server cannot be reached."
+  question: "After logout, is authenticated data cleared from the browser both with and without server contact?"
+  look_for:
+    - "Logout handler code clearing client storage"
+    - "Clear-Site-Data header on logout response"
+    - "Offline logout test"
+  gap_signs:
+    - "Data remains in DOM or storage after logout"
+    - "Cleanup depends solely on a server response"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V14.3.2
+  title: "Anti-caching headers for sensitive responses"
+  paraphrase: "Responses holding sensitive data must carry headers, such as Cache-Control: no-store, that stop browsers from caching them."
+  question: "Do sensitive responses include Cache-Control: no-store or equivalent?"
+  look_for:
+    - "Response header captures on sensitive endpoints"
+    - "Middleware setting default cache headers"
+    - "Back-button test after logout"
+  gap_signs:
+    - "Missing cache headers on account pages"
+    - "Permissive caching on authenticated API responses"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V14.3.3
+  title: "No sensitive data in browser storage"
+  paraphrase: "localStorage, sessionStorage, IndexedDB and cookies must hold no sensitive data, apart from session tokens."
+  question: "What does the application place in browser storage, and is any of it sensitive other than a session token?"
+  look_for:
+    - "Browser storage dump after typical use"
+    - "Client code writing to storage"
+    - "Cookie contents"
+  gap_signs:
+    - "Personal data or access tokens in localStorage"
+    - "Sensitive profile cached in IndexedDB"
+  reviewer_role: "application security engineer"
+  context: [session_tests]

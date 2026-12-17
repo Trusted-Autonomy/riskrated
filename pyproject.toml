@@ -21,6 +21,7 @@ go = ["tree-sitter>=0.25,<0.27", "tree-sitter-go>=0.25,<0.26"]
 java = ["tree-sitter>=0.25,<0.27", "tree-sitter-java>=0.23,<0.24"]
 kotlin = ["tree-sitter>=0.25,<0.27", "tree-sitter-kotlin>=1.1,<2"]
 typedask = ["typed-ask>=0.1.0,<0.2"]
+decider = ["typed-ask>=0.1.0,<0.2", "decider-ai[serve,metal]>=1.10,<2", "torchvision"]  # a local model server: typed-ask plus the Decider server (downloads torch; weights come from `rr review setup`)
 owasp = ["riskrated-owasp>=0.1.0a1,<0.2"]  # separate package, CC BY-SA 4.0, see packages/riskrated-owasp
 dev = ["riskrated-owasp>=0.1.0a1,<0.2", "pytest>=8", "hypothesis>=6", "ruff>=0.6", "mypy>=1.11", "types-PyYAML", "coverage>=7"]
 
@@ -53,3 +54,7 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.mypy]
 strict = true
 files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["huggingface_hub", "huggingface_hub.*"]  # only with riskrated[decider]
+ignore_missing_imports = true

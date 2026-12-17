@@ -9,13 +9,14 @@ separate package so that riskrated's code and this adapted content keep separate
 
 ```bash
 pip install riskrated-owasp        # or: pip install "riskrated[owasp]"
-rr standard list                   # shows owasp-api-top10
-rr plan recommend --standard owasp-api-top10 ...
+rr standard list                   # shows owasp-asvs and owasp-api-top10
+rr plan recommend --standard owasp-asvs ...
 ```
 
 riskrated finds the packs through the `riskrated.standards` entry point; nothing else to configure.
-In `riskrated.toml` name the pack as you name the shipped ones (`owasp-api-top10`).
+In `riskrated.toml` name the pack as you name the shipped ones (`owasp-asvs`, `owasp-api-top10`).
 
 | Pack | Source | Status |
 |---|---|---|
 | `owasp-api-top10` | OWASP API Security Top 10, 2023 | unreviewed draft; 10 clauses, 1 compiled, 9 judgment |
+| `owasp-asvs` | OWASP ASVS 5.0.0 | unreviewed draft, AI-written; 345 clauses (L1 70, L2 183, L3 92), all judgment, mappings UNVERIFIED |

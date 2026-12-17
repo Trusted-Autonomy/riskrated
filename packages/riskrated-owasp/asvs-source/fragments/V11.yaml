@@ -1,0 +1,312 @@
+- id: V11.1.1
+  title: "Key management policy"
+  paraphrase: "A written policy covers cryptographic keys and their whole lifecycle, modelled on NIST SP 800-57 or a comparable key management standard, and limits sharing: at most two parties per shared secret and one per private key."
+  question: "Does a written key policy follow a recognized lifecycle standard and cap how many parties hold each key?"
+  look_for:
+    - "Key management policy document"
+    - "Lifecycle stages: generation, rotation, retirement, destruction"
+    - "Access list per key showing holder counts"
+  gap_signs:
+    - "No written key policy"
+    - "Private keys held by several teams or services"
+  reviewer_role: "security architect"
+  context: [security_policy]
+- id: V11.1.2
+  title: "Cryptographic inventory contents"
+  paraphrase: "An up-to-date inventory lists every key, algorithm, and certificate in the application, and states where each key may or may not be used and which data types it may protect."
+  question: "Does a maintained inventory list all keys, algorithms, and certificates with permitted uses and data types?"
+  look_for:
+    - "Inventory file or register with review dates"
+    - "Per-key usage restrictions and data classes"
+    - "Comparison of inventory against actual configuration"
+  gap_signs:
+    - "Keys or certificates in use missing from the inventory"
+    - "Inventory never updated since creation"
+  reviewer_role: "security architect"
+  context: [security_policy]
+- id: V11.1.3
+  title: "Cryptography discovery"
+  paraphrase: "Discovery mechanisms are run to find every place cryptography appears in the system, whether encryption, hashing, or signing."
+  question: "Which discovery tooling or process finds all cryptographic use, and are its results current?"
+  look_for:
+    - "Scanner output or code search reports for crypto APIs"
+    - "Schedule or pipeline running the discovery"
+    - "Reconciliation of findings with the inventory"
+  gap_signs:
+    - "Cryptographic usage found only by manual recall"
+    - "Discovery never run on third-party code"
+  reviewer_role: "security architect"
+  context: [crypto_tests]
+- id: V11.1.4
+  title: "Cryptographic migration plan"
+  paraphrase: "Alongside the maintained cryptographic inventory sits a written plan for migrating to new cryptographic standards, post-quantum among them, so the team can respond to emerging threats."
+  question: "Is there a written migration plan toward new cryptographic standards tied to the inventory?"
+  look_for:
+    - "Migration roadmap document"
+    - "Inventory entries flagged by migration priority"
+    - "Named owner and review date"
+  gap_signs:
+    - "Inventory exists but no migration path"
+    - "Plan has no owner or timeline"
+  reviewer_role: "security architect"
+  context: [security_policy]
+- id: V11.2.1
+  title: "Validated crypto implementations"
+  paraphrase: "Cryptographic work relies on industry-validated implementations, whether software libraries or hardware acceleration, rather than custom code."
+  question: "Are all cryptographic operations performed by validated libraries or hardware rather than homegrown code?"
+  look_for:
+    - "Dependency list showing crypto libraries used"
+    - "Validation certificates or reputation evidence for them"
+    - "Code search finding no custom primitives"
+  gap_signs:
+    - "Hand-written cipher or hash routines"
+    - "Unmaintained crypto library in use"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests, dependency_manifests]
+- id: V11.2.2
+  title: "Crypto agility"
+  paraphrase: "The design lets algorithms, key sizes, rounds, ciphers, and modes for randomness, authenticated encryption, MACs, and hashing be changed at any time, and permits replacing keys and passwords and re-encrypting data, easing later moves to post-quantum schemes."
+  question: "Can algorithms, parameters, and keys be swapped by configuration, with data re-encryption possible?"
+  look_for:
+    - "Algorithm choices held in configuration rather than hardcoded"
+    - "Documented re-keying and re-encryption procedure"
+    - "Test or rehearsal of an algorithm change"
+  gap_signs:
+    - "Algorithm names hardcoded across the code"
+    - "No procedure to re-encrypt existing data"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.2.3
+  title: "Minimum 128-bit security"
+  paraphrase: "Every cryptographic primitive must provide at least 128 bits of security given its algorithm, key size, and settings; for example a 256-bit elliptic curve key gives about 128 bits, whereas RSA needs 3072 bits."
+  question: "Does each algorithm and key size in use reach 128 bits of security?"
+  look_for:
+    - "Inventory listing algorithm and key size per use"
+    - "Configuration of RSA, EC, and symmetric key sizes"
+    - "Generated keys inspected for length"
+  gap_signs:
+    - "RSA keys shorter than 3072 bits"
+    - "Symmetric keys below 128 bits"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.2.4
+  title: "Constant-time operations"
+  paraphrase: "Cryptographic operations, including comparisons, calculations and returns, run in constant time with no early exit that could leak information."
+  question: "Are secret comparisons and crypto operations done with constant-time functions?"
+  look_for:
+    - "Code using library constant-time comparison for MACs and tokens"
+    - "Search for plain equality on secrets"
+    - "Library documentation on timing resistance"
+  gap_signs:
+    - "MAC or token compared with ordinary string equality"
+    - "Early return on first mismatching byte"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.2.5
+  title: "Safe failure of crypto modules"
+  paraphrase: "Cryptographic modules fail in a secure way, and their errors are handled so they cannot open attacks such as padding oracles."
+  question: "Do crypto errors return uniform results that reveal nothing about why decryption or verification failed?"
+  look_for:
+    - "Error handling around decrypt and verify calls"
+    - "Test distinguishing different failure causes from responses"
+    - "Use of authenticated modes avoiding padding oracles"
+  gap_signs:
+    - "Distinct error messages for bad padding versus bad MAC"
+    - "Failure path that continues processing unverified data"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests, logging_tests]
+- id: V11.3.1
+  title: "Insecure modes and padding"
+  paraphrase: "Weak block modes like ECB and weak padding such as PKCS#1 v1.5 must not be used."
+  question: "Is ECB or PKCS#1 v1.5 padding absent from all cryptographic code and configuration?"
+  look_for:
+    - "Code search for ECB and PKCS1 padding constants"
+    - "Cipher configuration strings"
+    - "Scanner results on crypto usage"
+  gap_signs:
+    - "Cipher specified as AES/ECB"
+    - "RSA encryption using PKCS#1 v1.5"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.3.2
+  title: "Approved ciphers and modes"
+  paraphrase: "Encryption uses only approved ciphers and modes, with AES-GCM as an example."
+  question: "Is every cipher and mode in use on an approved list?"
+  look_for:
+    - "Approved algorithm list"
+    - "Code and configuration listing ciphers in use"
+    - "Comparison showing all fall inside the list"
+  gap_signs:
+    - "Legacy ciphers like DES or RC4 present"
+    - "No approved list to compare against"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.3.3
+  title: "Protection of ciphertext integrity"
+  paraphrase: "Encrypted data must resist undetected tampering, ideally through an approved authenticated encryption scheme or an approved encryption plus MAC combination."
+  question: "Is tampering with stored or transmitted ciphertext detected before use?"
+  look_for:
+    - "Use of an AEAD mode or encryption with MAC"
+    - "Test flipping bits in ciphertext and observing rejection"
+    - "Code verifying integrity before decrypting or using"
+  gap_signs:
+    - "Unauthenticated CBC or CTR with no MAC"
+    - "Modified ciphertext decrypts without error"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.3.4
+  title: "Nonce and IV uniqueness"
+  paraphrase: "Nonces, IVs, and similar single-use values never repeat for one key and data item pair, and are generated by a method suited to the algorithm."
+  question: "Is each nonce or IV unique per key and generated by a method valid for its algorithm?"
+  look_for:
+    - "Code generating nonces or IVs with its method"
+    - "Analysis of counter or random nonce collision risk"
+    - "Test encrypting twice and comparing values"
+  gap_signs:
+    - "Fixed or reused IV with the same key"
+    - "Random 96-bit nonce used at volumes risking collision without analysis"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.3.5
+  title: "Encrypt-then-MAC ordering"
+  paraphrase: "Whenever an encryption algorithm is paired with a separate MAC, the order must be encrypt first, then MAC."
+  question: "In every cipher plus MAC pairing, is the MAC computed over the ciphertext?"
+  look_for:
+    - "Code showing MAC computed after encryption over ciphertext"
+    - "List of places using separate cipher and MAC"
+    - "Test verifying MAC before decryption"
+  gap_signs:
+    - "MAC computed over plaintext"
+    - "Decryption before MAC verification"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.4.1
+  title: "Approved hash functions"
+  paraphrase: "Signatures, HMAC, key derivation, and random bit generation may use approved hashes only; MD5 and other disallowed hashes are banned for every cryptographic purpose."
+  question: "Does code limit signing, HMAC, KDF, and random generation to approved hash algorithms?"
+  look_for:
+    - "Code search for MD5 and SHA-1 usage"
+    - "Approved hash list"
+    - "Signature and HMAC configuration"
+  gap_signs:
+    - "MD5 used in an HMAC or signature"
+    - "SHA-1 signatures still issued"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.4.2
+  title: "Password hashing function"
+  paraphrase: "Stored passwords use an approved, deliberately slow password hashing function whose parameters follow current guidance and balance security against performance."
+  question: "Which password hashing function and parameters are used, and do they match current guidance?"
+  look_for:
+    - "Password storage code naming the function"
+    - "Cost parameters such as iterations or memory"
+    - "Reference guidance used to set them"
+  gap_signs:
+    - "Fast general hash like SHA-256 for passwords"
+    - "Cost parameters left at weak defaults"
+  reviewer_role: "application security engineer"
+  context: [auth_tests, crypto_tests]
+- id: V11.4.3
+  title: "Collision-resistant hashing lengths"
+  paraphrase: "Hashes in signatures and data authentication or integrity must resist collisions and be long enough: at least 256 bits where collision resistance is needed, and at least 128 bits when only second pre-image resistance matters."
+  question: "Do hash output lengths meet 256 bits for collision-sensitive uses and 128 bits otherwise?"
+  look_for:
+    - "List of hash uses with required resistance property"
+    - "Algorithm and output length for each"
+    - "Signature configuration"
+  gap_signs:
+    - "160-bit hash in a signature"
+    - "Truncated digest below 128 bits"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.4.4
+  title: "Password-based key derivation"
+  paraphrase: "When keys come from passwords, approved key derivation functions with stretching parameters are used, tuned to block brute-force attacks on the resulting key."
+  question: "Is each password-derived key produced by an approved KDF with suitable stretching parameters?"
+  look_for:
+    - "Code deriving keys from passwords"
+    - "KDF algorithm and iteration or memory settings"
+    - "Rationale for the chosen parameters"
+  gap_signs:
+    - "Key made by a single hash of a password"
+    - "Low iteration count"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.5.1
+  title: "Non-guessable random values"
+  paraphrase: "Values that must be unpredictable need a CSPRNG source with 128 bits or more of randomness; UUIDs do not qualify."
+  question: "Are unguessable values generated by a CSPRNG with 128 bits or more, and not by UUIDs?"
+  look_for:
+    - "Code generating tokens, keys, and reset codes"
+    - "Random source used"
+    - "Search for UUIDs or Math.random used as secrets"
+  gap_signs:
+    - "UUID used as a secret token"
+    - "Non-cryptographic random function for security values"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.5.2
+  title: "Random generation under load"
+  paraphrase: "The random number mechanism is built to stay secure even when demand is heavy."
+  question: "Does the random source stay secure under heavy load, without blocking fallbacks or weaker substitutes?"
+  look_for:
+    - "Description of the RNG and its seeding"
+    - "Load or concurrency test of random generation"
+    - "Configuration of entropy source in containers"
+  gap_signs:
+    - "Fallback to a weaker generator when entropy runs low"
+    - "Shared generator state without protection"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.6.1
+  title: "Key generation and signing algorithms"
+  paraphrase: "Key generation, seeding, and digital signature creation and checking use approved algorithms and modes only, and generated keys must not suffer known weaknesses, such as RSA keys open to Fermat factorization."
+  question: "Are key generation and signature algorithms approved, producing keys free of known weaknesses?"
+  look_for:
+    - "Key generation code and library used"
+    - "Approved algorithm list for signing"
+    - "Key quality checks or validated generator"
+  gap_signs:
+    - "Custom RSA key generation"
+    - "Signature algorithm outside the approved list"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.6.2
+  title: "Secure key exchange"
+  paraphrase: "Key exchange, for instance Diffie-Hellman, relies on approved algorithms with secure parameters, so attackers cannot undermine key establishment to intercept traffic or break the cryptography."
+  question: "Do key exchange mechanisms use approved algorithms and strong parameters?"
+  look_for:
+    - "Key exchange configuration and groups or curves"
+    - "Approved parameter list"
+    - "Scan of negotiated exchange"
+  gap_signs:
+    - "Small or custom DH groups"
+    - "Export-grade or deprecated exchange enabled"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]
+- id: V11.7.1
+  title: "Memory encryption in use"
+  paraphrase: "Sensitive data being processed is protected by full memory encryption, so unauthorized users or processes cannot read it from memory."
+  question: "Is full memory encryption enabled on systems processing sensitive data?"
+  look_for:
+    - "Platform configuration enabling memory encryption"
+    - "Hardware or confidential computing evidence"
+    - "List of workloads covered"
+  gap_signs:
+    - "Sensitive processing on hosts without memory protection"
+    - "Feature supported but disabled"
+  reviewer_role: "infrastructure security engineer"
+  context: [crypto_tests]
+- id: V11.7.2
+  title: "Minimal exposure during processing"
+  paraphrase: "Data minimization limits what is exposed during processing, and data is encrypted right after use or as early as possible."
+  question: "Is exposed plaintext kept minimal and encrypted promptly after processing?"
+  look_for:
+    - "Data flow showing where plaintext exists"
+    - "Code encrypting results immediately after use"
+    - "Review of logs, caches, and temporary files"
+  gap_signs:
+    - "Plaintext retained in memory or caches longer than needed"
+    - "Whole records decrypted when one field is required"
+  reviewer_role: "application security engineer"
+  context: [crypto_tests]

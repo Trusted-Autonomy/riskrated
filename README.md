@@ -71,7 +71,7 @@ Plain code: the same input gives the same output, with no model. That includes e
 | `rr draft --domain-check` | TypedAsk on your machine, loopback | no |
 | `rr review` | a service you run, loopback | no: advisory |
 
-`--provisional` is a deliberate per-run trial that counts drafted rows and marks the output NOT a verdict. TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated ships no server or model, and `pip install "riskrated[typedask]"` adds the typed-ask library, which can reach or start yours.
+`--provisional` is a deliberate per-run trial that counts drafted rows and marks the output NOT a verdict. TypedAsk: a small local service that answers one closed question with a typed answer and a confidence; riskrated ships no server or model. `pip install "riskrated[decider]"` then `rr review setup` installs typed-ask and the open-source Decider server (PyTorch, a large download), downloads a model from Hugging Face, and proves it answers; `pip install "riskrated[typedask]"` adds only the typed-ask library, which can reach or start a server you run.
 
 ## Where to go next
 
@@ -90,7 +90,7 @@ Exit codes: `0` pass, `1` a gate failed, `2` configuration, register or run-reco
 `rr plan recommend --standard nist-ssdf` scans a project and writes an editable coverage plan for
 NIST SSDF. Edit it, then `rr plan check` and `rr plan apply` generate failing scaffold stubs and
 *proposed* register changes. `rr report --standard nist-ssdf` reports evidence against each clause.
-Nothing it generates is evidence. The shipped packs (`nist-ssdf`, `gdpr`) and the separate CC BY-SA `riskrated-owasp` package (`owasp-api-top10`; `pip install "riskrated[owasp]"`) are unreviewed
+Nothing it generates is evidence. The shipped packs (`nist-ssdf`, `gdpr`) and the separate CC BY-SA `riskrated-owasp` package (`owasp-asvs` and `owasp-api-top10`; `pip install "riskrated[owasp]"`) are unreviewed
 drafts (all mappings UNVERIFIED); `gdpr` is also a proof of concept, untested beyond invented examples. See [docs/standards-and-choices.md](docs/standards-and-choices.md)
 and [docs/adding-a-standard.md](docs/adding-a-standard.md).
 

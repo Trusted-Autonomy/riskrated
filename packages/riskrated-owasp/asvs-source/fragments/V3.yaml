@@ -1,0 +1,389 @@
+- id: V3.1.1
+  title: "Documented browser security feature expectations"
+  paraphrase: "The team writes down which browser security features users' browsers must support, such as HTTPS, HSTS and CSP, and what the application does when a feature is missing, for example warning or refusing access."
+  question: "Does a design or security document list the required browser features and state the fallback behaviour for each one that is absent?"
+  look_for:
+    - "A browser-requirements section naming HTTPS, HSTS, CSP and any other relied-upon HTTP security mechanisms"
+    - "A per-feature rule for unsupported browsers (warn, degrade or block)"
+    - "A supported-browser matrix agreed with the security team"
+  gap_signs:
+    - "Security headers are deployed but no document says browsers must honour them"
+    - "No decision is recorded for what happens with an old or non-compliant browser"
+  reviewer_role: "application security engineer"
+  context: [security_policy]
+- id: V3.2.1
+  title: "Prevention of wrong-context rendering"
+  paraphrase: "Responses such as APIs or user-uploaded files must not be displayed by the browser as a page in the wrong context. Controls include checking Sec-Fetch-* headers, a sandbox CSP directive, or a Content-Disposition attachment."
+  question: "For API endpoints and user-supplied content, which response header or request check stops a browser from rendering them as an interactive document when opened directly?"
+  look_for:
+    - "Response headers on API and upload-download routes (Content-Disposition: attachment, CSP sandbox)"
+    - "Server logic that inspects Sec-Fetch-Dest or Sec-Fetch-Mode before serving a resource"
+    - "A manual test navigating directly to an uploaded HTML or SVG file"
+  gap_signs:
+    - "An uploaded HTML or SVG file renders inline on the application origin"
+    - "JSON endpoints return a renderable content type with no protective header"
+  reviewer_role: "application security engineer"
+- id: V3.2.2
+  title: "Safe text rendering on the client"
+  paraphrase: "When data is meant to appear as plain text, client code must insert it with functions that do not interpret markup, such as textContent or createTextNode, so no HTML or script can run."
+  question: "Does client-side code insert untrusted text through non-interpreting DOM APIs rather than innerHTML-style sinks?"
+  look_for:
+    - "Search results for innerHTML, outerHTML, document.write and insertAdjacentHTML fed by user data"
+    - "Framework templates that escape by default, and any raw-HTML escape hatches"
+    - "A lint rule or test that flags unsafe DOM sinks"
+  gap_signs:
+    - "User-supplied strings are concatenated into HTML and assigned with innerHTML"
+    - "Raw-HTML bindings are used for data that should be plain text"
+  reviewer_role: "application security engineer"
+  context: [validation_tests]
+- id: V3.2.3
+  title: "DOM clobbering avoidance"
+  paraphrase: "Front-end scripts must be written so that attacker-injected HTML elements cannot overwrite variables or properties. Use explicit declarations, strict type checks, no globals hung on document, and namespaced code."
+  question: "Does the client code avoid relying on implicit globals or named document properties that injected elements with id or name attributes could shadow?"
+  look_for:
+    - "Script modules using let/const declarations and strict mode instead of implicit globals"
+    - "Type checks on values read from window or document before use"
+    - "Code review notes or lint configuration banning globals attached to document"
+  gap_signs:
+    - "Scripts read configuration from window.someName without declaration or type checking"
+    - "Application state is stored as properties on the document object"
+  reviewer_role: "front-end security engineer"
+- id: V3.3.1
+  title: "Secure attribute and cookie prefixes"
+  paraphrase: "Every cookie carries the Secure attribute, and its name starts with __Host- or, where that is not possible, __Secure-."
+  question: "Do all Set-Cookie headers the application emits include Secure and a __Host- or __Secure- name prefix?"
+  look_for:
+    - "Captured Set-Cookie headers from login, session and preference flows"
+    - "Framework or middleware cookie configuration setting Secure and the name prefix"
+    - "An automated header test covering every cookie name"
+  gap_signs:
+    - "A cookie is issued without Secure"
+    - "Cookie names have no __Host- or __Secure- prefix"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V3.3.2
+  title: "Purpose-based SameSite settings"
+  paraphrase: "Each cookie gets a SameSite value chosen for what the cookie does, reducing exposure to clickjacking-style UI redress and cross-site request forgery."
+  question: "Is there a SameSite value on every cookie, and does the team's justification match each cookie's purpose?"
+  look_for:
+    - "Cookie inventory listing purpose and SameSite value for each"
+    - "Cookie configuration in code or framework settings"
+    - "Justification for any cookie set to None, with the cross-site use case"
+  gap_signs:
+    - "SameSite is omitted or set uniformly without regard to purpose"
+    - "A session cookie uses None with no cross-site requirement"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V3.3.3
+  title: "Host-prefixed cookie names"
+  paraphrase: "Cookie names start with __Host-, which binds them to the exact host, except for any cookie intentionally designed for sharing across hosts."
+  question: "Which cookies lack the __Host- prefix, and is each one documented as intentionally shared across hosts?"
+  look_for:
+    - "List of cookie names set by the application"
+    - "Documented exceptions for cookies that must span subdomains"
+    - "Cookie settings showing Path=/ and no Domain attribute for prefixed cookies"
+  gap_signs:
+    - "Session or CSRF cookies set with a Domain attribute and no prefix"
+    - "No explanation for cookies that omit the prefix"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V3.3.4
+  title: "HttpOnly for script-hidden cookie values"
+  paraphrase: "A cookie whose value scripts have no need to read, such as a session token, is marked HttpOnly, and that value reaches the browser only through Set-Cookie."
+  question: "Are session tokens and similar secrets HttpOnly, and is the value never also exposed in response bodies or scripts?"
+  look_for:
+    - "Set-Cookie header for the session cookie showing HttpOnly"
+    - "Response bodies and inline scripts checked for the token value"
+    - "Cookie configuration in the session framework"
+  gap_signs:
+    - "Session cookie readable through document.cookie"
+    - "The token is also returned in JSON or embedded in the page"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V3.3.5
+  title: "Cookie size limit"
+  paraphrase: "The application never writes a cookie whose name and value together exceed 4096 bytes, because browsers drop oversized cookies and features depending on them would break."
+  question: "What stops cookie name plus value from exceeding 4096 bytes, and has the largest realistic cookie been measured?"
+  look_for:
+    - "Measured size of the biggest cookies in realistic sessions"
+    - "Code or middleware that enforces or checks a cookie length cap"
+    - "Design choice to keep bulky state server-side"
+  gap_signs:
+    - "Large serialized state is placed directly in a cookie"
+    - "Users report features failing after cookie data grows"
+  reviewer_role: "application security engineer"
+  context: [session_tests]
+- id: V3.4.1
+  title: "HSTS on all responses"
+  paraphrase: "Every response carries a Strict-Transport-Security header with a max-age of at least one year, and at Level 2 and above the policy also covers all subdomains."
+  question: "Does every response, including errors and redirects, include HSTS with max-age of at least 31536000, plus includeSubDomains where Level 2 applies?"
+  look_for:
+    - "Header scan of several routes, including 404 and redirect responses"
+    - "Web server or reverse proxy configuration for Strict-Transport-Security"
+    - "Value of max-age and the includeSubDomains flag"
+  gap_signs:
+    - "HSTS is missing on some responses or hosts"
+    - "max-age is shorter than a year"
+  reviewer_role: "infrastructure security engineer"
+  context: [crypto_tests]
+- id: V3.4.2
+  title: "Controlled CORS allowed origin"
+  paraphrase: "Access-Control-Allow-Origin is either a fixed value or, when derived from the request Origin, checked against a list of trusted origins. A wildcard is acceptable only for responses carrying nothing sensitive."
+  question: "How is Access-Control-Allow-Origin computed, and do wildcard responses contain only non-sensitive data?"
+  look_for:
+    - "CORS middleware configuration and its origin allowlist"
+    - "Test sending an untrusted Origin header and checking the response"
+    - "List of endpoints that return a wildcard origin and their content"
+  gap_signs:
+    - "The Origin request value is echoed back unchecked"
+    - "A wildcard origin is used on authenticated or personal-data endpoints"
+  reviewer_role: "application security engineer"
+- id: V3.4.3
+  title: "Content Security Policy baseline"
+  paraphrase: "Responses carry a CSP limiting what the browser may load and execute. The baseline is one global policy with object-src 'none', base-uri 'none', and an allowlist, nonces or hashes; Level 3 requires policies generated per response with nonces or hashes."
+  question: "What CSP header do responses send, and does it include object-src 'none', base-uri 'none' and a source restriction (with per-response nonces or hashes at Level 3)?"
+  look_for:
+    - "Actual Content-Security-Policy header captured from pages"
+    - "Configuration generating nonces per response, for Level 3"
+    - "Evaluation of the policy with a CSP analysis tool"
+  gap_signs:
+    - "No CSP header, or one allowing unsafe-inline scripts without nonces"
+    - "object-src or base-uri is not restricted"
+  reviewer_role: "application security engineer"
+- id: V3.4.4
+  title: "No-sniff content type header"
+  paraphrase: "All responses send X-Content-Type-Options: nosniff so browsers honour the declared Content-Type instead of guessing, which also enables Cross-Origin Read Blocking."
+  question: "Does every response, including static files and API output, include X-Content-Type-Options: nosniff with correct Content-Type values?"
+  look_for:
+    - "Header capture across HTML, JSON, script and image routes"
+    - "Server or proxy rule adding the header globally"
+    - "Content-Type values matching actual content for served files"
+  gap_signs:
+    - "Header absent on static or error responses"
+    - "Responses have missing or wrong Content-Type"
+  reviewer_role: "application security engineer"
+- id: V3.4.5
+  title: "Referrer leakage policy"
+  paraphrase: "A referrer policy, set by header or HTML attributes, keeps technically sensitive information such as URL paths, query strings and (for internal apps) hostnames from reaching third parties through the Referer header."
+  question: "Which referrer policy is applied, and does it prevent sensitive URL parts from being sent to external sites?"
+  look_for:
+    - "Referrer-Policy header value or meta/attribute settings"
+    - "Inspection of outbound requests to third parties for Referer content"
+    - "URLs that carry tokens or identifiers in path or query"
+  gap_signs:
+    - "No policy set so full URLs go to external domains"
+    - "Sensitive tokens are in URLs and policy is unsafe-url"
+  reviewer_role: "application security engineer"
+- id: V3.4.6
+  title: "Framing control via CSP"
+  paraphrase: "Each response uses the CSP frame-ancestors directive so pages cannot be embedded by default, with embedding permitted only for specific resources that need it. X-Frame-Options alone is not enough."
+  question: "Does every response set frame-ancestors, and are the allowed embedders limited to documented cases?"
+  look_for:
+    - "CSP frame-ancestors value in captured responses"
+    - "List of resources deliberately embeddable and the reason"
+    - "Server configuration applying the directive globally"
+  gap_signs:
+    - "frame-ancestors is missing and only X-Frame-Options is used"
+    - "Any origin may embed sensitive pages"
+  reviewer_role: "application security engineer"
+- id: V3.4.7
+  title: "CSP violation reporting"
+  paraphrase: "The Content Security Policy names a destination to which browsers send violation reports."
+  question: "Does the CSP include a reporting directive, and does a working endpoint receive and handle the reports?"
+  look_for:
+    - "report-uri or report-to in the CSP header"
+    - "Reporting endpoint or service configuration"
+    - "Evidence that reports are reviewed or alerted on"
+  gap_signs:
+    - "CSP has no reporting directive"
+    - "Reports are sent to an endpoint that no one monitors"
+  reviewer_role: "application security engineer"
+  context: [logging_tests]
+- id: V3.4.8
+  title: "Cross-Origin-Opener-Policy on documents"
+  paraphrase: "Any response that begins rendering a document (text/html, for instance) sends a Cross-Origin-Opener-Policy of same-origin, or same-origin-allow-popups where required, stopping tabnabbing and frame counting through shared Window access."
+  question: "Do all HTML document responses include a COOP header of same-origin or same-origin-allow-popups?"
+  look_for:
+    - "COOP header on HTML responses from several routes"
+    - "Reason recorded wherever same-origin-allow-popups is chosen"
+    - "Server configuration applying the header to document responses"
+  gap_signs:
+    - "COOP header missing from page responses"
+    - "unsafe-none is used with no stated need"
+  reviewer_role: "application security engineer"
+- id: V3.5.1
+  title: "Origin validation without preflight reliance"
+  paraphrase: "If the app does not depend on CORS preflight to stop unwanted cross-origin calls to sensitive actions, it must verify such requests come from itself, using anti-forgery tokens or a non-safelisted custom header."
+  question: "For sensitive state-changing requests, which anti-forgery token or custom header is checked server-side?"
+  look_for:
+    - "Anti-CSRF token generation and validation code"
+    - "Middleware requiring a custom request header on sensitive routes"
+    - "A test submitting a cross-origin form without the token"
+  gap_signs:
+    - "Sensitive POST endpoints accept requests with no token or custom header"
+    - "Token is issued but never validated"
+  reviewer_role: "application security engineer"
+  context: [session_tests, guards_tested]
+- id: V3.5.2
+  title: "Preflight-triggering sensitive requests"
+  paraphrase: "If the app relies on CORS preflight for protection, sensitive functionality must be unreachable through any request that avoids a preflight. Check Origin and Content-Type, or require a non-safelisted header."
+  question: "Can any sensitive endpoint be called with a simple cross-origin request (such as form-encoded or text/plain) that skips preflight?"
+  look_for:
+    - "Content-Type enforcement on JSON endpoints"
+    - "Origin header validation or required custom header"
+    - "A test sending text/plain or form-encoded bodies to sensitive routes"
+  gap_signs:
+    - "JSON endpoint also parses form-encoded or text/plain bodies"
+    - "Protection assumes preflight but the endpoint accepts simple requests"
+  reviewer_role: "application security engineer"
+  context: [guards_tested]
+- id: V3.5.3
+  title: "Safe HTTP methods for sensitive actions"
+  paraphrase: "Sensitive operations are reached through state-changing methods (POST, PUT, PATCH, DELETE) and never through the methods HTTP defines as safe (GET, HEAD, OPTIONS). Strict Sec-Fetch-* validation, rejecting cross-origin, navigation or resource-load origins, may be used instead."
+  question: "Do any state-changing or sensitive operations respond to GET, HEAD or OPTIONS, and if so are Sec-Fetch-* headers strictly validated?"
+  look_for:
+    - "Route table showing the HTTP method for each sensitive action"
+    - "Test issuing GET to state-changing routes"
+    - "Sec-Fetch-Site and Sec-Fetch-Mode validation code where used"
+  gap_signs:
+    - "Delete, transfer or update actions are triggered by GET links"
+    - "No method restriction and no Sec-Fetch validation"
+  reviewer_role: "application security engineer"
+  context: [guards_tested]
+- id: V3.5.4
+  title: "Separate hostnames per application"
+  paraphrase: "Distinct applications are served from distinct hostnames so the same-origin policy and host-based cookie scoping keep them isolated from each other."
+  question: "Does each separate application have its own hostname rather than sharing one host under different paths?"
+  look_for:
+    - "DNS and routing inventory mapping applications to hostnames"
+    - "Reverse proxy configuration showing path-based sharing of one host"
+    - "Cookie scope settings per application"
+  gap_signs:
+    - "Unrelated applications live under paths of one hostname"
+    - "User-content area shares an origin with the main application"
+  reviewer_role: "infrastructure security engineer"
+- id: V3.5.5
+  title: "postMessage origin and syntax checks"
+  paraphrase: "Handlers for postMessage drop any message whose sender origin is untrusted or whose format is malformed."
+  question: "Does each message event listener compare event.origin to a trusted value and validate the payload structure before acting?"
+  look_for:
+    - "All addEventListener('message') handlers in the front-end code"
+    - "Origin comparison against an exact trusted value, not a substring"
+    - "Schema or type validation of the received data"
+  gap_signs:
+    - "Handler uses message data without checking event.origin"
+    - "Origin check uses indexOf or wildcard matching"
+  reviewer_role: "front-end security engineer"
+  context: [validation_tests]
+- id: V3.5.6
+  title: "No JSONP"
+  paraphrase: "JSONP is not offered anywhere in the application, preventing cross-site script inclusion."
+  question: "Are there any endpoints that accept a callback parameter and wrap responses in a function call?"
+  look_for:
+    - "Search of routes and controllers for callback-style parameters"
+    - "Scan of API responses for function-wrapped JSON"
+    - "Framework configuration with JSONP support turned off"
+  gap_signs:
+    - "An endpoint returns JavaScript built from a callback parameter"
+    - "JSONP is enabled in a shared middleware"
+  reviewer_role: "application security engineer"
+- id: V3.5.7
+  title: "No authorized data in script files"
+  paraphrase: "JavaScript or other script resources never contain data that depends on the user's authorization, so another site cannot pull it in by including the script."
+  question: "Do script responses contain only public content, with user-specific data delivered via separate protected API calls?"
+  look_for:
+    - "Dynamically generated .js routes and what they embed"
+    - "Inline bootstrap data such as tokens or profile info in scripts"
+    - "Test fetching script URLs unauthenticated or from another origin"
+  gap_signs:
+    - "A dynamic script embeds user data or tokens"
+    - "Script URLs return different private content based on cookies"
+  reviewer_role: "application security engineer"
+- id: V3.5.8
+  title: "Controlled cross-origin loading of authenticated resources"
+  paraphrase: "Private media, scripts and documents behind login must not be pulled into foreign pages using the visitor's credentials unless that is deliberate. Enforce this by validating Sec-Fetch-* request metadata or by returning a tight Cross-Origin-Resource-Policy."
+  question: "For authenticated resources, is Cross-Origin-Resource-Policy set or are Sec-Fetch-* headers validated to block unintended embedding?"
+  look_for:
+    - "Cross-Origin-Resource-Policy header on authenticated resource responses"
+    - "Server code checking Sec-Fetch-Site and Sec-Fetch-Dest"
+    - "A test loading a private image from a page on another site"
+  gap_signs:
+    - "Private media loads in a third-party page using the user's cookies"
+    - "No CORP header and no fetch metadata checks"
+  reviewer_role: "application security engineer"
+- id: V3.6.1
+  title: "Externally hosted assets and SRI"
+  paraphrase: "Scripts, styles and fonts loaded from an outside host such as a CDN must be static, versioned and protected by Subresource Integrity; otherwise a recorded security decision justifies each exception."
+  question: "Which externally hosted assets lack an integrity attribute, and is there a documented decision for each?"
+  look_for:
+    - "HTML templates listing external script, link and font URLs"
+    - "integrity and crossorigin attributes on those tags"
+    - "Decision records for external resources that cannot use SRI"
+  gap_signs:
+    - "CDN script included without integrity hash or with an unpinned latest version"
+    - "Exceptions exist but nobody recorded why"
+  reviewer_role: "application security engineer"
+  context: [dependency_manifests]
+- id: V3.7.1
+  title: "Supported client-side technologies only"
+  paraphrase: "The front end relies only on browser technologies that are still maintained and regarded as secure, not obsolete ones like Flash, Silverlight, ActiveX, NSAPI plugins, NACL or Java applets."
+  question: "Does the client code or page content load any deprecated plugin or runtime technology?"
+  look_for:
+    - "Search for object, embed and applet elements and plugin MIME types"
+    - "Front-end technology inventory with support status"
+    - "Browser console output on key pages showing plugin use"
+  gap_signs:
+    - "A page embeds a Flash, Silverlight or Java applet component"
+    - "Feature depends on a browser plugin that is end-of-life"
+  reviewer_role: "front-end security engineer"
+  context: [dependency_manifests]
+- id: V3.7.2
+  title: "Allowlisted automatic redirects"
+  paraphrase: "The application automatically sends users to a hostname or domain it does not control only when that destination is on an approved list."
+  question: "Does every automatic redirect to an external host check the target against an allowlist?"
+  look_for:
+    - "Redirect helper code and the destination allowlist"
+    - "Tests supplying an external URL in return or next parameters"
+    - "Handling of lookalike hosts and encoded URLs"
+  gap_signs:
+    - "A redirect parameter accepts arbitrary URLs"
+    - "Validation checks only that the URL starts with a trusted string"
+  reviewer_role: "application security engineer"
+  context: [validation_tests, guards_tested]
+- id: V3.7.3
+  title: "Warning on external redirects"
+  paraphrase: "When a user is about to be sent to a URL the application does not control, it shows a notice and lets them cancel the navigation."
+  question: "Is there an interstitial or prompt shown before leaving to an external destination, with a cancel option?"
+  look_for:
+    - "UI screen or modal shown for outbound redirects"
+    - "Code routing external links through the warning step"
+    - "A test following an external redirect link"
+  gap_signs:
+    - "Outbound redirects occur silently"
+    - "Warning page exists but has no way to cancel"
+  reviewer_role: "application security engineer"
+- id: V3.7.4
+  title: "HSTS preload registration"
+  paraphrase: "The application's registrable domain is on the browsers' HSTS preload list, so TLS is enforced from the first visit rather than depending only on the response header."
+  question: "Is the top-level domain listed in the HSTS preload list, and does the header include preload?"
+  look_for:
+    - "Preload list lookup result for the domain"
+    - "Strict-Transport-Security header containing the preload token"
+    - "Records of the preload submission"
+  gap_signs:
+    - "Domain is not on the preload list"
+    - "Header lacks preload or covers only some subdomains"
+  reviewer_role: "infrastructure security engineer"
+  context: [crypto_tests]
+- id: V3.7.5
+  title: "Behaviour on unsupported browser features"
+  paraphrase: "If a user's browser lacks the security features the application expects, the application responds as its documentation specifies, for instance showing a warning or refusing access."
+  question: "What happens when a browser without a required security feature visits, and does it match the documented rule?"
+  look_for:
+    - "Test results from a browser lacking a required feature"
+    - "Feature-detection code that warns or blocks"
+    - "Comparison against the browser-requirements documentation"
+  gap_signs:
+    - "Application proceeds normally with no warning despite missing features"
+    - "Documented blocking behaviour is not implemented"
+  reviewer_role: "application security engineer"
