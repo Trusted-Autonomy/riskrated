@@ -12,6 +12,13 @@ standard-library-only Node runtime (`hook_node/`, three `.mjs` files pinned by S
   test-file child process writes the observations, tagged with the test that is running.
 * **Collect.** The shared JSON-lines collector (`riskrated.tracing.jsonl`).
 
+A decision the scan merged across two statements (`const ok = a && b; ... if (ok)`: `merged_from`
+set) is traced at the assignment: the thunk sits on the initializer and records the vector and the
+value assigned (negated first when the read is `!ok`, see `_merged`). That is what the reader sees
+only when the tracer proves, from the source alone, that the read is the very next thing that runs
+after every execution of the assignment; every shape it cannot prove stays untraceable with its own
+reason. The runtime, and so its pin, is unchanged.
+
 See docs/how-it-traces.md, docs/languages.md section 3, "Tracing" and
 docs/tracing-a-new-language.md. The module imports without the optional `typescript` extra.
 """
@@ -144,9 +151,25 @@ LIMITS = """\
 - **`.tsx` is rewritten but not run** by the built-in runner: Node does not run `.tsx` files, so a
   decision in a `.tsx` file is instrumented and checked only when a loader that Node can use is
   configured; without one the traced run fails closed.
+- **Assigned booleans (`const ok = a && b; if (ok) {...}`).** The scan merges the declaration and
+  the test into one decision. It is traced at the assignment, and only where the tracer proves
+  from the source that the read is the next thing that runs after every execution of the
+  assignment: `ok` is a `const` or `let` declared by that one initializer directly in a block of
+  a function, the name occurs exactly twice in the function (the declaration and one read), the
+  read is the whole condition of an `if`, `while` or `for` (not `do`-`while`), the whole test of
+  a ternary that is the whole value of its statement, or a `return` value, in the same block, and
+  the statements between them are only declarations of literals and functions, never anything
+  that can throw (a call, a property access, `await`, `new`) or leave. A negated read (`if
+  (!ok)`) records the negated outcome and stores `Boolean(value)` instead of the value; that is
+  only done when the read is a `!`, where only truthiness can be seen. A read as a value
+  (`return ok`) is traced with the value stored unchanged. Not traceable, each with its own
+  reason: `ok && c` or any other combination, a chain, `var`, a name used a third time (a
+  closure, a callback, a second read, a reassignment), a read inside a branch or loop body, a
+  call or property access in between, `yield`, `??` (the later read tests truthiness, not
+  nullishness), and a function that uses `eval` or `with`.
 - **Not traceable, reported with a reason and failing closed:** logical assignment (`x ||= y`), a
-  decision whose operands contain `yield`, assigned booleans merged from another statement,
-  `switch (true)`, and a source file that already mentions `__rr`.
+  decision whose operands contain `yield`, assigned booleans merged from another statement that
+  fail the proof above, `switch (true)`, and a source file that already mentions `__rr`.
 - **Asynchronous decisions.** A decision whose operands contain `await` runs inside an extra async
   thunk, which adds a few microtask ticks before the value reaches its consumer. The value is not
   changed (it travels in a one-element array, so a promise-valued decision is not unwrapped), but a
@@ -275,6 +298,7 @@ class _Located:
     nullish: bool
     cond_of_pos: list[str]
     is_async: bool
+    negate: bool = False
 
 
 def _build(src: _Parsed, node: Any, nullish: bool, leaves: list[Any], depth: int = 0) -> PosTree:
@@ -331,14 +355,281 @@ def _scope_features(node: Any) -> set[str]:
     return found
 
 
+# --------------------------------------------------------------------------------------------
+# A boolean assigned in one statement and read in a later one (`merged_from`)
+# --------------------------------------------------------------------------------------------
+
+_JOINED = (
+    "this decision was merged from two statements: a boolean assigned earlier is combined with "
+    "other conditions here (or through a chain of such assignments), so its conditions are "
+    "evaluated in two places and one vector is split between two evaluations, which one probe "
+    "thunk cannot record"
+)
+_NAME_NODES = frozenset(
+    {"identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern"}
+)
+_INERT_STATEMENTS = frozenset(
+    {
+        "empty_statement",
+        "function_declaration",
+        "generator_function_declaration",
+        "interface_declaration",
+        "type_alias_declaration",
+    }
+)
+_INERT_VALUES = frozenset(
+    {
+        "number",
+        "string",
+        "true",
+        "false",
+        "null",
+        "regex",
+        "function_expression",
+        "generator_function",
+        "arrow_function",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _Merge:
+    var: str
+    negate: bool  # the read is `!ok` (an odd number of `!`): the lock holds the negated decision
+
+
+def _line(node: Any) -> int:
+    return int(node.start_point[0]) + 1
+
+
+def _inert_value(src: _Parsed, node: Any) -> bool:
+    """An initializer that cannot throw, run user code or observe state."""
+    n = src.peel(node)
+    if n.type in _INERT_VALUES:
+        return True
+    if n.type == "template_string":
+        return not any(c.type == "template_substitution" for c in n.children)
+    if n.type == "unary_expression" and src.operator(n) in ("-", "+"):
+        arg = n.child_by_field_name("argument")
+        return arg is not None and arg.type == "number"
+    return False
+
+
+def _inert(src: _Parsed, stmt: Any) -> bool:
+    """A statement that cannot throw, leave or run user code: defining a function does not run it,
+    types are erased, a `const n = 1;` only binds a literal."""
+    if stmt.type in _INERT_STATEMENTS:
+        return True
+    if stmt.type != "lexical_declaration":
+        return False
+    for declarator in src.named(stmt):
+        if declarator.type != "variable_declarator":
+            return False
+        name, value = (
+            declarator.child_by_field_name("name"),
+            declarator.child_by_field_name("value"),
+        )
+        if name is None or name.type != "identifier":
+            return False
+        if value is not None and not _inert_value(src, value):
+            return False
+    return True
+
+
+def _merged(src: _Parsed, root: Any, decision: Decision) -> _Merge:
+    """Prove the shape in which recording at the assignment is what the read sees.
+
+    `const ok = <decision>; <inert statements>; if (ok) ...` is traced by putting the thunk on the
+    initializer: the vector and the value assigned are what the read tests, provided that (1) `ok`
+    holds exactly that value when it is read: declared by this initializer, a `const` or `let`
+    that the rest of the function never mentions, and (2) every execution of the assignment is
+    followed by the read, once, and nothing between can throw or leave, or an evaluation the
+    reader never saw would count as evidence. JavaScript can throw from almost any expression (a
+    getter, a `valueOf`, a call, a missing object), so "between" is limited to statements that
+    provably cannot: this is the adjacency rule. None of this is taken from the analyzer; each
+    step is read from the source and anything unproven raises `Untraceable` with its own reason."""
+    if len(decision.merged_from) != 1:
+        raise Untraceable(_JOINED)
+    span = decision.merged_from[0]
+    try:
+        key = (src.offset(span.start_line, span.start_col), src.offset(span.end_line, span.end_col))
+    except IndexError:
+        raise Untraceable(_JOINED) from None
+    reads = [n for n in src.by_range.get(key, []) if n.type == "identifier"]
+    if not reads:
+        raise Untraceable(_JOINED)
+    read = reads[0]
+    var = src.text(read)
+
+    # The decision is the whole initializer of `const var = ...;` directly in a block.
+    cur, up = root, src.parents.get(root.id)
+    while up is not None and up.type in _TRANSPARENT:
+        cur, up = up, src.parents.get(up.id)
+    if up is None or up.type != "variable_declarator" or _field(up, "value") != cur.id:
+        raise Untraceable(
+            f"a boolean merged into this decision is not the whole initializer of a `const` or "
+            f"`let` declaration (`const {var} = ...;`); no other assignment is followed"
+        )
+    name, decl = up.child_by_field_name("name"), src.parents.get(up.id)
+    if decl is not None and decl.type == "variable_declaration":
+        raise Untraceable(
+            f"`{var}` is declared with `var`: the binding is hoisted to the function and outlives "
+            "a loop iteration, so the read may not see the value assigned"
+        )
+    kind = None if decl is None else decl.child_by_field_name("kind")
+    if (
+        name is None
+        or name.type != "identifier"
+        or src.text(name) != var
+        or decl is None
+        or decl.type != "lexical_declaration"
+        or kind is None
+        or kind.type not in ("const", "let")
+    ):
+        raise Untraceable(
+            f"`{var}` is not a plain `const` or `let` name declared by this initializer"
+        )
+    if sum(1 for c in src.named(decl) if c.type == "variable_declarator") != 1:
+        raise Untraceable(
+            f"the declaration of `{var}` declares several names; the others would run between "
+            "the assignment and the read"
+        )
+    block = src.parents.get(decl.id)
+    if block is None or block.type not in ("statement_block", "program"):
+        raise Untraceable(f"`{var}` is not declared directly in a block")
+
+    # The read is the first thing the statement after the assignment evaluates.
+    stmt, negate, pre = _consumer(src, read, var)
+    if src.parents.get(stmt.id) != block:
+        raise Untraceable(
+            f"the read of `{var}` sits inside another statement (a branch, `else`, loop body, "
+            "nested block or callback), so it may not run after every execution of the assignment"
+        )
+    items = src.named(block)
+    di = next((k for k, item in enumerate(items) if item == decl), None)
+    si = next((k for k, item in enumerate(items) if item == stmt), None)
+    if di is None or si is None or si <= di:
+        raise Untraceable(f"the read of `{var}` does not follow its assignment in the block")
+
+    # Nothing between the assignment and the read can throw or leave.
+    for part in (*items[di + 1 : si], *([pre] if pre is not None else [])):
+        if not _inert(src, part):
+            kind = part.type.replace("_", " ")
+            raise Untraceable(
+                f"`{kind}` at line {_line(part)} sits between the assignment of `{var}` and its "
+                "read: JavaScript can throw from a call, a property access, `await`, `new` or an "
+                "operator, and then the evaluation recorded at the assignment would never be "
+                "seen by its reader; only a read that follows directly (or after declarations "
+                "of literals and functions) is followed"
+            )
+
+    # The name has exactly two occurrences in the function: the declaration and the read.
+    fn = src.parents.get(block.id)
+    while fn is not None and fn.type not in _FUNCTIONS:
+        fn = src.parents.get(fn.id)
+    if fn is None:
+        raise Untraceable(f"`{var}` is not declared inside a function body")
+    stack = [fn]
+    while stack:
+        n = stack.pop()
+        if n.type in _NAME_NODES and src.text(n) == var and n != name and n != read:
+            raise Untraceable(
+                f"`{var}` appears again at line {_line(n)}: only a declaration and one read are "
+                "followed, so the read may not see the value assigned (a closure, a second read "
+                "or a reassignment)"
+            )
+        dynamic = "with" if n.type == "with_statement" else None
+        if n.type == "call_expression":
+            callee = n.child_by_field_name("function")
+            if callee is not None and callee.type == "identifier" and src.text(callee) == "eval":
+                dynamic = "eval"
+        if dynamic is not None:
+            raise Untraceable(
+                f"the function uses `{dynamic}` (line {_line(n)}): it can reach `{var}` by name"
+            )
+        stack.extend(n.children)
+    return _Merge(var, negate)
+
+
+def _field(node: Any, name: str) -> int | None:
+    child = node.child_by_field_name(name)
+    return None if child is None else int(child.id)
+
+
+def _consumer(src: _Parsed, read: Any, var: str) -> tuple[Any, bool, Any]:
+    """The statement that evaluates `read` first thing, whether the read is negated (an odd number
+    of `!`), and the part of that statement run before the read (a `for` initializer)."""
+    slot, bangs = read, 0
+    while True:
+        up = src.parents.get(slot.id)
+        if up is not None and up.type in _TRANSPARENT:
+            slot = up
+        elif up is not None and src.bang_operand(up) is not None:
+            slot, bangs = up, bangs + 1
+        else:
+            break
+    up = src.parents.get(slot.id)
+    if up is None:
+        raise Untraceable(f"the read of `{var}` is not part of a statement")
+    cond = _field(up, "condition") == slot.id
+    pre = None
+    if up.type in ("if_statement", "while_statement") and cond:
+        stmt = up
+    elif up.type == "for_statement" and cond:
+        stmt, pre = up, up.child_by_field_name("initializer")
+    elif up.type == "return_statement":
+        stmt = up
+    elif up.type == "ternary_expression" and cond:
+        stmt = _ternary_statement(src, up, var)
+    elif up.type == "do_statement" and cond:
+        raise Untraceable(
+            f"the read of `{var}` is a do-while condition, which runs after the loop body: the "
+            "body may leave the block before it"
+        )
+    else:
+        raise Untraceable(
+            f"the read of `{var}` is used as {up.type.replace('_', ' ')}, not as the test of an "
+            "if, while, for or ternary or as a returned value"
+        )
+    return stmt, bangs % 2 == 1, pre
+
+
+def _ternary_statement(src: _Parsed, tern: Any, var: str) -> Any:
+    """The statement whose whole value is the ternary `tern` (nothing runs before its condition),
+    else Untraceable."""
+    cur, up = tern, src.parents.get(tern.id)
+    while up is not None and up.type in _TRANSPARENT:
+        cur, up = up, src.parents.get(up.id)
+    if up is not None:
+        if up.type in ("return_statement", "expression_statement"):
+            return up
+        if up.type == "variable_declarator" and _field(up, "value") == cur.id:
+            decl = src.parents.get(up.id)
+            if (
+                decl is not None
+                and decl.type == "lexical_declaration"
+                and sum(1 for c in src.named(decl) if c.type == "variable_declarator") == 1
+            ):
+                return decl
+        if up.type == "assignment_expression" and _field(up, "right") == cur.id:
+            left, stmt = up.child_by_field_name("left"), src.parents.get(up.id)
+            if (
+                left is not None
+                and left.type == "identifier"
+                and any(c.type == "=" for c in up.children)
+                and stmt is not None
+                and stmt.type == "expression_statement"
+            ):
+                return stmt
+    raise Untraceable(
+        f"the read of `{var}` is the condition of a ternary that is not the whole value of its "
+        "statement, so other operands may run before it"
+    )
+
+
 def _locate(src: _Parsed, decision: Decision) -> _Located:
     if not decision.analyzable:
         raise Untraceable(f"decision is unanalyzable ({decision.unanalyzable_reason})")
-    if decision.merged_from:
-        raise Untraceable(
-            "assigned boolean merged from another statement; the evaluation spans two statements "
-            "and is not traceable"
-        )
     if decision.form == "switch":
         raise Untraceable("switch (true) is a list of guards, not one expression; not traceable")
     span = decision.span
@@ -369,6 +660,14 @@ def _locate(src: _Parsed, decision: Decision) -> _Located:
             "an operand contains `yield`, which cannot appear inside the probe thunk; not traceable"
         )
     nullish = node.type == "binary_expression" and src.operator(node) == "??"
+    merge = None
+    if decision.merged_from:
+        if nullish:
+            raise Untraceable(
+                "a `??` decision cannot be merged: it tests null and undefined, but a later read "
+                "of the assigned value tests truthiness"
+            )
+        merge = _merged(src, node, decision)
     leaves: list[Any] = []
     tree = _build(src, node, nullish, leaves)
     by_text = {c.normalized: c.id for c in decision.conditions}
@@ -379,13 +678,17 @@ def _locate(src: _Parsed, decision: Decision) -> _Located:
             raise Untraceable(f"condition `{text}` is not one of the lock's conditions")
         cond_of_pos.append(by_text[text])
     rebuilt = _to_expr(tree, cond_of_pos)
+    negate = merge is not None and merge.negate
+    if negate:
+        # The read is `!ok`: the decision the lock holds is the negation of the initializer.
+        tree, rebuilt = ["not", tree], Not(rebuilt)
     if expression_hash(rebuilt, decision.texts) != decision.source_hash:
         raise Untraceable(
             "the rewriter's reading of the expression does not reproduce the analyzer's "
             "source_hash; refusing to instrument a decision it cannot read identically"
         )
     return _Located(
-        decision, node, leaves, tree, nullish, cond_of_pos, "await_expression" in features
+        decision, node, leaves, tree, nullish, cond_of_pos, "await_expression" in features, negate
     )
 
 
@@ -452,11 +755,11 @@ def _only_child(src: _Parsed, node: Any, kind: str) -> Any:
     return kids[0] if len(kids) == 1 else None
 
 
-def _probe_payload(src: _Parsed, node: Any) -> Any:
-    """The original expression wrapped by a probe or thunk call that `rewrite` inserted, else None.
+def _thunk_value(src: _Parsed, node: Any) -> Any:
+    """The expression inside a thunk call that `rewrite` inserted (`X`, or `!(X)` for a negated
+    merged boolean), else None.
 
-    Shapes: `__rr.c(h, pos, (X))`, `__rr.s(k, fam, (h) => (X))` and
-    `(await __rr.a(k, fam, async (h) => [(X)]))[0]`."""
+    Shapes: `__rr.s(k, fam, (h) => (V))` and `(await __rr.a(k, fam, async (h) => [(V)]))[0]`."""
     if node.type == "subscript_expression":
         index = node.child_by_field_name("index")
         obj = node.child_by_field_name("object")
@@ -473,18 +776,35 @@ def _probe_payload(src: _Parsed, node: Any) -> Any:
         array = items[2].child_by_field_name("body")
         item = _only_child(src, array, "array")
         return _only_child(src, item, "parenthesized_expression")
-    args = _probe_call(src, node, "c")
-    if args is not None:
-        items = src.named(args)
-        if len(items) == 3 and _is_name(src, items[0], HANDLE_NAME):
-            return _only_child(src, items[2], "parenthesized_expression")
-        return None
     args = _probe_call(src, node, "s")
     if args is not None:
         items = src.named(args)
         if len(items) == 3 and items[2].type == "arrow_function":
             body = items[2].child_by_field_name("body")
             return _only_child(src, body, "parenthesized_expression")
+    return None
+
+
+def _probe_payload(src: _Parsed, node: Any) -> Any:
+    """The original expression wrapped by a probe or thunk call that `rewrite` inserted, else None.
+
+    Shapes: `__rr.c(h, pos, (X))`, a thunk around `X` (`_thunk_value`) and, for a merged boolean
+    whose read is negated, `!THUNK(!(X))`: the stored value is the negation of the negated
+    outcome. The source may not mention `__rr`, so a `!` directly in front of a thunk call can only
+    be the one `rewrite` inserted."""
+    bang = src.bang_operand(node)
+    if bang is not None:
+        value = _thunk_value(src, bang)
+        inner = None if value is None else src.bang_operand(value)
+        return None if inner is None else _only_child(src, inner, "parenthesized_expression")
+    value = _thunk_value(src, node)
+    if value is not None:
+        return value
+    args = _probe_call(src, node, "c")
+    if args is not None:
+        items = src.named(args)
+        if len(items) == 3 and _is_name(src, items[0], HANDLE_NAME):
+            return _only_child(src, items[2], "parenthesized_expression")
     return None
 
 
@@ -517,13 +837,21 @@ def _token_stream(src: _Parsed, strip: bool) -> list[str]:
 # --------------------------------------------------------------------------------------------
 
 
-def _thunk(k: int, fam: int, is_async: bool) -> tuple[str, str]:
+def _thunk(k: int, fam: int, is_async: bool, negate: bool = False) -> tuple[str, str]:
+    """The text around a decision. With `negate` (a merged boolean read as `!ok`) the thunk
+    returns, and so records, the negated value, and the program gets that negation negated again:
+    `!__rr.s(k, 0, (h) => (!(X)))` stores `Boolean(X)`, which the read `!ok` cannot tell from X."""
+    inner_open, inner_close = ("!(", ")") if negate else ("", "")
     if is_async:
         return (
-            f"(await {RUNTIME_NAME}.a({k}, {fam}, async ({HANDLE_NAME}) => [(",
-            ")]))[0]",
+            f"{'!' if negate else ''}(await {RUNTIME_NAME}.a({k}, {fam}, async ({HANDLE_NAME}) => "
+            f"[({inner_open}",
+            f"{inner_close})]))[0]",
         )
-    return f"{RUNTIME_NAME}.s({k}, {fam}, ({HANDLE_NAME}) => (", "))"
+    return (
+        f"{'!' if negate else ''}{RUNTIME_NAME}.s({k}, {fam}, ({HANDLE_NAME}) => ({inner_open}",
+        f"{inner_close}))",
+    )
 
 
 def _split_bom(source: str) -> tuple[str, str]:
@@ -574,7 +902,7 @@ def rewrite_source(
             continue
         k = k_of[decision.id]
         fam = FAM_NULLISH if loc.nullish else FAM_TRUTH
-        opener, closer = _thunk(k, fam, loc.is_async)
+        opener, closer = _thunk(k, fam, loc.is_async, loc.negate)
         node = loc.node
         wraps.append(_Wrap(node.start_byte, node.end_byte, opener, closer, 1))
         for p, leaf in enumerate(loc.leaves):

@@ -65,7 +65,7 @@ HOOK_FILES = ("riskrated_trace_runtime.py", "riskrated_trace_plugin.py")
 PLUGIN_MODULE = "riskrated_trace_plugin"
 
 # SHA-256 over, for each file in HOOK_FILES: name, NUL, bytes, NUL (same algorithm as the plugin).
-PINNED_HOOK_DIGEST = "a77a060407da96ffb51356a669642f3be8d8e88160e68e8692ed4b13d965287a"
+PINNED_HOOK_DIGEST = "f7c0aaa0be241bd8a272bd285c2b8e1756ac05013a06d023ee10b76afc5a9958"
 
 PYTHON_RUNTIME = RuntimeArtifact(HOOK_SOURCE_DIR, HOOK_FILES, PINNED_HOOK_DIGEST)
 

@@ -433,11 +433,11 @@ def test_strip_probes_does_not_fold_a_plain_conjunction() -> None:
     assert ast.dump(strip_probes(ast.parse(source))) == ast.dump(tree)
 
 
-def test_merged_assigned_boolean_untraceable() -> None:
+def test_merged_assigned_boolean_untraceable_when_the_read_is_not_the_next_use() -> None:
     reason = untraceable_reason(
-        "def f(a, b):\n    ok = a and b\n    if ok:\n        return 1\n    return 0\n"
+        "def f(a, b):\n    ok = a and b\n    g()\n    if ok:\n        return 1\n    return 0\n"
     )
-    assert "merged" in reason or "assigned" in reason
+    assert "can raise or leave" in reason
 
 
 def test_multi_if_comprehension_untraceable() -> None:

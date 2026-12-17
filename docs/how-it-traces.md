@@ -69,7 +69,7 @@ if __rr_rt__.ob(3, __rr_rt__.cb(3, 0, account is None) or __rr_rt__.cb(3, 1, acc
 **Untraceable decisions fail closed with a reason.** In this wave:
 
 * chained comparisons in the few Python places where no temporary variable can be added (a comprehension's iterable, a class body, a lambda default, annotations, f-strings, type aliases);
-* assigned booleans merged across two statements (except in C and C++, when the read is provably the next use);
+* assigned booleans merged across two statements (except when the read is provably the next use: Python, Rust, TypeScript, C, C++);
 * multi-`if` comprehension filters;
 * decisions the analyzer marked unanalyzable;
 * files that already use the reserved name `__rr_rt__`.
@@ -81,9 +81,12 @@ a temporary variable keeps the middle operand evaluated once, in order, with the
 short-circuit (tests: `tests/tracing/test_e2e_chain.py`).
 
 For C and C++ a decision inside a macro, an `assert(...)` or an `ALL_CAPS(...)` operand stays red with
-no waiver; firmware with many of them cannot reach a green traced gate. A merged
-`int ok = a && b; ... if (ok)` is traced at the assignment when the source proves the read is the next
-use; other merged shapes stay red ([languages.md](languages.md) section 4).
+no waiver; firmware with many of them cannot reach a green traced gate.
+
+A merged `ok = a && b; ... if (ok)` is traced at the assignment (Python, Rust, TypeScript, C, C++; since
+2026-12-16) when the tracer proves from the source that the read is the very next thing that runs. The probes
+record the vector and the value assigned there, which is what the read sees. An odd number of `!`/`not` records
+the negated outcome. Other merged shapes stay red ([languages.md](languages.md) section 4).
 
 ## 3. How a test is tied to a vector
 
@@ -236,8 +239,7 @@ report. The criterion comes from the lock, not from `[tracing]`.
 | concurrency | threads are attributed to whichever test is globally "current". A background task or thread that outlives its test can be mis-attributed to the next. Async code works (keyed by the coroutine's frame) with the same background-task caveat |
 | subprocesses and forks | not traced; tests that rely on them fail the result comparison rather than silently losing evidence |
 | custom truthiness | in a value context only built-in types are recorded (section 2) |
-| merged assigned booleans (Python, Rust, TypeScript), multi-`if` comprehension filters, chained comparisons in a few Python positions | not traceable yet; no waiver, so the gate stays red until the source is rewritten |
-
+| merged assigned booleans whose read is not the next statement (any language), multi-`if` comprehension filters, chained comparisons in a few Python positions | not traceable; no waiver, so the gate stays red until the source is rewritten |
 | statement or branch coverage | not measured at all: only condition combinations of compound decisions |
 | mutation report for a decision no test executed | the mutation section says no test exercised it, but the "why this decision fails" text can say "executed but not asserted"; for such a decision read "not executed" (reviewer, not re-run) |
 | reruns run a test alone | a test that depends on running after another can fail its flake rerun and be excluded (a false negative, never a false positive). Rerun commands pass only node ids, so options in `test_args` such as `-c` or `-o` are not repeated |
@@ -288,7 +290,7 @@ Full detail: `docs/languages.md` section 3, "Tracing" (the `typescript.py` trace
 * Splices thunk and probe calls into a copy of each `.ts` file at tree-sitter byte offsets (nothing is re-printed), proves the splice by stripping the probes and comparing syntax-tree token streams.
 * Preloads a pinned, standard-library-only runtime and hands observations to the shared gate in the JSON-lines format `rr-trace-jsonl-v1`.
 * Handles `&&`, `||`, `!`, `??`, ternaries, loops, `await` in conditions, generators.
-* Refuses logical assignment, `yield` in a condition, merged assigned booleans.
+* Refuses logical assignment, `yield` in a condition, and merged assigned booleans unless the read is provably the next statement.
 * Runs only `node --test` on `.ts`; no `node_modules` in the sandbox. Checked on one machine and a fixture project only.
 
 ### 9.3 C and C++

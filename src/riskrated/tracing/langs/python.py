@@ -79,8 +79,16 @@ LIMITS = """\
   link, through a walrus temporary that keeps single evaluation, order and short-circuit. Where a
   walrus is illegal or changes scope (a comprehension's iterable, a class body, lambda defaults,
   annotations, f-strings) the decision is reported as not traceable, with that reason.
-- **Merged assigned-booleans and multi-`if` comprehension filters** are not traceable in this
-  wave; such decisions are reported as not traceable and fail closed.
+- **A boolean assigned, then tested** (`ok = a and b` ... `if ok:`, also `if not ok:`, `assert ok`,
+  `return ok`, `return 1 if ok else 2`) is traced at the assignment, only when the tracer proves
+  from the source that the read is the very next thing that runs: `ok` occurs exactly twice in the
+  function (never rebound, deleted, global, captured, a parameter or a loop variable), the read is
+  the whole test, directly in the next statement of the same block, and nothing that can raise or
+  leave sits between (anything but `pass`, a bare constant or a constant stored to a name). `ok and
+  c`, a chain of such assignments, a `while` test, `elif`, a read inside a branch or loop body, a
+  comprehension filter or a `match` guard are not traceable, each with its own reason.
+- **Multi-`if` comprehension filters** are not traceable in this wave; such decisions are
+  reported as not traceable and fail closed.
 - **Custom truthiness.** In a value context (a boolean expression that is not directly a branch
   test) the probes can only read the truth value of plain built-in types without risking a change in
   behavior; other types are reported as tainted and not used as evidence.

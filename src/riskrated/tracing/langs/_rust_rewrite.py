@@ -24,14 +24,37 @@ the enclosing statement), which a `{ let v = cond; ...; v }` block would change.
 return their argument unchanged; `begin` returns a guard whose drop (a panic, `?`, `return`,
 `break` or `continue` inside the decision) discards the evaluation instead of recording it.
 
+**A boolean assigned, then tested.** `let ok = a && b;` followed by `if ok {..}` is one merged
+decision in the lock. It is traced at the assignment: the probes go on the initializer and the
+outcome probe records the value assigned, which is exactly what the read sees (`&&`, `||` and `!`
+are always `bool` in Rust, so nothing about the type needs proving). When the read is `!ok` the lock
+holds the negation, so the outcome is recorded negated and the stored value is unchanged::
+
+    let bad = !::rr_trace_rt::end(::rr_trace_rt::begin(7), !(::rr_trace_rt::cond(7, 0, a) || ...));
+
+The runtime and its pin are untouched. Unlike the other shapes, the analyzer's merge claim is not
+trusted: `_merged_negation` re-derives it from the source. The read must be the very next statement
+of the same block (comments and empty `;` statements aside) and the first thing that statement
+evaluates: the whole condition of an `if` or `while`, or the whole value of a `return` or of the
+tail of the function body, under parentheses and `!`; the `let` is plain (no `mut`, no `else`, no
+pattern), directly in a block of a function, outside any closure; the name occurs exactly twice in
+the function (the binding and the read, counting macro tokens, shorthand fields and `{name}` in
+format strings). Adjacency is the rule instead of "nothing that can leave in between" because
+almost every Rust statement can panic (indexing, overflow, `unwrap`, any call, `assert!`), and an
+assignment that panics before its read would record a vector nobody tested; a run of inert
+statements is not worth the proof. A `?`, `return`, `break`, `continue` or panic inside the
+initializer itself is handled by the `begin` guard as for any decision.
+
 **Self-check.** The instrumented text is parsed again; every probe call is recognised and removed
 (an expression is replaced by its payload; in a macro argument the flat tokens are replaced), and
 the remaining tree must equal the original tree token for token. The set of probes found must be
-exactly the set planned.
+exactly the set planned; a negated end probe is recognised only as the full `!end(begin(k), !(..))`
+shape and is a different planned probe (`end_not`) from the plain one.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -75,6 +98,13 @@ _SKIP_INTO = frozenset({"closure_expression", "async_block", "function_item"})
 _CONST_ITEMS = frozenset({"const_item", "static_item", "const_block", "const_parameter"})
 _COMMENTS = frozenset({"line_comment", "block_comment"})
 _STATEMENTS = frozenset({"let_declaration", "expression_statement", "empty_statement"})
+_END_NOT = "end_not"
+_JOINED = (
+    "this decision was merged from two statements: a boolean assigned earlier is combined with "
+    "other conditions here (or through a chain of such assignments), so its conditions are "
+    "evaluated in two places and one vector is split between two evaluations, which one probe "
+    "pair cannot record"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,6 +262,7 @@ class _Prepared:
     leaves: list[tuple[ar._L, int, int, bool]]
     tree: PosTree
     cond_of: dict[str, str]
+    negate: bool = False  # a merged boolean read as `!ok`: record the negated outcome
 
 
 def _positions(tree: Any, counter: list[int]) -> PosTree:
@@ -245,14 +276,192 @@ def _positions(tree: Any, counter: list[int]) -> PosTree:
     return ["and" if isinstance(tree, ar._A) else "or", kids]
 
 
+def _bare(name: str) -> str:
+    """An identifier without the `r#` of a raw identifier (`r#ok` is the name `ok`)."""
+    return name[2:] if name.startswith("r#") else name
+
+
+def _merged_negation(reader: _Reader, current: Decision, raw: Any, start: int, end: int) -> bool:
+    """Prove, from the source alone, that the decision at [start, end) is `let ok = <it>;` whose
+    one read is the very next thing that runs, and return whether that read is negated (an odd
+    number of `!`). Raises `Untraceable` with the specific reason otherwise. See the module
+    docstring for the rule and why it is adjacency."""
+    cx = reader.main
+    parents = cx.parents
+    if len(current.merged_from) != 1:
+        raise Untraceable(_JOINED)
+    rs, re_ = reader.span_range(current.merged_from[0])
+    read = reader.root.descendant_for_byte_range(rs, re_)
+    if read is None or read.type != "identifier" or (read.start_byte, read.end_byte) != (rs, re_):
+        raise Untraceable(_JOINED)
+    var = _bare(_text(cx, read))
+    root = reader.root.descendant_for_byte_range(start, end)
+    if root is None or (root.start_byte, root.end_byte) != (start, end):
+        raise Untraceable("the decision's expression was not found at its locked position")
+
+    # The decision is the whole initializer of a plain `let ok = ...;` directly in a block.
+    cur, up = root, parents.get(root.id)
+    while up is not None and up.type == "parenthesized_expression":
+        cur, up = up, parents.get(up.id)
+    if up is None or up.type != "let_declaration" or up.child_by_field_name("value") != cur:
+        raise Untraceable(
+            f"a boolean merged into this decision is not the initializer of a `let {var} = ...;`; "
+            "no other assignment is followed"
+        )
+    decl = up
+    pat = decl.child_by_field_name("pattern")
+    if (
+        pat is None
+        or pat.type != "identifier"
+        or _bare(_text(cx, pat)) != var
+        or decl.child_by_field_name("alternative") is not None
+    ):
+        raise Untraceable(
+            f"`{var}` is not a plain name bound by this `let` (no pattern, no `else`)"
+        )
+    if any(c.type == "mutable_specifier" for c in decl.children):
+        raise Untraceable(
+            f"`{var}` is declared `let mut`: it could be changed between the assignment and the "
+            "read, so the read may not see the value assigned"
+        )
+    block = parents.get(decl.id)
+    if block is None or block.type != "block":
+        raise Untraceable(f"`{var}` is not declared directly in a block")
+
+    # The statement after the assignment (comments and empty statements aside) holds the read.
+    siblings = block.children
+    at = next(k for k, c in enumerate(siblings) if c == decl)
+    nxt = next(
+        (c for c in siblings[at + 1 :] if c.type not in _COMMENTS and c.type != "empty_statement"),
+        None,
+    )
+    if nxt is None or nxt.type == "}":
+        raise Untraceable(f"the read of `{var}` does not follow its assignment in the block")
+
+    # The read is the first thing evaluated: the whole condition of an `if` / `while`, or the
+    # whole value of a `return` or of the function body, under parentheses and `!`.
+    slot, bangs = read, 0
+    up = parents.get(slot.id)
+    while up is not None:
+        if up.type == "parenthesized_expression":
+            slot = up
+        elif reader._bang_operand(up) is not None:
+            slot, bangs = up, bangs + 1
+        else:
+            break
+        up = parents.get(slot.id)
+    if up is None:
+        raise Untraceable(f"the read of `{var}` is not part of a statement")
+    kind = up.type
+    if (
+        kind in ("if_expression", "while_expression")
+        and up.child_by_field_name("condition") == slot
+    ):
+        first = up
+    elif kind == "return_expression":
+        first = up
+    elif kind == "block" and up == block:
+        tail = parents.get(block.id)
+        if tail is None or tail.type != "function_item":
+            raise Untraceable(
+                f"the read of `{var}` is the value of a block that is not a function body"
+            )
+        first = slot
+    elif kind in ("binary_expression", "let_condition", "let_chain"):
+        raise Untraceable(
+            f"the read of `{var}` is combined with another condition (`{var} && c`, a let chain "
+            "or another boolean assigned from it), so the vector is split between two "
+            "evaluations: " + _JOINED
+        )
+    else:
+        raise Untraceable(
+            f"the read of `{var}` is used as a {kind.replace('_', ' ')}, not as the whole "
+            "condition of an if or while or as a returned value (a match guard, an assert! "
+            "and a call argument are not followed)"
+        )
+    stmt = first
+    while True:
+        up = parents.get(stmt.id)
+        if up is None:
+            raise Untraceable(f"the read of `{var}` is not part of a statement")
+        if up.type in ("parenthesized_expression", "return_expression"):
+            stmt = up
+        elif up.type == "expression_statement" or (
+            up.type == "let_declaration"
+            and up.child_by_field_name("value") == stmt
+            and up.child_by_field_name("alternative") is None
+        ):
+            stmt = up
+            break
+        elif up == block:
+            break
+        else:
+            raise Untraceable(
+                f"the read of `{var}` sits inside another statement (an `else`, a branch, a loop "
+                "body, a nested block or a larger expression), so it may not run after every "
+                "execution of the assignment"
+            )
+    if parents.get(stmt.id) != block:
+        raise Untraceable(
+            f"the read of `{var}` sits inside another statement (an `else`, a branch, a loop "
+            "body or a nested block), so it may not run after every execution of the assignment"
+        )
+    if stmt != nxt:
+        raise Untraceable(
+            f"the read of `{var}` is not the very next statement after its assignment: anything "
+            "between them can panic or leave, and an assignment whose read never runs would "
+            "record a vector nobody tested"
+        )
+
+    # The name is used exactly twice in the function: the binding and this read.
+    fn = parents.get(block.id)
+    while fn is not None and fn.type != "function_item":
+        if fn.type == "closure_expression":
+            raise Untraceable(f"`{var}` is declared inside a closure; data flow is not followed")
+        fn = parents.get(fn.id)
+    if fn is None:
+        raise Untraceable(f"`{var}` is not declared inside a function")
+    in_format = re.compile(r"\{\s*" + re.escape(var) + r"\s*[}:]")
+    stack = [fn]
+    while stack:
+        node = stack.pop()
+        if node.type in ("identifier", "shorthand_field_identifier"):
+            if _bare(_text(cx, node)) == var and node != pat and node != read:
+                raise Untraceable(
+                    f"`{var}` appears again at line {node.start_point[0] + 1}: only a binding "
+                    "and one read are followed, so the read may not see the value assigned"
+                )
+        elif node.type in ("string_literal", "raw_string_literal") and in_format.search(
+            _text(cx, node)
+        ):
+            raise Untraceable(
+                f"`{var}` is read inside a format string at line {node.start_point[0] + 1}"
+            )
+        stack.extend(node.children)
+
+    # The negation the analyzer folded into the lock is the one read here.
+    lead, base = 0, root
+    while (operand := reader._bang_operand(base)) is not None:
+        lead, base = lead + 1, reader._peel(operand)
+    depth, tree = 0, raw.tree
+    while isinstance(tree, ar._N):
+        depth, tree = depth + 1, tree.child
+    if depth != lead + bangs % 2:
+        raise Untraceable(
+            f"the analyzer and the tracer read the negation of `{var}` differently; "
+            "not traced at the assignment"
+        )
+    return bangs % 2 == 1
+
+
 def _prepare(reader: _Reader, given: Decision, current: Decision, raw: Any) -> _Prepared:
     """Everything needed to splice one decision, or `Untraceable` with the reason."""
     if not given.analyzable:
         raise Untraceable(given.unanalyzable_reason or "the analyzer marked it unanalyzable")
-    if given.merged_from or current.merged_from:
+    if len(given.merged_from) != len(current.merged_from):
         raise Untraceable(
-            "an assigned boolean merged from an earlier statement (its condition is evaluated "
-            "outside this expression)"
+            "the lock and the source disagree on whether an assigned boolean is merged into "
+            "this decision"
         )
     if current.source_hash != given.source_hash:
         raise Untraceable("the decision in the source no longer matches the lock (source_hash)")
@@ -276,6 +485,7 @@ def _prepare(reader: _Reader, given: Decision, current: Decision, raw: Any) -> _
             "an `.await` inside the decision: the evaluation would span a suspension point, "
             "where the per-thread evaluation frame is not safe"
         )
+    negate = _merged_negation(reader, current, raw, start, end) if current.merged_from else False
     leaves = ar._leaves(raw.tree)
     by_norm = {c.normalized: c.id for c in given.conditions}
     out: list[tuple[ar._L, int, int, bool]] = []
@@ -294,7 +504,7 @@ def _prepare(reader: _Reader, given: Decision, current: Decision, raw: Any) -> _
             raise Untraceable("a condition of the decision is not in the lock")
         cond_of[leaf.norm] = by_norm[leaf.norm]
         out.append((leaf, ls, le, _tainted(lcx, node)))
-    return _Prepared(given, start, end, out, _positions(raw.tree, [0]), by_norm)
+    return _Prepared(given, start, end, out, _positions(raw.tree, [0]), by_norm, negate)
 
 
 def _load(source: str, path: str) -> tuple[_Reader, dict[str, tuple[Decision, Any]]]:
@@ -381,6 +591,29 @@ def _expr_probe(cx: Any, node: Any) -> tuple[Any, str, int, int | None] | None:
     return None
 
 
+def _negated_end(cx: Any, node: Any) -> tuple[Any, str, int, int | None] | None:
+    """`!::rr_trace_rt::end(::rr_trace_rt::begin(k), !(payload))` (the probe of a merged boolean
+    read as `!ok`): (payload node, name, k, None)."""
+    if node.type != "unary_expression" or node.children[0].type != "!":
+        return None
+    outer = _named(node)
+    if len(outer) != 1:
+        return None
+    found = _expr_probe(cx, outer[0])
+    if found is None or found[1] != "end":
+        return None
+    inner = found[0]
+    if inner.type != "unary_expression" or inner.children[0].type != "!":
+        return None
+    parens = _named(inner)
+    if len(parens) != 1 or parens[0].type != "parenthesized_expression":
+        return None
+    body = _named(parens[0])
+    if len(body) != 1:
+        return None
+    return body[0], _END_NOT, found[2], None
+
+
 def _flat(root: Any, src: bytes) -> tuple[list[str], list[tuple[str, int, int | None]]]:
     """Pre-order token and shape stream of a tree with every probe removed, plus the probes."""
     cx = ar._Cx(src, 0, {}, {})
@@ -395,7 +628,7 @@ def _flat(root: Any, src: bytes) -> tuple[list[str], list[tuple[str, int, int | 
         node = item
         if node.type in _COMMENTS:
             continue
-        found = _expr_probe(cx, node)
+        found = _negated_end(cx, node) or _expr_probe(cx, node)
         if found is not None:
             payload, name, k, pos = found
             probes.append((name, k, pos))
@@ -473,10 +706,16 @@ def _splice(data: bytes, inserts: list[_Insert]) -> bytes:
 
 def _inserts(prep: _Prepared, k: int) -> tuple[list[_Insert], list[tuple[str, int, int | None]]]:
     ins: list[_Insert] = []
-    probes: list[tuple[str, int, int | None]] = [("end", k, None)]
-    head = f"::{CRATE}::end(::{CRATE}::begin({k}), ".encode()
+    if prep.negate:
+        probes: list[tuple[str, int, int | None]] = [(_END_NOT, k, None)]
+        head = f"!::{CRATE}::end(::{CRATE}::begin({k}), !(".encode()
+        tail = b"))"
+    else:
+        probes = [("end", k, None)]
+        head = f"::{CRATE}::end(::{CRATE}::begin({k}), ".encode()
+        tail = b")"
     ins.append(_Insert(prep.start, False, head, prep.end - prep.start, 0))
-    ins.append(_Insert(prep.end, True, b")"))
+    ins.append(_Insert(prep.end, True, tail))
     for pos, (_leaf, ls, le, tainted) in enumerate(prep.leaves):
         name = "cond_t" if tainted else "cond"
         probes.append((name, k, pos))

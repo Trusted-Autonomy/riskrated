@@ -41,9 +41,30 @@ would change scope the decision stays not traceable, with a specific reason: a c
 iterable expression, a class body (directly or through a comprehension), a lambda's default
 arguments, annotations and type parameters, f-strings and ``type`` aliases.
 
+Merged assigned booleans (``ok = a and b`` ... ``if ok:``, which the scan treats as ONE decision,
+``decision.merged_from`` set) are traced at the assignment: the probes sit on the right-hand side
+and the outcome probe records the truthiness of the value assigned, which is what the reader sees
+next.
+The rewriter does not trust the analyzer: ``_merged`` re-proves from the AST that
+
+1. the decision is the whole value of ``name = ...`` / ``name: T = ...`` directly in a function;
+2. ``name`` occurs exactly twice in that function (the target and the one read), anywhere in it,
+   nested scopes included, so it is never rebound, deleted, declared global/nonlocal, captured,
+   a loop variable or a parameter;
+3. the read is the whole test of the very next ``if`` / ``assert`` (or of a ternary that is the
+   whole value of the next ``return`` / expression / assignment statement), or the whole value of
+   the next ``return``, possibly under ``not``, in the same block, with nothing between them that
+   can raise or leave (only ``pass``, bare constants and constant assignments to plain names).
+
+Every execution of the assignment is then followed by exactly one read of the value it stored.
+An odd number of ``not`` records the negation (``ovn``) so the value stored is untouched while the
+recorded outcome is the decision the lock holds. ``while`` (the test is re-evaluated each
+iteration), ``elif``, comprehension filters, match guards and ``ok and c`` / ``ok = ok2 and c``
+chains stay not traceable, each with its own reason.
+
 Not traceable in this wave (reported with a reason, never skipped silently): chains in the places
-above, assigned booleans merged from another statement, multi-``if`` comprehension filters, and
-files that are not UTF-8.
+above, merged assigned booleans whose read is not provably the next use, multi-``if`` comprehension
+filters, and files that are not UTF-8.
 """
 
 from __future__ import annotations
@@ -65,7 +86,7 @@ from riskrated.decisions.ir import (
 from riskrated.tracing.plan import DecisionPlan, Leaf, PosTree, RewriteResult, Untraceable
 
 RUNTIME_NAME = "__rr_rt__"
-PROBE_FUNCS = frozenset({"cb", "cv", "ob", "ov"})
+PROBE_FUNCS = frozenset({"cb", "cv", "ob", "ov", "ovn"})
 
 CONTEXT_BRANCH = "branch"
 CONTEXT_VALUE = "value"
@@ -232,6 +253,215 @@ def _context_of(node: ast.AST, parent: ast.AST | None) -> str:
 
 
 # --------------------------------------------------------------------------------------------
+# A boolean assigned in one statement and read in the next (`ok = a and b` ... `if ok:`)
+# --------------------------------------------------------------------------------------------
+
+_JOINED = (
+    "this decision was merged from two statements: a boolean assigned earlier is combined with "
+    "other conditions here (or through a chain of such assignments), so its conditions are "
+    "evaluated in two places and one vector is split between two evaluations, which one probe "
+    "pair cannot record"
+)
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.Module)
+_TYPE_PARAMS: tuple[type[ast.AST], ...] = tuple(
+    t
+    for t in (
+        getattr(ast, "TypeVar", None),
+        getattr(ast, "ParamSpec", None),
+        getattr(ast, "TypeVarTuple", None),
+    )
+    if t is not None
+)
+
+
+def _mentions(fn: ast.AST, var: str) -> list[ast.AST]:
+    """Every place in `fn` (nested scopes included) that binds, reads, deletes or declares `var`."""
+    found: list[ast.AST] = []
+    for n in ast.walk(fn):
+        if (
+            (isinstance(n, ast.Name) and n.id == var)
+            or (isinstance(n, ast.arg) and n.arg == var)
+            or (isinstance(n, ast.ExceptHandler) and n.name == var)
+            or (isinstance(n, ast.alias) and (n.asname or n.name.split(".")[0]) == var)
+            or (
+                isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+                and n is not fn
+                and n.name == var
+            )
+            or (isinstance(n, ast.MatchAs | ast.MatchStar) and n.name == var)
+            or (isinstance(n, ast.MatchMapping) and n.rest == var)
+            or (isinstance(n, ast.Global | ast.Nonlocal) and var in n.names)
+            or (isinstance(n, _TYPE_PARAMS) and getattr(n, "name", None) == var)
+        ):
+            found.append(n)
+    return found
+
+
+def _inert(stmt: ast.stmt) -> bool:
+    """A statement that cannot raise and cannot leave: `pass`, a bare constant, or a constant stored
+    to plain local names."""
+    if isinstance(stmt, ast.Pass):
+        return True
+    if isinstance(stmt, ast.Expr):
+        return isinstance(stmt.value, ast.Constant)
+    if isinstance(stmt, ast.Assign):
+        return isinstance(stmt.value, ast.Constant) and all(
+            isinstance(t, ast.Name) for t in stmt.targets
+        )
+    return False
+
+
+def _read_consumer(
+    read: ast.Name, var: str, parents: Mapping[ast.AST, ast.AST]
+) -> tuple[ast.stmt, bool]:
+    """The statement that evaluates `read` first thing, and whether the read is negated (an odd
+    number of `not`). Raises Untraceable for any other use of the read."""
+    slot: ast.AST = read
+    parity = 0
+    while isinstance(up := parents.get(slot), ast.UnaryOp) and isinstance(up.op, ast.Not):
+        slot, parity = up, parity + 1
+    up = parents.get(slot)
+    negated = parity % 2 == 1
+    if isinstance(up, ast.If) and up.test is slot:
+        return up, negated
+    if isinstance(up, ast.Assert) and up.test is slot:
+        return up, negated
+    if isinstance(up, ast.Return) and up.value is slot:
+        return up, negated
+    if isinstance(up, ast.While) and up.test is slot:
+        raise Untraceable(
+            f"the read of `{var}` is a `while` test: it is evaluated again on every iteration, so "
+            "one assignment is read many times and the recorded evaluation would not be the one "
+            "the reader saw"
+        )
+    if isinstance(up, ast.IfExp) and up.test is slot:
+        whole = parents.get(up)
+        if isinstance(whole, ast.Return | ast.Expr | ast.Assign | ast.AnnAssign) and (
+            whole.value is up
+        ):
+            return whole, negated
+        raise Untraceable(
+            f"the read of `{var}` is the test of a ternary that is not the whole value of its "
+            "statement, so other operands may run before it"
+        )
+    if isinstance(up, ast.comprehension):
+        raise Untraceable(
+            f"the read of `{var}` is a comprehension filter, evaluated once per element: it is "
+            "not the next thing that runs after the assignment"
+        )
+    if isinstance(up, ast.match_case):
+        raise Untraceable(f"the read of `{var}` is a `match` guard, not the next use")
+    raise Untraceable(
+        f"the read of `{var}` is used as a {type(up).__name__ if up else 'statement'}, not as the "
+        "whole test of an if or assert, a ternary or a returned value"
+    )
+
+
+def _merged(
+    node: ast.expr,
+    decision: Decision,
+    nodes_by_span: Mapping[Span, list[ast.expr]],
+    parents: Mapping[ast.AST, ast.AST],
+) -> bool:
+    """Prove the shape in which recording at the assignment is what the read sees; return whether
+    the read is negated (odd `not`).
+
+    `ok = <decision>` followed directly by `if ok:` is traced by putting the probes on the
+    right-hand side and recording the truthiness of the value assigned as the outcome. That is
+    what the reader tests only when (1) `ok` holds exactly that value when read: the name occurs
+    exactly twice in the function, the assignment target and the one read, so it is never rebound,
+    deleted, declared global or nonlocal, captured by a nested scope, a parameter or a loop
+    variable; and (2) every execution of the assignment is followed by that read, once, with
+    nothing between that can raise or leave. None of this is taken from the analyzer; each step is
+    read from the AST and anything unproven raises `Untraceable` with its own reason."""
+    if len(decision.merged_from) != 1:
+        raise Untraceable(_JOINED)
+    reads = [
+        n
+        for n in nodes_by_span.get(decision.merged_from[0], [])
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+    ]
+    if len(reads) != 1:
+        raise Untraceable(_JOINED)
+    read = reads[0]
+    var = read.id
+
+    stmt = parents.get(node)
+    if isinstance(stmt, ast.Assign):
+        target = stmt.targets[0] if len(stmt.targets) == 1 else None
+    elif isinstance(stmt, ast.AnnAssign):
+        target = stmt.target
+    else:
+        target = None
+    if (
+        not isinstance(stmt, ast.Assign | ast.AnnAssign)
+        or stmt.value is not node
+        or not isinstance(target, ast.Name)
+        or target.id != var
+    ):
+        raise Untraceable(
+            f"a boolean merged into this decision is not the whole value of a plain "
+            f"`{var} = ...` assignment; no other assignment is followed"
+        )
+
+    scope: ast.AST | None = parents.get(stmt)
+    while scope is not None and not isinstance(scope, _SCOPES):
+        scope = parents.get(scope)
+    if not isinstance(scope, ast.FunctionDef | ast.AsyncFunctionDef):
+        raise Untraceable(
+            f"`{var}` is assigned at module or class level or in a lambda, where other code can "
+            "read or rebind it between the assignment and its read"
+        )
+
+    mentions = _mentions(scope, var)
+    if len(mentions) != 2 or not (
+        any(m is target for m in mentions) and any(m is read for m in mentions)
+    ):
+        lines = sorted(
+            {getattr(m, "lineno", 0) for m in mentions if m is not target and m is not read}
+        )
+        raise Untraceable(
+            f"`{var}` appears again in this function (line {', '.join(map(str, lines)) or '?'}): "
+            "only the assignment and one read are followed, so the read may not see the value "
+            "assigned"
+        )
+
+    consumer, negated = _read_consumer(read, var, parents)
+
+    block = parents.get(stmt)
+    siblings: list[ast.stmt] = (
+        next(
+            (
+                value
+                for _, value in ast.iter_fields(block)
+                if isinstance(value, list) and any(item is stmt for item in value)
+            ),
+            [],
+        )
+        if block is not None
+        else []
+    )
+    here = next((i for i, item in enumerate(siblings) if item is stmt), None)
+    there = next((i for i, item in enumerate(siblings) if item is consumer), None)
+    if here is None or there is None:
+        raise Untraceable(
+            f"the read of `{var}` sits inside another statement (an `elif`, `else` or loop body, "
+            "a nested block), so it may not run after every execution of the assignment"
+        )
+    if there <= here:
+        raise Untraceable(f"the read of `{var}` does not follow its assignment in the block")
+    for between in siblings[here + 1 : there]:
+        if not _inert(between):
+            raise Untraceable(
+                f"the statement at line {between.lineno} sits between the assignment of `{var}` "
+                "and its read and can raise or leave (anything but `pass`, a bare constant or a "
+                "constant stored to a name): the evaluation recorded at the assignment would "
+                "never be seen by its reader"
+            )
+    return negated
+
+
+# --------------------------------------------------------------------------------------------
 # Text splicing
 # --------------------------------------------------------------------------------------------
 
@@ -368,6 +598,7 @@ class _Located:
     context: str
     cond_of_pos: list[str]
     chains: list[_Chain]
+    negated: bool = False  # a merged boolean whose read is `not ok`: record the negated outcome
 
 
 def _locate(
@@ -377,11 +608,6 @@ def _locate(
 ) -> _Located:
     if not decision.analyzable:
         raise Untraceable(f"decision is unanalyzable ({decision.unanalyzable_reason})")
-    if decision.merged_from:
-        raise Untraceable(
-            "assigned boolean merged from another statement; the evaluation spans two statements "
-            "and is not traceable in this wave"
-        )
     candidates = [n for n in nodes_by_span.get(decision.span, []) if _is_compound(n)]
     if not candidates:
         if decision.form == "comprehension-filter":
@@ -391,6 +617,7 @@ def _locate(
             )
         raise Untraceable("no compound expression found at the decision's recorded span")
     node = candidates[0]
+    negated = _merged(node, decision, nodes_by_span, parents) if decision.merged_from else False
     leaves: list[ast.expr] = []
     chains: list[_Chain] = []
     tree = _build_positions(node, leaves, chains)
@@ -409,13 +636,16 @@ def _locate(
             raise Untraceable(f"condition `{text}` is not one of the lock's conditions")
         cond_of_pos.append(by_text[text])
     rebuilt = _tree_to_expr(tree, cond_of_pos)
+    if negated:
+        # The read is `not ok`: the decision the lock holds is the negation of the right-hand side.
+        tree, rebuilt = ["not", tree], Not(rebuilt)
     if expression_hash(rebuilt, decision.texts) != decision.source_hash:
         raise Untraceable(
             "the rewriter's reading of the expression does not reproduce the analyzer's "
             "source_hash; refusing to instrument a decision it cannot read identically"
         )
     context = _context_of(node, parents.get(node))
-    return _Located(decision, node, leaves, tree, context, cond_of_pos, chains)
+    return _Located(decision, node, leaves, tree, context, cond_of_pos, chains, negated)
 
 
 def _chain_wraps(
@@ -550,11 +780,12 @@ def rewrite_source(
         k = k_of[decision.id]
         suffix = "b" if loc.context == CONTEXT_BRANCH else "v"
         node = loc.node
+        outcome_probe = "ovn" if loc.negated else f"o{suffix}"
         wraps.append(
             _Wrap(
                 offsets.at(node.lineno, node.col_offset),
                 offsets.at(node.end_lineno or 0, node.end_col_offset or 0),
-                f"{RUNTIME_NAME}.o{suffix}({k}, (",
+                f"{RUNTIME_NAME}.{outcome_probe}({k}, (",
                 "))",
                 order,
             )

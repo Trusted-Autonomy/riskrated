@@ -16,6 +16,12 @@ plugin, and rewritten modules call ``__rr_rt__.cb / cv / ob / ov``:
   side effects); for any other type the evaluation is marked *tainted* instead of calling a possibly
   side-effecting ``__bool__`` / ``__len__`` a second time.
 * ``ob(k, value)`` / ``ov(k, value)``  decision-outcome probes (same split).
+* ``ovn(k, value)``  ``ov`` for a boolean assigned in one statement and tested as ``not ok`` in the
+  next (``ok = a and b`` ... ``if not ok:``). The original object is returned unchanged, so ``ok``
+  keeps its value, and the recorded outcome is the NEGATION of its truthiness (exact builtin types
+  only, as ``ov``; anything else is tainted). The negation is done here, never by wrapping the
+  value in ``not`` in the instrumented source, which would call a custom ``__bool__`` at the
+  assignment and hide that call from the taint check.
 
 An evaluation is keyed by (frame, decision): the probes of one evaluation all run in one frame, so
 recursion, threads and coroutines each get their own record. The leftmost condition
@@ -191,6 +197,14 @@ def ob(k: int, value: object) -> object:
 def ov(k: int, value: object) -> object:
     if type(value) in _SAFE_TYPES:
         _commit(k, sys._getframe(1), bool(value), None)
+    else:
+        _commit(k, sys._getframe(1), None, f"custom-truthiness:{type(value).__qualname__}")
+    return value
+
+
+def ovn(k: int, value: object) -> object:
+    if type(value) in _SAFE_TYPES:
+        _commit(k, sys._getframe(1), not value, None)
     else:
         _commit(k, sys._getframe(1), None, f"custom-truthiness:{type(value).__qualname__}")
     return value

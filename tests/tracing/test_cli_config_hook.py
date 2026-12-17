@@ -24,7 +24,27 @@ from .fixture_project import TESTS_FULL, without, write_project
 
 
 def test_pinned_digest_matches_the_shipped_hook() -> None:
-    assert hookpin.hook_digest(hookpin.HOOK_SOURCE_DIR) == hookpin.PINNED_HOOK_DIGEST
+    actual = hookpin.hook_digest(hookpin.HOOK_SOURCE_DIR)
+    assert actual == hookpin.PINNED_HOOK_DIGEST, (
+        f"a hook file changed: set PINNED_HOOK_DIGEST in tracing/hookpin.py to {actual}"
+    )
+
+
+def test_the_runtime_without_the_negating_probe_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The negating probe `ovn` (merged booleans read as `not ok`) is part of the pinned runtime:
+    the runtime as it was before it no longer matches the pin."""
+    fake = tmp_path / "old-hook"
+    shutil.copytree(hookpin.HOOK_SOURCE_DIR, fake, ignore=shutil.ignore_patterns("__pycache__"))
+    runtime = fake / "riskrated_trace_runtime.py"
+    text = runtime.read_text(encoding="utf-8")
+    head, tail = text.split("\n\ndef ovn(", 1)
+    assert "def ovn(" not in head and "\n\n\ndef " not in tail
+    runtime.write_text(head + "\n", encoding="utf-8")
+    monkeypatch.setattr(hookpin, "HOOK_SOURCE_DIR", fake)
+    with pytest.raises(hookpin.HookPinError, match="pinned digest"):
+        hookpin.install_hook(tmp_path / "dest")
 
 
 def test_install_copies_exactly_the_pinned_files(tmp_path: Path) -> None:

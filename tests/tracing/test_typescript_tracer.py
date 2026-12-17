@@ -203,8 +203,8 @@ def test_untraceable_decisions_carry_reasons() -> None:
         "export function* b(x: boolean) { return x && (yield 1); }\n"
         "export function c(x: boolean, y: boolean) { switch (true) { case x && y: return 1; }"
         " return 0; }\n"
-        "export function d(x: boolean, y: boolean) { const ok = x && y; if (ok) { return 1; }"
-        " return 0; }\n"
+        "export function d(x: boolean, y: boolean, z: boolean) { const ok = x && y; if (ok || z) {"
+        " return 1; } return 0; }\n"
     )
     _, result = rewrite(source)
     reasons = {k.split("::")[1]: v for k, v in result.untraceable.items()}

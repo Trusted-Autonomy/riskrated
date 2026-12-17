@@ -87,11 +87,25 @@ LIMITS = """\
 - **Not traceable (fail closed, with a reason):** decisions in a `const fn`, `const`, `static`,
   const block, enum discriminant or array length (a probe call is not const); `let` chains (a
   binding cannot be wrapped); non-short-circuit `&` / `|` decisions; decisions with an `.await`
-  inside them (the evaluation would span a suspension point); assigned booleans merged from an
-  earlier statement; anything inside a macro other than `assert!`, `debug_assert!`, the `assert_eq!`
-  family and `matches!` (the analyzer cannot read it); a file that already uses the name
-  `rr_trace_rt`. The run is refused for an instrumented `build.rs`, a package on edition 2015, and
-  a package that already depends on something named `rr_trace_rt`.
+  inside them (the evaluation would span a suspension point); anything inside a macro other than
+  `assert!`, `debug_assert!`, the `assert_eq!` family and `matches!` (the analyzer cannot read it);
+  a file that already uses the name `rr_trace_rt`. The run is refused for an instrumented
+  `build.rs`, a package on edition 2015, and a package that already depends on something named
+  `rr_trace_rt`.
+- **A boolean assigned, then tested.** `let ok = a && b;` followed directly by `if ok {..}`,
+  `while ok {..}`, `return ok` or a function's last expression `ok` (also `!ok`, parentheses, and an
+  `if`/`else` used as the value of a `let` or `return`) is one merged decision. It is traced at the
+  assignment: the conditions' vector and the value assigned are what the read sees (for `!ok` the
+  recorded outcome is negated and the stored value is unchanged). The tracer proves this from the
+  source alone: a plain `let` (not `mut`, no pattern, no `else`) in a block of a function, outside
+  any closure; the read is the very next statement and the whole condition or value; the name is
+  used exactly twice in the function (macro tokens, struct shorthand and `{ok}` in format strings
+  count). Adjacency is required because almost anything between (indexing, arithmetic, a call,
+  `assert!`) can panic, and a panic before the read would leave a recorded vector nobody tested.
+  Anything else stays not traceable with its reason: `ok && c` or a chain of such booleans, a read
+  in a branch, `else`, loop body, closure, match guard or `assert!`, a statement in between. Not
+  detected: a `Drop` that panics when a temporary of the initializer is released at the end of the
+  `let`.
 - **Early exits.** A `?`, `return`, `break`, `continue` or panic inside a decision discards that
   evaluation (it is counted as `interrupted-evaluation` and records nothing).
 - **Side effects are guessed from syntax.** A condition is marked tainted when it contains an
