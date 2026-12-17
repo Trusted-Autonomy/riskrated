@@ -44,14 +44,15 @@ def _decisions(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str
     return code, captured.out, captured.err
 
 
-def test_java_is_registered_with_its_analyzer_id_and_no_tracer() -> None:
+def test_java_is_registered_with_its_analyzer_id_and_a_tracer() -> None:
     support = langs.get("java")
     assert support.analyzer_id == "java-ts-v1"
     assert support.extensions == (".java",)
     assert support.separator == "."
     assert langs.get_by_path("src/Gate.java") is support
     assert "java" in langs.known()
-    assert tracers.get("java") is None
+    tracer = tracers.get("java")
+    assert tracer is not None and tracer.tracer_id.startswith("java-")
 
 
 @java
@@ -127,13 +128,13 @@ def test_editing_a_java_condition_is_drift(
 
 
 @java
-def test_tracing_java_says_no_tracer_and_is_not_a_pass(tree: Path) -> None:
+def test_tracing_java_by_default_points_at_its_own_run_and_is_not_a_pass(tree: Path) -> None:
     from riskrated.tracing.runner import resolve_targets
 
     assert rr_main(["scan", "--update", str(tree), "--reviewer", "t", "--languages", "java"]) == 0
     resolved = resolve_targets(tree / LOCK_FILENAME)
     (target,) = resolved.targets
     assert target.decision is None
-    assert target.problem == (
-        "no tracer for java: structural coverage evidence cannot be produced; this is not a pass"
-    )
+    assert target.problem is not None
+    assert "`rr trace run --language java`" in target.problem
+    assert target.problem.endswith("this is not a pass")

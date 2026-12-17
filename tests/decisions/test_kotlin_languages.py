@@ -48,14 +48,15 @@ def _decisions(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str
     return code, captured.out, captured.err
 
 
-def test_kotlin_is_registered_without_a_tracer() -> None:
+def test_kotlin_is_registered_with_a_tracer() -> None:
     support = langs.get("kotlin")
     assert support.analyzer_id == "kotlin-ts-v1"
     assert support.extensions == (".kt",)
     assert support.separator == "."
     assert langs.get_by_path("src/main/A.kt") is support
     assert langs.get_by_path("script.kts") is None
-    assert tracers.get("kotlin") is None
+    tracer = tracers.get("kotlin")
+    assert tracer is not None and tracer.tracer_id.startswith("kotlin-")
     assert "kotlin" in langs.known()
 
 
@@ -136,10 +137,8 @@ def test_tracing_kotlin_decisions_reports_no_tracer_and_is_not_a_pass(
     capsys.readouterr()
     resolved = resolve_targets(tree / LOCK_FILENAME)
     problems = {t.entry["path"]: t.problem for t in resolved.targets}
-    assert problems["B.kt"] == (
-        "no tracer for kotlin: structural coverage evidence cannot be produced; "
-        "this is not a pass"
-    )
+    assert "`rr trace run --language kotlin`" in (problems["B.kt"] or "")
+    assert (problems["B.kt"] or "").endswith("this is not a pass")
     assert problems["a.py"] is None
 
 

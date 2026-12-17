@@ -145,13 +145,15 @@ pythonpath = ["src"]
 require_req_tag = false
 ```
 
-Traced, Rust or TypeScript (set `[scan]` as above). Both were run:
+Traced, Rust, TypeScript, Go, Java or Kotlin (set `[scan]` as above). Rust and TypeScript were run on small projects; Go, Java and Kotlin were run only on invented fixtures (2026-12-16):
 
 ```toml
 [tracing]
-language = "typescript"      # or "rust"
+language = "typescript"      # or "rust", "go", "java", "kotlin"
 require_req_tag = false
 ```
+
+Go needs `go` and a `go.mod` and runs offline. Java needs a JDK and Maven or Gradle with JUnit 5; Kotlin needs a JDK and Gradle with JUnit 5. riskrated runs your own build on a copy of the project, so a first build may download dependencies. No JDK, no build tool, or a build that fails stops the run with an error; it is never a pass.
 
 Traced, C (the build compiles the runtime file in; `{runtime}` is filled in by riskrated):
 
@@ -188,9 +190,9 @@ Run on tiny projects in `/tmp` and passed: Python (pytest), Rust (cargo 1.89), T
 | TypeScript | `[typescript]` | yes | yes, `--language typescript` | `node --test`, Node 23.6+ (built-in type stripping) | tests that import from `node_modules`; `.tsx` runs; logical assignment |
 | C | `[c]` | yes | yes, `--language c` | your own build and test command | decisions with side effects are tainted; shipped binary |
 | C++ | `[cpp]` | yes | yes, `--language cpp` | your own build and test command | same as C |
-| Go | `[go]` | yes | no: `no tracer for go ... this is not a pass` | none | static only; build constraints are noted, not evaluated; one-line `var ( a = x && y; b = z )` is a parse failure |
-| Java | `[java]` | yes | no: `no tracer for java ... this is not a pass` | none | static only; the test corpus was never compiled (no JDK on the build machine) **[UNVERIFIED]**; `&` and `\|` count only when both sides are plainly boolean |
-| Kotlin | `[kotlin]` | yes | no: `no tracer for kotlin ... this is not a pass` | none | static only; `.kts` scripts are not read; some newer syntax fails to parse and is reported, not guessed |
+| Go | `[go]` | yes | yes, `--language go` | `go` on PATH, a `go.mod`; runs offline, one process per top-level test | package-level initialisers, `init` and `TestMain` are untraceable; build constraints are noted, not evaluated; one-line `var ( a = x && y; b = z )` is a parse failure |
+| Java | `[java]` | yes | yes, `--language java` | a JDK, plus Maven or Gradle with JUnit 5 (JUnit 4 and TestNG are refused); the first build may need the network | pattern variables and constant initialisers are untraceable; `&` and `\|` count only when both sides are plainly boolean |
+| Kotlin | `[kotlin]` | yes | yes, `--language kotlin` | a JDK and Gradle with JUnit 5 (Maven is not supported for Kotlin); the first build may need the network | `inline`, `suspend`, `tailrec`, `const val` and some smart-cast decisions are untraceable; `.kts` scripts are not read; some newer syntax fails to parse and is reported, not guessed |
 | Anything else (Erlang, C#, SQL files, ...) | none | no (`rr draft` reads it as outline text only) | no: `no tracer for erlang ... this is not a pass` | none | all decision analysis |
 
 **Languages with no analyzer are named, not analysed.** `rr scan decisions services/billing` on a
@@ -200,7 +202,7 @@ does not help: it exits 2 with `unknown language 'erlang' (known: c, cpp, go, ja
 is not a typo; it has no analyzer yet. C# is planned next. A language that has an analyzer but is not enabled (C without
 `--languages c`) prints `language not enabled (add to --languages)` instead, and `rr scan --check`
 fails on it with `[language-not-enabled]`. Check first with `rr draft languages .`: `decisions`
-means rr scan reads it, `outline` means it does not. Go, Java and Kotlin have no tracer, so they and the languages with no analyzer have only the manifest path for run-time evidence in
+means rr scan reads it, `outline` means it does not. Languages with no tracer (Erlang, C#, SQL) have only the manifest path for run-time evidence in
 [Polyglot and monorepo](#polyglot-and-monorepo).
 
 One `rr trace run` traces **one language**: the CLI has a single `--language` (or
@@ -323,7 +325,7 @@ int main(void) {
 Limits for C and C++ that decide whether the traced gate can ever go green:
 
 * A decision inside a `#define` body, inside an `assert(...)` or other `ALL_CAPS(...)` macro call, or as an `ALL_CAPS(...)` operand is reported "not traceable" and fails. There is no waiver or disposition route for the trace gate (`--dispositions` only annotates). Firmware with many such decisions cannot reach a green traced gate. In a 4-decision test file, one decision in a macro body and one in `assert` stayed red; the plain `if (a && (b || c))` passed (run 2026-12-14).
-* A boolean assigned and tested later (`ok = a && b` ... `if (ok)`) is traced at the assignment in Python, Rust, TypeScript, C and C++ (run 2026-12-16), but only when riskrated can prove from the source that the test is the very next thing that runs: a plain local used exactly twice (the assignment and that one test), the test is the whole condition of an `if`, `while`, `for`, ternary or `return` in the same block, and nothing that can raise, panic or leave sits in between (Rust: no statement at all; TypeScript and Python: only literal constants and declarations; C: nothing that can leave the block; C++: also no calls). If `ok` is combined with another condition (`ok && c`), read inside a branch or loop, or reassigned, it stays "not traceable" with the reason. Tested on macOS only: Apple clang for C and C++, rustc 1.100.1, Node 23.11.1, CPython 3.12; other platforms `[UNVERIFIED]`.
+* A boolean assigned and tested later (`ok = a && b` ... `if (ok)`) is traced at the assignment in Python, Rust, TypeScript, Go, Java, Kotlin, C and C++ (run 2026-12-16), but only when riskrated can prove from the source that the test is the very next thing that runs: a plain local used exactly twice (the assignment and that one test), the test is the whole condition of an `if`, `while`, `for`, ternary or `return` in the same block, and nothing that can raise, panic or leave sits in between (Rust: no statement at all; TypeScript and Python: only literal constants and declarations; C: nothing that can leave the block; C++: also no calls; Go, Java and Kotlin: adjacent only, see their sections in [languages.md](languages.md)). If `ok` is combined with another condition (`ok && c`), read inside a branch or loop, or reassigned, it stays "not traceable" with the reason. Tested on macOS only: Apple clang for C and C++, rustc 1.100.1, Node 23.11.1, CPython 3.12, Go 1.27.5, JDK 21 with Maven 3.9.9 and Gradle 8.14.3; other platforms `[UNVERIFIED]`.
 * Host build only: the tracer builds and runs an instrumented copy on your build machine with POSIX and pthreads. It does not cover cross-compiled code, bare-metal or MCU targets, tests that run only on hardware (HIL), or the shipped binary.
 * riskrated measures no statement or branch coverage; it measures only condition combinations in decisions.
 
@@ -471,7 +473,7 @@ Rust, TypeScript, C, C++, Go, Java, Kotlin: rr scan reads it) and `outline` (Erl
 text, nothing is derived). A language that is not enabled, or has no analyzer, is not read by
 `rr scan`; it prints `N source files not analysed: ...` after the summary line. Pass `--languages` for the languages you use.
 
-**2. Go, Java and Kotlin have only the manifest layer for run-time evidence.** They have decision analysis but no tracer; Erlang and C# have neither. The one
+**2. Languages with no tracer (Erlang, C#) have only the manifest layer for run-time evidence.** Go, Java and Kotlin now have tracers (`rr trace run --language go|java|kotlin`); Erlang and C# have neither analyzer nor tracer. The one
 path is a `kind = "manifest"` layer in the register checks ([usage guide](usage-guide.md)): a command
 (for example `go test -list . ./...`) prints scenario names and the coverage check confirms each cited
 scenario is listed. It checks the scenario is listed, not that it ran or passed: `rr run` records
@@ -521,7 +523,7 @@ packages into separate jobs to run only the ones whose paths changed.
 | You see | Cause | Fix |
 |---|---|---|
 | `cannot read Rust files: the optional grammar packages (tree-sitter, tree-sitter-rust) are not installed` | the extra is missing | reinstall with the extra, for example `pip install '.[rust]'` from the checkout (same for `typescript`, `c`, `cpp`) |
-| `rr trace: error: no tracer for go: ... this is not a pass` | that language has no tracer | trace one of `c, cpp, python, rust, typescript`, or stay static (Go, Java and Kotlin are static only) |
+| `rr trace: error: no tracer for go: ... this is not a pass` | that language has no tracer | trace one of `c, cpp, go, java, kotlin, python, rust, typescript`, or stay static (Erlang and C# have no tracer) |
 | `rr scan: unknown language 'erlang' (known: c, cpp, go, java, kotlin, python, rust, typescript)` | Erlang (and C#, for now) has no analyzer; it is not a typo | do not pass `erlang` to `--languages`; see [Polyglot and monorepo](#polyglot-and-monorepo) |
 | `0 compound decisions in 0 files`, then `N source files not analysed: ...` | the language is not enabled or has no analyzer; the line names it | `rr draft languages .`, then `--languages` |
 | trace output `the suite does not pass uninstrumented`, `was never loaded from the sandbox copy` | the plain test run failed, often pytest missing from the interpreter `rr` uses | read `.riskrated/evidence/<run>/logs/plain.log`; pass `--python PATH_TO_VENV_PYTHON` |

@@ -7,7 +7,7 @@ tests. Nothing else in riskrated changes.
 
 riskrated reports evidence against checks you state. It is not a compliance or certification tool.
 Status: the seam is **provisional v1**. Tracers exist for Python, Rust (`cargo test`), TypeScript
-(`node --test`), C and C++ (source probes), each run only on small fixtures; beyond that is [UNVERIFIED].
+(`node --test`), Go (`go test`), C and C++ (source probes), Java (Maven or Gradle, JUnit 5) and Kotlin (Gradle, JUnit 5), each run only on small fixtures; beyond that is [UNVERIFIED].
 
 **What you write (the checklist):**
 

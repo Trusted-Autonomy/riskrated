@@ -62,8 +62,8 @@ A person who builds or audits assurance systems reads the docs, the P0 fixes and
 DCO chosen: DCO, CONTRIBUTING.md, SECURITY.md, `scripts/check_dco.py` and the `dco` workflow are in. Remaining: make the `dco` check a required status and enable private vulnerability reporting (repository settings), confirm DCO over a CLA (docs/review-checklist.md A3), publish to PyPI at the same time the repository becomes public. At that moment the install text changes in: README.md ("Not on PyPI"), docs/start-here.md (Install, "not on PyPI", "access-controlled"), docs/usage-guide.md (git+ pins and `RISKRATED_INSTALL`), docs/languages.md and docs/standards-and-choices.md ("not on PyPI"), every `pip install '.[...]'` line, and the error hints that say "from the checkout"; also what-is-riskrated.md and its PDF.
 
 ### v0.0.0.13 — Go, Java and Kotlin tracers
-<!-- status: pending -->
-`rr trace` for Go (`go test`), Java and Kotlin (Gradle and Maven test running, a shared JVM tracing runtime). Needs a JDK and `kotlinc` on the build machine, which this project has not had. Until then a Go, Java or Kotlin decision gets "no tracer for <language> ... this is not a pass".
+<!-- status: done -->
+Done 2026-12-16: `rr trace run --language go` (`go test`, one process per top-level test, offline), `--language java` (Maven or Gradle with JUnit 5) and `--language kotlin` (Gradle with JUnit 5), the last two on a shared pinned JVM runtime. Run on invented fixtures only, on macOS arm64 with Go 1.27.5, JDK 21, Maven 3.9.9, Gradle 8.14.3 and kotlinc 2.1.21. Also settled: the Java and Kotlin analyzer corpora compile (54 of 54 and 57 of 58; `06_when_comma.kt` is rejected by `kotlinc`). Not done: JUnit 4 and TestNG, Kotlin on Maven, Android and multiplatform, any real project, Linux and Windows, `-race` and cgo for Go.
 
 ### v0.0.0.14 — TypedAsk as a built-in option
 <!-- status: pending -->

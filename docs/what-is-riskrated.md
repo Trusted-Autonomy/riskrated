@@ -57,7 +57,7 @@ Start with mode 1: the 15-minute quickstart in [usage-guide.md](usage-guide.md).
 |---|---|
 | Coverage, trace, run-record, baseline and route gates; matrix and report | Built |
 | `rr ci`: pull request report and publish gate (GitHub first; templates for eight other pipelines). No model | Built; GitHub template not yet run on GitHub, other platforms untested **[UNVERIFIED]** |
-| Decision scan (MC/DC): Python, Rust, TypeScript, C, C++. Tracing: Python (reference), Rust (`cargo test`), TypeScript (`node --test`), C and C++ (source probes, small fixtures only) | Built |
+| Decision scan (MC/DC): Python, Rust, TypeScript, C, C++, Go, Java, Kotlin. Tracing: Python (reference), Rust (`cargo test`), TypeScript (`node --test`), C and C++ (source probes), Go (`go test`), Java and Kotlin (Maven or Gradle with JUnit 5); small fixtures only | Built |
 | Standards packs: NIST SSDF, OWASP API Top 10 (unreviewed drafts) | Built |
 | Personal-data checks and the `gdpr` pack | **Proof of concept, untested beyond invented examples** (see the personal-data chapter) |
 | `rr draft` (a model proposes draft rows), data map | Built; `rr draft` needs a Claude login or API key |

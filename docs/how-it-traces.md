@@ -69,7 +69,7 @@ if __rr_rt__.ob(3, __rr_rt__.cb(3, 0, account is None) or __rr_rt__.cb(3, 1, acc
 **Untraceable decisions fail closed with a reason.** In this wave:
 
 * chained comparisons in the few Python places where no temporary variable can be added (a comprehension's iterable, a class body, a lambda default, annotations, f-strings, type aliases);
-* assigned booleans merged across two statements (except when the read is provably the next use: Python, Rust, TypeScript, C, C++);
+* assigned booleans merged across two statements (except when the read is provably the next use: Python, Rust, TypeScript, Go, Java, Kotlin, C, C++);
 * multi-`if` comprehension filters;
 * decisions the analyzer marked unanalyzable;
 * files that already use the reserved name `__rr_rt__`.
@@ -83,7 +83,7 @@ short-circuit (tests: `tests/tracing/test_e2e_chain.py`).
 For C and C++ a decision inside a macro, an `assert(...)` or an `ALL_CAPS(...)` operand stays red with
 no waiver; firmware with many of them cannot reach a green traced gate.
 
-A merged `ok = a && b; ... if (ok)` is traced at the assignment (Python, Rust, TypeScript, C, C++; since
+A merged `ok = a && b; ... if (ok)` is traced at the assignment (Python, Rust, TypeScript, Go, Java, Kotlin, C, C++; since
 2026-12-16) when the tracer proves from the source that the read is the very next thing that runs. The probes
 record the vector and the value assigned there, which is what the read sees. An odd number of `!`/`not` records
 the negated outcome. Other merged shapes stay red ([languages.md](languages.md) section 4).

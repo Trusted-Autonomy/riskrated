@@ -11,7 +11,7 @@ rr scan decisions DIR [--languages L]  list the decisions and the vectors a test
 rr scan --update . --include GLOB      write the decisions lock
 rr scan --check .                      fail if decisions changed since the lock
                                        (skipped folders and [scan] include/exclude: docs/folders.md)
-rr trace run [--language L] [--python P]  run your tests and record which vectors they showed (python, rust, typescript, c, cpp)
+rr trace run [--language L] [--python P]  run your tests and record which vectors they showed (python, rust, typescript, c, cpp, go, java, kotlin)
 rr trace check|report|mutate           re-verify, re-render or mutation-check a stored trace run
 rr run                                 run each layer's suite, write .riskrated/run-record.json
 rr check coverage                      every risk >= min_score cites evidence in every layer

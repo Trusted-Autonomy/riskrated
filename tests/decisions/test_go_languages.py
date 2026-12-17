@@ -1,5 +1,5 @@
 """Go on the language registry: registration, CLI enabling, the unanalysed notice, a two-language
-lock that round-trips, and the standard 'no tracer' answer (Go has no tracer)."""
+lock that round-trips, and that `rr trace` no longer answers 'no tracer' for Go."""
 
 from __future__ import annotations
 
@@ -37,14 +37,14 @@ def _decisions(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str
     return code, captured.out, captured.err
 
 
-def test_go_is_registered_with_its_analyzer_id_and_no_tracer() -> None:
+def test_go_is_registered_with_its_analyzer_id_and_a_tracer() -> None:
     support = langs.get("go")
     assert support.analyzer_id == "go-ts-v1"
     assert support.extensions == (".go",)
     assert support.separator == "."
     assert langs.get_by_path("pkg/x_test.go") is support
     assert "go" in langs.known()
-    assert tracers.get("go") is None
+    assert tracers.get("go") is not None
 
 
 @go
@@ -117,16 +117,19 @@ def test_editing_a_go_condition_is_drift(tree: Path, capsys: pytest.CaptureFixtu
 
 
 @go
-def test_tracing_go_gives_the_standard_no_tracer_message(
+def test_tracing_go_is_not_refused_as_having_no_tracer(
     tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    assert tracers.get("go") is not None
     assert rr_main(["scan", "--update", str(tree), "--reviewer", "t", "--languages", "go"]) == 0
     capsys.readouterr()
     code = rr_main(["trace", "run", "--language", "go", "--project", str(tree)])
     err = capsys.readouterr().err
+    # The tree is not a Go module (no go.mod) or has no `go`: refused for that, not for a
+    # missing tracer.
     assert code == 2
-    assert "no tracer for go: structural coverage evidence cannot be produced" in err
-    assert "this is not a pass" in err
+    assert "no tracer for go" not in err
+    assert "go.mod" in err or "go executable" in err
 
 
 def test_missing_go_grammar_fails_closed_with_exit_2(
