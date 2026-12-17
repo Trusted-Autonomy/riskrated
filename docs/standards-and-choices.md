@@ -140,7 +140,7 @@ Limits that matter for automotive:
 
 * **No statement or branch coverage.** ISO 26262 part 6 asks for those too **[UNVERIFIED]**. riskrated measures neither. A single-condition `if (x)` is not a decision, so it gives no evidence at all. Get statement and branch coverage from another tool.
 * **Host build, not the target.** The traced run compiles an instrumented copy of the source and runs your tests on the build machine. It does not measure the binary on the ECU or object-code coverage. Out of scope: MCU and cross-compiled targets, bare-metal, RTOS tasks, tests that run only on hardware (HIL), and linking source MC/DC to the shipped binary. If your tests run only on the target, riskrated has nothing to run. The build is your own command (`make` or CMake was not run **[UNVERIFIED]**).
-* **Macro-heavy code cannot go green.** A decision in a macro body, an `assert(...)`, an `ALL_CAPS(...)` operand, or a merged `ok = a && b; if (ok)` stays red in the trace gate, and the gate has no waiver. See [languages.md](languages.md) section 4.
+* **Macro-heavy code cannot go green.** A decision in a macro body, an `assert(...)`, an `ALL_CAPS(...)` operand, stays red in the trace gate, and the gate has no waiver (a merged `ok = a && b; if (ok)` is traced in C and C++ when the read is provably the next use). See [languages.md](languages.md) section 4.
 * **Read before the preprocessor.** Macro bodies and every `#if` branch are read as written and marked. It is not a MISRA check and has no types.
 * **Side effects.** A decision containing a call or `++` is marked tainted and is not accepted as evidence.
 * **Small fixtures only.** The C and C++ analyzers were tried on author-labelled files and tiny projects, with no measured miss rate.

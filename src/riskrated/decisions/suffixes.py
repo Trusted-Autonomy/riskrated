@@ -32,6 +32,8 @@ LANGUAGES: dict[str, str] = {
     ".kt": "kotlin",
     ".kts": "kotlin",
     ".cs": "csharp",
+    ".erl": "erlang",
+    ".hrl": "erlang",
     ".swift": "swift",
     ".rb": "ruby",
     ".php": "php",

@@ -26,10 +26,24 @@ Self-checks, all fail-closed (the decision becomes **untraceable** and the gate 
 2. After rewriting, the output is parsed again and every probe is removed again; the resulting AST
    must equal the original AST (``strip_probes``). So only probe wrappers were added.
 
-Not traceable in this wave (reported with a reason, never skipped silently): chained comparisons
-(``a < b < c``; the middle operand is evaluated once and cannot be wrapped without a temporary),
-assigned booleans merged from another statement, multi-``if`` comprehension filters, and files that
-are not UTF-8.
+Chained comparisons (``a < b < c``, any length, any comparison operators) are traced link by
+link: every link ``x O y`` is one condition (exactly the lock's reading), and the chain is rewritten
+so that every operand is still evaluated once, in order, with the original short-circuit::
+
+    a < b < c   ->   (cb(k, 0, (a < (__rr_rt__c0_1__ := (b)))) and cb(k, 1, (__rr_rt__c0_1__ < c)))
+
+The temporary (unique per chain, dunder-shaped so a class namespace or an ``Enum`` ignores it)
+holds the middle operand between the two links; the left operand of a link is read before the next
+operand is evaluated, so a re-entrant evaluation of the same chain cannot disturb it.
+``strip_probes`` turns the rewritten chain back into the original ``Compare`` node, so the
+structural self-check still proves that only probes were added. Where a walrus is illegal or
+would change scope the decision stays not traceable, with a specific reason: a comprehension's
+iterable expression, a class body (directly or through a comprehension), a lambda's default
+arguments, annotations and type parameters, f-strings and ``type`` aliases.
+
+Not traceable in this wave (reported with a reason, never skipped silently): chains in the places
+above, assigned booleans merged from another statement, multi-``if`` comprehension filters, and
+files that are not UTF-8.
 """
 
 from __future__ import annotations
@@ -89,19 +103,112 @@ def _span_of(node: ast.AST) -> Span:
     )
 
 
-def _build_positions(node: ast.expr, leaves: list[ast.expr]) -> PosTree:
+@dataclass(slots=True)
+class _Chain:
+    """A chained comparison: its links are the leaves `first .. first + len(node.ops) - 1`."""
+
+    node: ast.Compare
+    first: int
+
+
+def _build_positions(node: ast.expr, leaves: list[ast.expr], chains: list[_Chain]) -> PosTree:
     if isinstance(node, ast.BoolOp):
-        kids = [_build_positions(v, leaves) for v in node.values]
+        kids = [_build_positions(v, leaves, chains) for v in node.values]
         return ["and" if isinstance(node.op, ast.And) else "or", kids]
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
-        return ["not", _build_positions(node.operand, leaves)]
+        return ["not", _build_positions(node.operand, leaves, chains)]
     if isinstance(node, ast.Compare) and len(node.ops) >= 2:
-        raise Untraceable(
-            "chained comparison (a < b < c): the middle operand is evaluated once, so the implicit "
-            "AND cannot be probed without changing evaluation; not traceable in this wave"
-        )
+        # Each link is a condition, read exactly as the analyzer reads it (a synthetic single
+        # comparison of two neighbouring operands); the chain's implicit AND is the tree.
+        operands = [node.left, *node.comparators]
+        chains.append(_Chain(node, len(leaves)))
+        kids = []
+        for k, op in enumerate(node.ops):
+            leaves.append(ast.Compare(left=operands[k], ops=[op], comparators=[operands[k + 1]]))
+            kids.append(["c", len(leaves) - 1])
+        return ["and", kids]
     leaves.append(node)
     return ["c", len(leaves) - 1]
+
+
+_STRING_NODES: tuple[type[ast.AST], ...] = tuple(
+    t
+    for t in (
+        ast.JoinedStr,
+        ast.FormattedValue,
+        getattr(ast, "TemplateStr", None),
+        getattr(ast, "Interpolation", None),
+    )
+    if t is not None
+)
+_TYPE_SCOPE_NODES: tuple[type[ast.AST], ...] = tuple(
+    t for t in (getattr(ast, "TypeAlias", None), getattr(ast, "TypeVar", None)) if t is not None
+)
+
+
+def _in(child: ast.AST, stmts: Sequence[ast.AST]) -> bool:
+    return any(child is s for s in stmts)
+
+
+def _walrus_blocker(node: ast.AST, parents: Mapping[ast.AST, ast.AST]) -> str | None:
+    """Why a walrus temporary cannot be introduced inside `node`, or None when it can."""
+    in_class = True  # no function or lambda body crossed yet
+    via_comprehension = False
+    child: ast.AST = node
+    while (parent := parents.get(child)) is not None:
+        if isinstance(parent, _STRING_NODES):
+            return "inside an f-string / template string, where the temporary is not allowed"
+        if isinstance(parent, _TYPE_SCOPE_NODES):
+            return "inside a type alias or type-parameter bound (its own lazy scope)"
+        if isinstance(parent, ast.comprehension):
+            if parent.iter is child:
+                return (
+                    "inside a comprehension's iterable expression, where an assignment "
+                    "expression (walrus) is a syntax error"
+                )
+            via_comprehension = True
+        elif isinstance(parent, ast.arg) and parent.annotation is child:
+            return "inside a type annotation, where an assignment expression is not allowed"
+        elif isinstance(parent, ast.AnnAssign) and parent.annotation is child:
+            return "inside a type annotation, where an assignment expression is not allowed"
+        elif isinstance(parent, ast.FunctionDef | ast.AsyncFunctionDef):
+            if parent.returns is child or _in(child, getattr(parent, "type_params", [])):
+                return "inside a type annotation, where an assignment expression is not allowed"
+            if _in(child, parent.body):
+                in_class = False
+        elif isinstance(parent, ast.Lambda):
+            if parent.body is child:
+                in_class = False
+            else:
+                return "inside a lambda's default arguments (the temporary would change scope)"
+        elif isinstance(parent, ast.ClassDef) and in_class and _in(child, parent.body):
+            if via_comprehension:
+                return (
+                    "inside a comprehension in a class body, where an assignment expression is "
+                    "a syntax error"
+                )
+            return (
+                "directly in a class body, where the temporary would leak into the class namespace"
+            )
+        child = parent
+    return None
+
+
+def _operator_start(data: bytes, pos: int) -> int:
+    """Byte offset of the comparison operator that follows the operand ending at `pos`: skips the
+    closing parentheses of the operand, whitespace, line continuations and comments."""
+    i = pos
+    n = len(data)
+    while i < n:
+        c = data[i]
+        if c in b" \t\r\n\f)\\":
+            i += 1
+        elif c == 0x23:  # '#': a comment to the end of the line
+            while i < n and data[i] != 0x0A:
+                i += 1
+        else:
+            break
+    return i
 
 
 def _tree_to_expr(tree: PosTree, cond_of_pos: Sequence[str]) -> Expr:
@@ -178,6 +285,37 @@ def _apply(source: bytes, wraps: Sequence[_Wrap]) -> bytes:
 # --------------------------------------------------------------------------------------------
 
 
+def _chain_temp(node: ast.expr | None) -> str | None:
+    if isinstance(node, ast.NamedExpr) and isinstance(node.target, ast.Name):
+        name = node.target.id
+        if name.startswith(RUNTIME_NAME) and name.endswith("__"):
+            return name
+    return None
+
+
+def _merge_chain_links(values: list[ast.expr]) -> list[ast.expr]:
+    """Fold `a O1 (t := (b))`, `t O2 c` ... back into the original `a O1 b O2 c`."""
+    merged: list[ast.expr] = []
+    for value in values:
+        prev = merged[-1] if merged else None
+        if (
+            isinstance(prev, ast.Compare)
+            and isinstance(value, ast.Compare)
+            and len(value.ops) == len(value.comparators)
+            and isinstance(value.left, ast.Name)
+            and (temp := _chain_temp(prev.comparators[-1])) is not None
+            and value.left.id == temp
+        ):
+            bound = prev.comparators[-1]
+            assert isinstance(bound, ast.NamedExpr)
+            prev.comparators[-1] = bound.value
+            prev.ops += value.ops
+            prev.comparators += value.comparators
+        else:
+            merged.append(value)
+    return merged
+
+
 class _Strip(ast.NodeTransformer):
     def visit_Call(self, node: ast.Call) -> ast.AST:
         func = node.func
@@ -191,6 +329,14 @@ class _Strip(ast.NodeTransformer):
             visited: ast.AST = self.visit(inner)
             return visited
         self.generic_visit(node)
+        return node
+
+    def visit_BoolOp(self, node: ast.BoolOp) -> ast.AST:
+        self.generic_visit(node)
+        if isinstance(node.op, ast.And):
+            node.values = _merge_chain_links(node.values)
+            if len(node.values) == 1:
+                return node.values[0]
         return node
 
 
@@ -221,6 +367,7 @@ class _Located:
     tree: PosTree
     context: str
     cond_of_pos: list[str]
+    chains: list[_Chain]
 
 
 def _locate(
@@ -245,7 +392,15 @@ def _locate(
         raise Untraceable("no compound expression found at the decision's recorded span")
     node = candidates[0]
     leaves: list[ast.expr] = []
-    tree = _build_positions(node, leaves)
+    chains: list[_Chain] = []
+    tree = _build_positions(node, leaves, chains)
+    if chains:
+        blocker = _walrus_blocker(node, parents)
+        if blocker is not None:
+            raise Untraceable(
+                f"chained comparison {blocker}: its middle operand needs a temporary, so the "
+                "decision is not traceable"
+            )
     by_text = {c.normalized: c.id for c in decision.conditions}
     cond_of_pos: list[str] = []
     for leaf in leaves:
@@ -259,7 +414,62 @@ def _locate(
             "the rewriter's reading of the expression does not reproduce the analyzer's "
             "source_hash; refusing to instrument a decision it cannot read identically"
         )
-    return _Located(decision, node, leaves, tree, _context_of(node, parents.get(node)), cond_of_pos)
+    context = _context_of(node, parents.get(node))
+    return _Located(decision, node, leaves, tree, context, cond_of_pos, chains)
+
+
+def _chain_wraps(
+    data: bytes,
+    offsets: _Offsets,
+    chain: _Chain,
+    temp: str,
+    link_open: Sequence[str],
+    link_close: Sequence[str],
+    order: int,
+) -> list[_Wrap]:
+    """Splice a chain `a O1 b O2 c` into `(L0 and L1)` where each link keeps the original text and
+    the middle operands are bound once: `a O1 (t1 := (b))`, then `t1 O2 c`. Pure insertions:
+
+    * a parenthesis pair around the whole chain (it stays one operand of any outer and/or/not);
+    * the link wrappers, cut at the operator tokens (never inside an operand's own parentheses);
+    * `(t := (` ... `))` around every operand that is both a right and a left operand.
+
+    Every operand is evaluated once, in source order, and `and` short-circuits exactly where the
+    chain's implicit AND does. The link wrappers carry the probe (or mutation) text; the left
+    operand of link i >= 1 is the temporary, named after the chain and operand index."""
+    node = chain.node
+    n = len(node.ops)
+    operands = [node.left, *node.comparators]
+    start = offsets.at(node.lineno, node.col_offset)
+    end = offsets.at(node.end_lineno or 0, node.end_col_offset or 0)
+    cuts = [start]
+    for i in range(1, n):
+        operand = operands[i]
+        operand_end = offsets.at(operand.end_lineno or 0, operand.end_col_offset or 0)
+        cuts.append(_operator_start(data, operand_end))
+    cuts.append(end)
+    wraps = [_Wrap(start, end, "(", ")", order)]
+    order += 1
+    for i in range(n):
+        left = f"{temp}{i}__ " if i else ""
+        joiner = " and " if i < n - 1 else ""
+        wraps.append(
+            _Wrap(cuts[i], cuts[i + 1], link_open[i] + left, link_close[i] + joiner, order)
+        )
+        order += 1
+    for i in range(1, n):
+        operand = operands[i]
+        wraps.append(
+            _Wrap(
+                offsets.at(operand.lineno, operand.col_offset),
+                offsets.at(operand.end_lineno or 0, operand.end_col_offset or 0),
+                f"({temp}{i}__ := (",
+                "))",
+                order,
+            )
+        )
+        order += 1
+    return wraps
 
 
 def rewrite_source(
@@ -289,6 +499,7 @@ def rewrite_source(
     result = RewriteResult(source=source)
     wraps: list[_Wrap] = []
     order = 0
+    n_chains = 0
     for decision in sorted(decisions, key=lambda d: (d.span.start_line, d.span.start_col)):
         if mutation is not None and decision.id != mutation.decision_id:
             continue
@@ -303,7 +514,27 @@ def rewrite_source(
                 raise Untraceable(
                     f"decision {decision.id} has no condition {mutation.condition!r} to mutate"
                 )
+            negate = set(positions)
+            in_chain: set[int] = set()
+            for chain in loc.chains:
+                links = range(chain.first, chain.first + len(chain.node.ops))
+                in_chain.update(links)
+                wraps.extend(
+                    _chain_wraps(
+                        data,
+                        offsets,
+                        chain,
+                        f"{RUNTIME_NAME}c{n_chains}_",
+                        ["(not (" if p in negate else "(" for p in links],
+                        ["))" if p in negate else ")" for p in links],
+                        order,
+                    )
+                )
+                n_chains += 1
+                order += 1 + 2 * len(chain.node.ops)
             for p in positions:
+                if p in in_chain:
+                    continue
                 leaf = loc.leaves[p]
                 wraps.append(
                     _Wrap(
@@ -329,7 +560,26 @@ def rewrite_source(
             )
         )
         order += 1
+        in_chain = set()
+        for chain in loc.chains:
+            links = range(chain.first, chain.first + len(chain.node.ops))
+            in_chain.update(links)
+            wraps.extend(
+                _chain_wraps(
+                    data,
+                    offsets,
+                    chain,
+                    f"{RUNTIME_NAME}c{n_chains}_",
+                    [f"{RUNTIME_NAME}.c{suffix}({k}, {p}, (" for p in links],
+                    ["))"] * len(links),
+                    order,
+                )
+            )
+            n_chains += 1
+            order += 1 + 2 * len(chain.node.ops)
         for p, leaf in enumerate(loc.leaves):
+            if p in in_chain:
+                continue
             wraps.append(
                 _Wrap(
                     offsets.at(leaf.lineno, leaf.col_offset),

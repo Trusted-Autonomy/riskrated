@@ -75,8 +75,12 @@ LIMITS = """\
 - **Source-level only.** What is traced is the Python source of the instrumented copy, not the
   bytes that ship. Compilation, optimisation and anything outside the instrumented modules are not
   covered.
-- **Chained comparisons, merged assigned-booleans and multi-`if` comprehension filters** are not
-  traceable in this wave; such decisions are reported as not traceable and fail closed.
+- **Chained comparisons** (`a < b < c`, any length and operators) are traced, one condition per
+  link, through a walrus temporary that keeps single evaluation, order and short-circuit. Where a
+  walrus is illegal or changes scope (a comprehension's iterable, a class body, lambda defaults,
+  annotations, f-strings) the decision is reported as not traceable, with that reason.
+- **Merged assigned-booleans and multi-`if` comprehension filters** are not traceable in this
+  wave; such decisions are reported as not traceable and fail closed.
 - **Custom truthiness.** In a value context (a boolean expression that is not directly a branch
   test) the probes can only read the truth value of plain built-in types without risking a change in
   behavior; other types are reported as tainted and not used as evidence.

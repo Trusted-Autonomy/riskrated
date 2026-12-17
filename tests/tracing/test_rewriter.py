@@ -129,6 +129,50 @@ CORPUS = {
         "def f(a, b):\n    if a and 1 / b:\n        return 1\n    return 0\n",
         [(1, 0), (0, 0), (1, 2)],
     ),
+    "chain-two-links": (
+        "def f(x):\n    if 0 <= x <= 100:\n        return 1\n    return 0\n",
+        [(-1,), (0,), (50,), (100,), (101,), ("s",)],
+    ),
+    "chain-three-links-mixed-ops": (
+        "def f(a, b, c, d):\n    if a < b is not c in d:\n        return 1\n    return 0\n",
+        [
+            (1, 2, None, [None]),
+            (1, 2, 3, [3]),
+            (3, 2, None, [None]),
+            (1, 2, None, []),
+            (1, 2, 3, 4),
+        ],
+    ),
+    "chain-not-in": (
+        "def f(a, b, c):\n    return a not in b not in c\n",
+        [(1, [2], [[3]]), (1, [1], [[3]]), (1, [2], [[2], [3]]), (1, [2], [[2], [1]])],
+    ),
+    "chain-and-or-not": (
+        "def f(x, y, z):\n    if not (0 < x < 9) or (y and 1 <= z <= 2 < 3):\n"
+        "        return 1\n    return 0\n",
+        list(itertools.product([0, 5, 10], [0, 1], [0, 1, 2, 3])),
+    ),
+    "chain-value-context": (
+        "def f(a, b, c):\n    return a < b < c\n",
+        [(1, 2, 3), (3, 2, 1), (1, 3, 2), ("a", "b", "c")],
+    ),
+    "chain-parenthesised-operands": (
+        "def f(a, b, c):\n    if (a) < (b\n            ) < (c  # note\n            ):\n"
+        "        return 1\n    return 0\n",
+        [(1, 2, 3), (3, 2, 1), (1, 3, 2)],
+    ),
+    "chain-walrus-operand": (
+        "def f(a, b):\n    if a < (n := b) < n + 1:\n        return n\n    return 0\n",
+        [(1, 2), (3, 2), (1, 1)],
+    ),
+    "chain-in-comprehension-filter": (
+        "def f(xs):\n    return [x for x in xs if 0 < x < 9]\n",
+        [([-1, 0, 1, 8, 9, 10],), ([],)],
+    ),
+    "chain-operand-contains-decision": (
+        "def f(a, b, c):\n    if a < (b and c) < 5:\n        return 1\n    return 0\n",
+        list(itertools.product([0, 1], [0, 3, 9], [0, 2, 9])),
+    ),
     "match-guard": (
         "def f(v, a, b):\n    match v:\n        case int() if a and b:\n            return 'g'\n"
         "        case _:\n            return 'o'\n",
@@ -243,9 +287,150 @@ def untraceable_reason(source: str) -> str:
     return next(iter(result.untraceable.values()))
 
 
-def test_chained_comparison_untraceable() -> None:
-    reason = untraceable_reason("def f(a, b, c, d):\n    if a < b < c and d:\n        return 1\n")
-    assert "chained comparison" in reason
+def test_chained_comparison_is_traced_with_one_condition_per_link() -> None:
+    new_source, decisions, result = instrument(
+        "def f(x, y):\n    if 0 <= x <= 100 and y:\n        return 1\n    return 0\n"
+    )
+    assert result.untraceable == {}
+    (plan,) = result.plans
+    assert [leaf.text for leaf in plan.leaves] == ["0 <= x", "x <= 100", "y"]
+    assert [d.source_hash for d in decisions] == [plan.source_hash]
+    assert new_source.count("\n") == 4
+
+
+@pytest.mark.parametrize(
+    ("source", "args", "events"),
+    [
+        # all links evaluated; first link false stops before the last operand
+        ("def f(x):\n    if 0 <= x <= 100:\n        return 1\n", (50,), "0T,1T>T"),
+        ("def f(x):\n    if 0 <= x <= 100:\n        return 1\n", (-5,), "0F>F"),
+        ("def f(x):\n    if 0 <= x <= 100:\n        return 1\n", (500,), "0T,1F>F"),
+    ],
+)
+def test_chain_records_each_link_with_short_circuit(
+    source: str, args: tuple[Any, ...], events: str
+) -> None:
+    new_source, _, _ = instrument(source)
+    load(new_source)["f"](*args)
+    recorded = {e for per_k in rt.snapshot().values() for evs in per_k.values() for e in evs}
+    assert recorded == {events}
+
+
+def test_chain_operands_evaluated_once_in_original_order() -> None:
+    source = (
+        "def f(log, a, b, c, d):\n"
+        "    def t(name, v):\n"
+        "        log.append(name)\n"
+        "        return v\n"
+        "    if t('a', a) < t('b', b) <= t('c', c) < t('d', d):\n"
+        "        return 1\n"
+        "    return 0\n"
+    )
+    new_source, _, _ = instrument(source)
+    for vals in itertools.product([1, 2], repeat=4):
+        l1: list[str] = []
+        l2: list[str] = []
+        assert load(source)["f"](l1, *vals) == load(new_source)["f"](l2, *vals)
+        assert l1 == l2
+    # first link false: the last operands are never evaluated
+    log: list[str] = []
+    assert load(new_source)["f"](log, 5, 1, 9, 9) == 0
+    assert log == ["a", "b"]
+
+
+def test_chain_comparison_results_keep_their_objects_in_value_context() -> None:
+    class Cmp:
+        def __init__(self, tag: str, result: Any) -> None:
+            self.tag, self.result = tag, result
+
+        def __lt__(self, other: Any) -> Any:
+            return self.result
+
+    source = "def f(a, b, c):\n    return a < b < c\n"
+    new_source, _, _ = instrument(source)
+    marker = object()
+    for r1, r2 in itertools.product([0, [], marker, [1]], repeat=2):
+        a, b = Cmp("a", r1), Cmp("b", r2)
+        assert load(new_source)["f"](a, b, 0) is load(source)["f"](a, b, 0)
+
+
+def test_chain_mutation_negates_one_link_and_keeps_semantics_otherwise() -> None:
+    source = "def f(x):\n    return 0 <= x <= 100\n"
+    decisions = extract(source, "m.py")
+    (d,) = decisions
+    cond = next(c for c in d.conditions if c.normalized == "x <= 100")
+    mutant = rewrite_source(source, decisions, {d.id: 0}, mutation=Mutation(d.id, cond.id)).source
+    assert "__rr_rt__.c" not in mutant
+    f = load(mutant)["f"]
+    assert [f(x) for x in (-1, 50, 101)] == [False, False, True]
+
+
+@pytest.mark.parametrize(
+    ("source", "reason"),
+    [
+        (
+            "def f(xs, y):\n    return [x for x in (1 < y < 3, 4)]\n",
+            "iterable expression",
+        ),
+        (
+            "def f(xs, y):\n    return [x for x in xs for z in (y if 1 < y < 3 else xs)]\n",
+            "iterable expression",
+        ),
+        (
+            "class C:\n    def m(self, y, d=(2 if 1 < y < 3 else 0)):\n        return d\n",
+            "class body",
+        ),
+        (
+            "class C:\n    if 1 < Y < 3:\n        Z = 1\n",
+            "class body",
+        ),
+        (
+            "class C:\n    Z = [x for x in range(3) if 1 < x < 3]\n",
+            "class body",
+        ),
+        (
+            "def f(y):\n    g = lambda a=(1 if 1 < y < 3 else 0): a\n    return g()\n",
+            "lambda's default",
+        ),
+        (
+            "def f(y) -> (1 if 1 < y < 3 else 0):\n    return y\n",
+            "annotation",
+        ),
+        (
+            "def f(y: (1 if 1 < y < 3 else 0)):\n    return y\n",
+            "annotation",
+        ),
+        (
+            "def f(y):\n    return f'{y if 1 < y < 3 else 0}'\n",
+            "f-string",
+        ),
+    ],
+)
+def test_chain_where_a_temporary_is_illegal_stays_untraceable(source: str, reason: str) -> None:
+    decisions = extract(source, "m.py")
+    k_of = {d.id: i for i, d in enumerate(sorted(decisions, key=lambda d: d.id))}
+    result = rewrite_source(source, decisions, k_of)
+    chains = [r for r in result.untraceable.values() if "chained comparison" in r]
+    assert chains, (result.untraceable, [d.analyzable for d in decisions])
+    assert all(reason in r for r in chains)
+
+
+def test_chain_in_function_nested_in_class_is_traced() -> None:
+    source = (
+        "class C:\n    def m(self, y):\n        if 1 < y < 3:\n            return 1\n"
+        "        return 0\n"
+    )
+    new_source, _, result = instrument(source)
+    assert result.untraceable == {} and len(result.plans) == 1
+    ns = load(new_source)
+    assert ns["C"]().m(2) == 1
+    assert not [n for n in vars(ns["C"]) if n.startswith("__rr_rt__")]
+
+
+def test_strip_probes_does_not_fold_a_plain_conjunction() -> None:
+    source = "def f(a, b, c):\n    return a < b and b < c\n"
+    tree = ast.parse(source)
+    assert ast.dump(strip_probes(ast.parse(source))) == ast.dump(tree)
 
 
 def test_merged_assigned_boolean_untraceable() -> None:

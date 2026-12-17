@@ -43,6 +43,7 @@ _MANIFESTS: dict[str, tuple[str, ...]] = {
     "build.gradle": ("java", "kotlin", "scala"),
     "build.gradle.kts": ("java", "kotlin", "scala"),
     "*.csproj": ("csharp",),
+    "rebar.config": ("erlang",),
     "Package.swift": ("swift",),
     "Gemfile": ("ruby",),
     "composer.json": ("php",),

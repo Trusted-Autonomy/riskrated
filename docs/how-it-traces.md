@@ -68,22 +68,22 @@ if __rr_rt__.ob(3, __rr_rt__.cb(3, 0, account is None) or __rr_rt__.cb(3, 1, acc
 
 **Untraceable decisions fail closed with a reason.** In this wave:
 
-* chained comparisons (`a < b < c`, because the middle operand is evaluated once);
-* assigned booleans merged across two statements;
+* chained comparisons in the few Python places where no temporary variable can be added (a comprehension's iterable, a class body, a lambda default, annotations, f-strings, type aliases);
+* assigned booleans merged across two statements (except in C and C++, when the read is provably the next use);
 * multi-`if` comprehension filters;
 * decisions the analyzer marked unanalyzable;
 * files that already use the reserved name `__rr_rt__`.
 
 They show in the report as "not traceable" and the gate fails them. There is no waiver route.
 
-A chained comparison is common (`0 <= percent <= 100`) and fails the gate this way. Writing it as
-`0 <= x and x <= 100` is traceable: in a run on 2026-12-14 the chained form was FAIL ("chained
-comparison ... not traceable in this wave") and the and-form PASS. The source change is yours to make;
-the static scan reads both forms as the same decision.
+A chained comparison (`0 <= percent <= 100`) is traced since 2026-12-16: each link is one condition and
+a temporary variable keeps the middle operand evaluated once, in order, with the original
+short-circuit (tests: `tests/tracing/test_e2e_chain.py`).
 
-For C and C++ the same rule leaves a decision inside a macro, an `assert(...)`, an `ALL_CAPS(...)`
-operand or a merged `ok = a && b; if (ok)` red with no waiver; firmware with many of them cannot reach
-a green traced gate ([languages.md](languages.md) section 4).
+For C and C++ a decision inside a macro, an `assert(...)` or an `ALL_CAPS(...)` operand stays red with
+no waiver; firmware with many of them cannot reach a green traced gate. A merged
+`int ok = a && b; ... if (ok)` is traced at the assignment when the source proves the read is the next
+use; other merged shapes stay red ([languages.md](languages.md) section 4).
 
 ## 3. How a test is tied to a vector
 
@@ -236,7 +236,8 @@ report. The criterion comes from the lock, not from `[tracing]`.
 | concurrency | threads are attributed to whichever test is globally "current". A background task or thread that outlives its test can be mis-attributed to the next. Async code works (keyed by the coroutine's frame) with the same background-task caveat |
 | subprocesses and forks | not traced; tests that rely on them fail the result comparison rather than silently losing evidence |
 | custom truthiness | in a value context only built-in types are recorded (section 2) |
-| chained comparisons, merged assigned booleans, multi-`if` comprehension filters | not traceable yet; no waiver, so the gate stays red until the source is rewritten |
+| merged assigned booleans (Python, Rust, TypeScript), multi-`if` comprehension filters, chained comparisons in a few Python positions | not traceable yet; no waiver, so the gate stays red until the source is rewritten |
+
 | statement or branch coverage | not measured at all: only condition combinations of compound decisions |
 | mutation report for a decision no test executed | the mutation section says no test exercised it, but the "why this decision fails" text can say "executed but not asserted"; for such a decision read "not executed" (reviewer, not re-run) |
 | reruns run a test alone | a test that depends on running after another can fail its flake rerun and be excluded (a false negative, never a false positive). Rerun commands pass only node ids, so options in `test_args` such as `-c` or `-o` are not repeated |

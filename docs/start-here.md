@@ -14,13 +14,9 @@ tests probe the logic that matters.
 >    and/or) and shows which test cases each one needs. This page covers this half: recipes 1 and 2.
 >
 > They fit together: the decisions found in (2) can be linked to the register rows of (1), and
-> `rr ci` (recipe 4) runs both on every change. You can use either half alone. For the words used
+> `rr ci` (recipe 5) runs both on every change. You can use either half alone. For the words used
 > here (decision, condition, vector, MC/DC, lock, register, layer, run record, ratchet, provisional
 > row) see the [glossary](glossary.md).
-
-riskrated checks that the risks you say matter are backed by tests that exist and pass, and it finds
-every compound decision in your code (conditions joined with and/or) and shows which test cases each
-one needs. You keep a risk register; riskrated re-checks it against your tests on every change.
 
 There are two ways to analyse decisions. **Static**: it reads the code only and runs no tests.
 **Traced**: it runs your tests and records which condition combinations they actually produced. Pick
@@ -37,16 +33,20 @@ every gate and `rr ci`. A model is used in exactly three places, only when you r
 reads their output: `rr draft` (Claude proposes draft risk rows; sends only the files you allow), the
 optional `rr draft --domain-check` (asks a TypedAsk Decider server on your own machine, loopback
 only) and `rr review` (advisory test review by a model service you run yourself, loopback only).
-TypedAsk: a small local service that answers one closed question with a typed answer and a
-confidence; riskrated does not ship one. Outside those, the only network call is
+TypedAsk ([github.com/Trusted-Autonomy/typed-ask](https://github.com/Trusted-Autonomy/typed-ask)) is
+a small library that asks a local model one closed question and gets back a typed answer and a
+confidence. riskrated speaks its Decider server's HTTP protocol directly, and the address is a setting
+(`[review] url`, loopback only). It does not bundle the library, the server or a model, so you
+start the Decider server yourself. A built-in option that installs and starts it for you is planned
+(PLAN v0.0.0.14). Outside those, the only network call is
 `rr ci publish github --comment`, which posts to the GitHub API with your `GITHUB_TOKEN`. In this
-page, recipes 1, 2 and 4 are plain code and recipe 3 is `rr draft`.
+page, recipes 1, 2, 4 and 5 are plain code and recipe 3 is `rr draft`.
 
 **Known limits to read before you start** (details in the sections named):
 
-* A C or C++ decision inside a macro, an `assert(...)`, an `ALL_CAPS(...)` operand or a merged `ok = a && b; if (ok)` can never turn green in a traced run: there is no waiver route. Firmware with many macros cannot reach a green traced gate. See [Polyglot and monorepo](#polyglot-and-monorepo) and [languages.md](languages.md) section 4.
-* `rr scan` on a language that is not enabled, or has no analyzer (C#, Java, SQL), prints `0 compound decisions in 0 files` and then `N source files not analysed: ...` with the reason. `rr scan decisions` exits 0; `rr scan --check` fails on a language that has an analyzer but is not enabled. Run `rr draft languages .` first.
-* The traced gate cannot trace a chained comparison (`0 <= x <= 100`); write `0 <= x and x <= 100`.
+* A C or C++ decision inside a macro, an `assert(...)` or an `ALL_CAPS(...)` operand can never turn green in a traced run: there is no waiver route. (`ok = a && b; if (ok)` is traced in the simple case, see below.) Firmware with many macros cannot reach a green traced gate. See [Polyglot and monorepo](#polyglot-and-monorepo) and [languages.md](languages.md) section 4.
+* `rr scan` on a language that is not enabled, or has no analyzer (Erlang, C#, SQL), prints `0 compound decisions in 0 files` and then `N source files not analysed: ...` with the reason. `rr scan decisions` exits 0; `rr scan --check` fails on a language that has an analyzer but is not enabled. Run `rr draft languages .` first.
+* Python only: a chained comparison (`0 <= x <= 100`) is traced, except in a few places where the language gives no safe way to add the probe (a comprehension's iterable, a class body, a lambda default, annotations, f-strings); there it stays "not traceable" with the reason.
 
 Technical detail below.
 
@@ -60,15 +60,26 @@ Technical detail below.
 | Cost | seconds, no model | seconds to minutes (a tiny project: 1 to 3 s); no model |
 | Does not tell you | whether any test exists | whether a test asserts the result; real shipped binary behaviour |
 
-"Vector" = one assignment of true/false to the conditions ([glossary](glossary.md#vector)). MC/DC =
-each condition has a pair of vectors that differ only in it and flip the outcome
-([glossary](glossary.md#mcdc)). The "lock" is `riskrated.decisions.lock.json`, written by
-`rr scan --update` ([glossary](glossary.md#lock)). The tracer reads it.
+Take the rule `if the user is an admin or the request is from the office network`. It has two
+conditions. Each can be true or false, so there are four combinations. riskrated calls one
+combination a **vector** ([glossary](glossary.md#vector)): "admin yes, office no" is one vector.
 
-In a vector, `T` and `F` are a condition that evaluated true or false. **`U`** is a condition that
-was not evaluated, because an earlier operand already decided the result (`A=T B=U` in
-`A or B`). In the traced report, `PAIR` means a condition has two passing-test vectors that differ
-in it and flip the outcome; `MISSING` means no such pair was seen.
+What riskrated wants from your tests is proof that **each condition matters on its own**: for every
+condition, two tests that differ only in that condition and get different results. In the example,
+one test as an admin from outside the office and one as a non-admin from outside the office. If
+those two give different answers, "admin" is shown to matter. A rule can look tested while one of its
+conditions is never shown to change anything; that is the gap this finds. The method is called
+MC/DC ([glossary](glossary.md#mcdc)); you do not need the name to use the tool.
+
+The **lock** is a file, `riskrated.decisions.lock.json`, that lists every decision found and who
+approved the list ([glossary](glossary.md#lock)). It is written by `rr scan --update`. Later
+`rr scan --check` fails if a decision was added or changed without a new approval. The tracer
+reads the lock to know what to watch.
+
+In a traced report, each vector is written as `T` (condition was true), `F` (false) or **`U`** (not
+looked at, because an earlier condition had already decided the result: in `A or B`, if `A` is true
+nobody checks `B`, so `A=T B=U`). `PAIR` means the tests did show two vectors that prove a condition
+matters; `MISSING` means they did not.
 
 ## What counts as a decision
 
@@ -92,7 +103,7 @@ What it does and does not follow:
 * **Method and function calls are not followed.** `flag = is_valid(x) and y` has two conditions, and `is_valid(x)` is one opaque condition. The decisions inside `is_valid` are found where it is defined. Calls are assumed pure and repeatable.
 * **A single test is not a decision.** `if f(x):`, `if score > 5:` and `score = x * y + z` have no `and`/`or`, so they are not listed. riskrated checks combinations of conditions. It does not check boundary values or arithmetic.
 * **Size.** Any nesting of `and`/`or`/`not` is supported, not only two conditions. Over 12 conditions (configurable, hard maximum 16) is reported unanalyzable, never cut short. Run on 2026-11-29: an 8-condition decision gave a 9-vector set; a 13-condition one was reported unanalyzable.
-* **Which MC/DC.** Masking MC/DC is the default: each condition needs a pair of vectors that differ in it and flip the outcome, where an unevaluated (short-circuited) condition counts as masked. Unique-cause is an option.
+* **How strict the pairing is.** By default a condition that was never looked at counts as "out of the picture" for that test. That is the usual real-world rule: in `A or B`, a test where `A` is true never looks at `B`, and that is fine as long as another test shows `B` matters when `A` is false. A stricter option ("unique cause") requires the two tests to differ in that one condition and nothing else at all, which short-circuit code often cannot satisfy. Technical names: masking MC/DC (default) and unique-cause MC/DC.
 
 ## Install
 
@@ -101,7 +112,7 @@ riskrated is **not on PyPI**, so `pip install riskrated` and `pip install 'riskr
 Python 3.11+. Every `pip install '.[...]'` in these docs is run from the root of a checkout.
 
 ```
-pip install '.[rust]'      # in a checkout; extras: rust, typescript, c, cpp (Python needs none)
+pip install '.[rust]'      # in a checkout; extras: rust, typescript, c, cpp, go, java, kotlin (Python needs none)
 pip install 'riskrated[rust] @ git+https://github.com/Trusted-Autonomy/riskrated.git@<40-hex-sha>'
 ```
 
@@ -110,6 +121,63 @@ The commands below assume riskrated is installed with the extra for your languag
 in your own project directory (`cd` there after installing from the checkout).
 `rr --help` lists only `check`, `run`, `matrix`, `report` and `register`. The other commands (`scan`,
 `trace`, `ci`, `draft`, `map`, `plan`) work; the full list is in [commands.md](commands.md).
+
+## Onboard a new project in 10 minutes
+
+1. Install riskrated and the extra for your language (see Install). Check with `rr --version`.
+2. Run `rr draft languages .` to see what is read, then recipe 1 on your source folder. Fix any `parse-failure` it lists.
+3. Write a `riskrated.toml` for your mode. Unknown keys are errors. Static and traced runs need only the tables below; `rr ci` needs more (`schema_version = 1`, a `[register]` with at least one row, a layer; see [ci/rr-ci.md](ci/rr-ci.md)).
+4. `rr scan --update --config riskrated.toml --include 'src/**/*.ext'`, then recipe 2 if you want traced.
+5. Commit the lock and `riskrated.toml`. Add `.riskrated/` to `.gitignore` yourself (`echo .riskrated/ >> .gitignore`): rr writes no `.gitignore`, and `git status` shows `.riskrated/` as untracked until you do. Ignoring it in git does not stop `rr scan` from reading it; keep passing `--include`.
+
+Minimal `riskrated.toml`, static only (Rust shown; list the languages you use):
+
+```toml
+[scan]
+languages = ["rust"]
+```
+
+Traced, Python:
+
+```toml
+[tracing]
+pythonpath = ["src"]
+require_req_tag = false
+```
+
+Traced, Rust or TypeScript (set `[scan]` as above). Both were run:
+
+```toml
+[tracing]
+language = "typescript"      # or "rust"
+require_req_tag = false
+```
+
+Traced, C (the build compiles the runtime file in; `{runtime}` is filled in by riskrated):
+
+```toml
+[scan]
+languages = ["c"]
+
+[tracing]
+language = "c"
+require_req_tag = false
+
+[tracing.options.c]
+build = ["cc", "-pthread", "-I", "{runtime}", "-o", "build_t",
+         "tests/test_rules.c", "src/rules.c", "{runtime}/riskrated_trace.c"]
+test = ["./build_t"]
+```
+
+C++ is the same with `cpp`, `[tracing.options.cpp]`, and two build steps (compile
+`riskrated_trace.c` with `cc -c`, then link the object with `c++`). `--languages` beats
+`[scan] languages`, which beats the default (`python`). `--config FILE` points `rr scan` at a
+`riskrated.toml`; without it `rr scan` uses `riskrated.toml` in the scanned directory or the working
+directory, if there is one.
+
+Run on tiny projects in `/tmp` and passed: Python (pytest), Rust (cargo 1.89), TypeScript
+(Node 23.11), C and C++ (Apple clang). Not run: Windows, Linux, projects with dependencies,
+`--mutation`, a register-driven scope.
 
 ## Language table
 
@@ -121,16 +189,18 @@ in your own project directory (`cd` there after installing from the checkout).
 | C | `[c]` | yes | yes, `--language c` | your own build and test command | decisions with side effects are tainted; shipped binary |
 | C++ | `[cpp]` | yes | yes, `--language cpp` | your own build and test command | same as C |
 | Go | `[go]` | yes | no: `no tracer for go ... this is not a pass` | none | static only; build constraints are noted, not evaluated; one-line `var ( a = x && y; b = z )` is a parse failure |
-| Anything else (C#, Java, SQL files, ...) | none | no (`rr draft` reads it as outline text only) | no: `no tracer for java ... this is not a pass` | none | all decision analysis |
+| Java | `[java]` | yes | no: `no tracer for java ... this is not a pass` | none | static only; the test corpus was never compiled (no JDK on the build machine) **[UNVERIFIED]**; `&` and `\|` count only when both sides are plainly boolean |
+| Kotlin | `[kotlin]` | yes | no: `no tracer for kotlin ... this is not a pass` | none | static only; `.kts` scripts are not read; some newer syntax fails to parse and is reported, not guessed |
+| Anything else (Erlang, C#, SQL files, ...) | none | no (`rr draft` reads it as outline text only) | no: `no tracer for erlang ... this is not a pass` | none | all decision analysis |
 
 **Languages with no analyzer are named, not analysed.** `rr scan decisions services/billing` on a
-C#-only directory prints `0 compound decisions in 0 files (0 unanalyzable, 0 files failed to parse)`
-and then `2 source files not analysed: csharp (2): no analyzer exists`, and exits 0. `--languages csharp`
-does not help: it exits 2 with `unknown language 'csharp' (known: c, cpp, go, java, kotlin, python, rust, typescript)`. C#
-is not a typo; it has no analyzer. A language that has an analyzer but is not enabled (C without
+Erlang-only directory prints `0 compound decisions in 0 files (0 unanalyzable, 0 files failed to parse)`
+and then `2 source files not analysed: erlang (2): no analyzer exists`, and exits 0 (run 2026-12-16). `--languages erlang`
+does not help: it exits 2 with `unknown language 'erlang' (known: c, cpp, go, java, kotlin, python, rust, typescript)`. Erlang
+is not a typo; it has no analyzer yet. C# is planned next. A language that has an analyzer but is not enabled (C without
 `--languages c`) prints `language not enabled (add to --languages)` instead, and `rr scan --check`
 fails on it with `[language-not-enabled]`. Check first with `rr draft languages .`: `decisions`
-means rr scan reads it, `outline` means it does not. Go has no tracer, and Go and C# have only the manifest path for run-time evidence in
+means rr scan reads it, `outline` means it does not. Go, Java and Kotlin have no tracer, so they and the languages with no analyzer have only the manifest path for run-time evidence in
 [Polyglot and monorepo](#polyglot-and-monorepo).
 
 One `rr trace run` traces **one language**: the CLI has a single `--language` (or
@@ -225,11 +295,14 @@ or measure the binary you ship (the copy is instrumented, source-level only).
 Rust note: the run uses `cargo test --offline`, so dependencies must already be fetched
 [UNVERIFIED: tested only on a crate with no dependencies]. A project without a `Cargo.lock` is fine.
 
-Chained comparisons: `0 <= x <= 100` is a decision for `rr scan`, but the traced gate cannot probe it
-(the middle operand is evaluated once). It stays red as "not traceable ... chained comparison" with no
-waiver. Writing it as `0 <= x and x <= 100` is traceable (run 2026-12-14: the chained form FAIL, the
-and-form PASS). "No-waivers mode" in the gate output means a missing pair or an untraceable decision
-always fails; no record can excuse it.
+Chained comparisons (Python): `0 <= x <= 100` means `0 <= x` and `x <= 100`, but `x` is looked at only
+once. riskrated treats each link as its own condition and adds a temporary variable so `x` is still
+evaluated once, in the original order, with the original short-circuit. A traced run of `0 <= x <= 100`,
+a 4-link chain and a chain joined with `and` reached PAIR/PASS (run 2026-12-16). Where Python does not
+allow the temporary (a comprehension's iterable, a class body, a lambda's default arguments,
+annotations, f-strings, type aliases) the decision stays "not traceable" and the report names the place.
+Other languages have no chained comparison. "No-waivers mode" in the gate output means a missing
+pair or an untraceable decision always fails; no record can excuse it.
 
 C note: a test marks itself with three calls (`RR_TRACE_TEST_BEGIN`, `rr_trace_test_tag`,
 `rr_trace_test_end`), from `riskrated_trace.h`. A whole test program:
@@ -249,7 +322,8 @@ int main(void) {
 
 Limits for C and C++ that decide whether the traced gate can ever go green:
 
-* A decision inside a `#define` body, inside an `assert(...)` or other `ALL_CAPS(...)` macro call, as an `ALL_CAPS(...)` operand, or merged from `ok = a && b; ... if (ok)` is reported "not traceable" and fails. There is no waiver or disposition route for the trace gate (`--dispositions` only annotates). Firmware with many such decisions cannot reach a green traced gate. In a 4-decision test file, one decision in a macro body, one in `assert`, and one merged assignment stayed red; the plain `if (a && (b || c))` passed (run 2026-12-14).
+* A decision inside a `#define` body, inside an `assert(...)` or other `ALL_CAPS(...)` macro call, or as an `ALL_CAPS(...)` operand is reported "not traceable" and fails. There is no waiver or disposition route for the trace gate (`--dispositions` only annotates). Firmware with many such decisions cannot reach a green traced gate. In a 4-decision test file, one decision in a macro body and one in `assert` stayed red; the plain `if (a && (b || c))` passed (run 2026-12-14).
+* A boolean assigned and tested later (`int ok = a && b; ... if (ok)`) is traced at the assignment, but only when riskrated can prove from the source that the test is the very next use: a plain local, assigned once and read once as the condition of an `if`, `while`, `for`, ternary or `return` in the same block, with nothing in between that can leave early. If `ok` is combined with another condition (`ok && c`), read inside a branch or loop, or something like `return`, `continue`, `throw` or (C++) any call sits in between, it stays "not traceable" with the reason. Tested on Apple clang only (2026-12-16); other compilers `[UNVERIFIED]`.
 * Host build only: the tracer builds and runs an instrumented copy on your build machine with POSIX and pthreads. It does not cover cross-compiled code, bare-metal or MCU targets, tests that run only on hardware (HIL), or the shipped binary.
 * riskrated measures no statement or branch coverage; it measures only condition combinations in decisions.
 
@@ -310,15 +384,39 @@ Output: `.riskrated/drafts/<run>/register-proposals.yaml`; then `apply` writes t
 path`, or `risk-register.yaml` with no config) and `risk-register.explained.md` beside it. From then
 on every `rr` command prints one line naming the provisional rows.
 
-Not run: a live `rr draft run`, and the TypedAsk check against a real server **[UNVERIFIED]**.
-Run: `rr draft plan --all` on a 355,000-line Rust tree (339 requests, about 4.7 million tokens by
-characters divided by 4, 99% of lines read), and `rr draft apply` end to end on a temp project from a
-recorded response.
+**What this was tested on.** The open-source [Trusted Autonomy](https://github.com/Trusted-Autonomy/TrustedAutonomy)
+repository (Rust, 829 source files, 363,625 lines) was the test case. `rr draft run` was run on it for
+real, with a model, in December 2026: 2,009 draft risks, 99% of the lines read. AI reviewers (not
+people) then checked 846 of the drafts against the source; 391 held up. `rr draft groom` was run on
+those drafts with a real local TypedAsk Decider ([groom.md](groom.md)). That is one project, in one
+language, checked by AI only.
 
-`rr draft languages` marks each language `decisions` (Python, Rust, TypeScript, C, C++: guards
+**Not run:** `--domain-check` against a real server beyond one choice question and one yes/no
+question, and `rr draft` on a project that is not Trusted Autonomy **[UNVERIFIED]**.
+
+`rr draft languages` marks each language `decisions` (Python, Rust, TypeScript, C, C++, Go, Java, Kotlin: guards
 found by the engine) or `outline` (the model reads the text only).
 
-### 4. Review a change in a pull request
+### 4. Check against a standard (NIST SSDF, OWASP API Top 10, GDPR)
+
+You get: a plan of what to cover for a standard, and a report of the evidence riskrated found against
+each clause of it. Costs: seconds, no model. It does not say you comply with anything; each clause is
+marked `compiled` (a riskrated check gives partial evidence), `judgment` (a person decides) or
+`out_of_scope`. The shipped packs are unreviewed drafts (details: [standards-and-choices.md](standards-and-choices.md)).
+
+```
+rr standard list                              # the packs shipped: nist-ssdf, owasp-api-top10, gdpr
+rr standard show nist-ssdf                    # one pack, clause by clause
+rr plan recommend --standard nist-ssdf        # writes riskrated.plan.yaml
+rr plan check ; rr plan apply                 # after you edit the plan: stubs and proposed register rows
+rr report --standard nist-ssdf                # evidence against each clause
+```
+
+The GDPR pack goes with the personal-data checks in [privacy.md](privacy.md) (proof of concept).
+**Add your own standard** (a YAML data pack, no code): [adding-a-standard.md](adding-a-standard.md); for
+another privacy law, [adding-a-privacy-regime.md](adding-a-privacy-regime.md).
+
+### 5. Review a change in a pull request
 
 You get: what a change did to your decisions and to the evidence behind them. Costs: seconds for the
 static checks; your test suite for the traced one. No model.
@@ -369,11 +467,11 @@ are from a scratch repository run on 2026-12-14 (Python, TypeScript, Go and C pa
 decision each). `rr ci` with several configs was not run **[UNVERIFIED]**.
 
 **1. Check what is read, first.** `rr draft languages .` splits the tree into `decisions` (Python,
-Rust, TypeScript, C, C++, Go: rr scan reads it) and `outline` (C#, Java, SQL files: only a model reads the
+Rust, TypeScript, C, C++, Go, Java, Kotlin: rr scan reads it) and `outline` (Erlang, C#, SQL files: only a model reads the
 text, nothing is derived). A language that is not enabled, or has no analyzer, is not read by
 `rr scan`; it prints `N source files not analysed: ...` after the summary line. Pass `--languages` for the languages you use.
 
-**2. Go and C# have only the manifest layer for run-time evidence.** Go has decision analysis but no tracer; C# has neither. The one
+**2. Go, Java and Kotlin have only the manifest layer for run-time evidence.** They have decision analysis but no tracer; Erlang and C# have neither. The one
 path is a `kind = "manifest"` layer in the register checks ([usage guide](usage-guide.md)): a command
 (for example `go test -list . ./...`) prints scenario names and the coverage check confirms each cited
 scenario is listed. It checks the scenario is listed, not that it ran or passed: `rr run` records
@@ -418,70 +516,13 @@ touched **[INFERENCE: no changed-tests option found]**. A trace runs the suite a
 (plain, instrumented, flake reruns), so budget for that on every pull request, per language. Split
 packages into separate jobs to run only the ones whose paths changed.
 
-## Onboard a new project in 10 minutes
-
-1. Install riskrated and the extra for your language (see Install). Check with `rr --version`.
-2. Run `rr draft languages .` to see what is read, then recipe 1 on your source folder. Fix any `parse-failure` it lists.
-3. Write a `riskrated.toml` for your mode. Unknown keys are errors. Static and traced runs need only the tables below; `rr ci` needs more (`schema_version = 1`, a `[register]` with at least one row, a layer; see [ci/rr-ci.md](ci/rr-ci.md)).
-4. `rr scan --update --config riskrated.toml --include 'src/**/*.ext'`, then recipe 2 if you want traced.
-5. Commit the lock and `riskrated.toml`. Add `.riskrated/` to `.gitignore` yourself (`echo .riskrated/ >> .gitignore`): rr writes no `.gitignore`, and `git status` shows `.riskrated/` as untracked until you do. Ignoring it in git does not stop `rr scan` from reading it; keep passing `--include`.
-
-Minimal `riskrated.toml`, static only (Rust shown; list the languages you use):
-
-```toml
-[scan]
-languages = ["rust"]
-```
-
-Traced, Python:
-
-```toml
-[tracing]
-pythonpath = ["src"]
-require_req_tag = false
-```
-
-Traced, Rust or TypeScript (set `[scan]` as above). Both were run:
-
-```toml
-[tracing]
-language = "typescript"      # or "rust"
-require_req_tag = false
-```
-
-Traced, C (the build compiles the runtime file in; `{runtime}` is filled in by riskrated):
-
-```toml
-[scan]
-languages = ["c"]
-
-[tracing]
-language = "c"
-require_req_tag = false
-
-[tracing.options.c]
-build = ["cc", "-pthread", "-I", "{runtime}", "-o", "build_t",
-         "tests/test_rules.c", "src/rules.c", "{runtime}/riskrated_trace.c"]
-test = ["./build_t"]
-```
-
-C++ is the same with `cpp`, `[tracing.options.cpp]`, and two build steps (compile
-`riskrated_trace.c` with `cc -c`, then link the object with `c++`). `--languages` beats
-`[scan] languages`, which beats the default (`python`). `--config FILE` points `rr scan` at a
-`riskrated.toml`; without it `rr scan` uses `riskrated.toml` in the scanned directory or the working
-directory, if there is one.
-
-Run on tiny projects in `/tmp` and passed: Python (pytest), Rust (cargo 1.89), TypeScript
-(Node 23.11), C and C++ (Apple clang). Not run: Windows, Linux, projects with dependencies,
-`--mutation`, a register-driven scope.
-
 ## If something goes wrong
 
 | You see | Cause | Fix |
 |---|---|---|
 | `cannot read Rust files: the optional grammar packages (tree-sitter, tree-sitter-rust) are not installed` | the extra is missing | reinstall with the extra, for example `pip install '.[rust]'` from the checkout (same for `typescript`, `c`, `cpp`) |
 | `rr trace: error: no tracer for go: ... this is not a pass` | that language has no tracer | trace one of `c, cpp, python, rust, typescript`, or stay static (Go, Java and Kotlin are static only) |
-| `rr scan: unknown language 'csharp' (known: c, cpp, go, java, kotlin, python, rust, typescript)` | C# has no analyzer; it is not a typo | do not pass `csharp` to `--languages`; see [Polyglot and monorepo](#polyglot-and-monorepo) |
+| `rr scan: unknown language 'erlang' (known: c, cpp, go, java, kotlin, python, rust, typescript)` | Erlang (and C#, for now) has no analyzer; it is not a typo | do not pass `erlang` to `--languages`; see [Polyglot and monorepo](#polyglot-and-monorepo) |
 | `0 compound decisions in 0 files`, then `N source files not analysed: ...` | the language is not enabled or has no analyzer; the line names it | `rr draft languages .`, then `--languages` |
 | trace output `the suite does not pass uninstrumented`, `was never loaded from the sandbox copy` | the plain test run failed, often pytest missing from the interpreter `rr` uses | read `.riskrated/evidence/<run>/logs/plain.log`; pass `--python PATH_TO_VENV_PYTHON` |
 | `rr scan --check` reports `new-decision` or `parse-failure` under `.riskrated/` or `target/` | scan does not skip those directories | pass `--include 'src/**/*.ext'` (C and C++: also `rr trace run --evidence-dir ../rr-evidence`, see Polyglot) |

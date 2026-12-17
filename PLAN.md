@@ -59,8 +59,20 @@ A person who builds or audits assurance systems reads the docs, the P0 fixes and
 
 ### v0.0.0.12 — Publication: contribution policy and PyPI
 <!-- status: pending -->
-DCO chosen: DCO, CONTRIBUTING.md, SECURITY.md, `scripts/check_dco.py` and the `dco` workflow are in. Remaining: make the `dco` check a required status and enable private vulnerability reporting (repository settings), confirm DCO over a CLA (docs/review-checklist.md A3), publish to PyPI at the same time the repository becomes public.
+DCO chosen: DCO, CONTRIBUTING.md, SECURITY.md, `scripts/check_dco.py` and the `dco` workflow are in. Remaining: make the `dco` check a required status and enable private vulnerability reporting (repository settings), confirm DCO over a CLA (docs/review-checklist.md A3), publish to PyPI at the same time the repository becomes public. At that moment the install text changes in: README.md ("Not on PyPI"), docs/start-here.md (Install, "not on PyPI", "access-controlled"), docs/usage-guide.md (git+ pins and `RISKRATED_INSTALL`), docs/languages.md and docs/standards-and-choices.md ("not on PyPI"), every `pip install '.[...]'` line, and the error hints that say "from the checkout"; also what-is-riskrated.md and its PDF.
 
 ### v0.0.0.13 — Go, Java and Kotlin tracers
 <!-- status: pending -->
 `rr trace` for Go (`go test`), Java and Kotlin (Gradle and Maven test running, a shared JVM tracing runtime). Needs a JDK and `kotlinc` on the build machine, which this project has not had. Until then a Go, Java or Kotlin decision gets "no tracer for <language> ... this is not a pass".
+
+### v0.0.0.14 — TypedAsk as a built-in option
+<!-- status: pending -->
+Today riskrated speaks the Decider server's HTTP protocol (`[review] url`, loopback only) and bundles no library. Add `riskrated[typedask]` (the `typed-ask` Python package, which has `DeciderBackend.connect` and `.spawn`) and a `backend = "typedask"` setting so one install and one config line start or reach the local model, and so other typed-ask backends (rules, another model) can be used. Blocked on `typed-ask` being published: PyPI returned 404 for it on 2026-12-16. The gate-isolation rule stays: no gate reads a model answer.
+
+### v0.0.0.15 — Findings to a correction goal
+<!-- status: pending -->
+No hand-off exists today: `rr ci` writes json, md, junit and sarif, and a person reads them. Add `rr ci export-goal`: one task per finding (id, file and line, rule, evidence, the check that must pass afterwards) as text or JSON that an agent runner can take as a correction goal, with the re-run command as its acceptance test. Never auto-applies and never changes a gate result.
+
+### v0.0.0.16 — Code graph for impact and scope
+<!-- status: pending -->
+Risk factors (impact, scope) need to know what calls a function, which entry points reach it and which data it touches. Today: name-based caller search (`rr draft groom`), Python-only `rr scan --impact`, and the data map. Plan: a call graph from the tree-sitter grammars already used (approximate, by name, labelled as such), checked against a precise index (SCIP indexers) on one language before anyone relies on it; entry points from `rr check routes`; data from the data map.

@@ -205,10 +205,11 @@ def test_subprocess_test_without_the_hook_fails_closed(tmp_path: Path) -> None:
 
 
 def test_untraceable_decision_fails_closed(tmp_path: Path) -> None:
-    rules = "def chained(a, b, c, d):\n    if a < b < c and d:\n        return 1\n    return 0\n"
+    rules = "def chained(a, b, c, d):\n    return [x for x in (a < b < c and d, 1)]\n"
     tests = (
         "import pytest\n\nfrom app.rules import chained\n\n\n"
-        '@pytest.mark.req("REQ-1")\ndef test_chain():\n    assert chained(1, 2, 3, True) == 1\n'
+        '@pytest.mark.req("REQ-1")\ndef test_chain():\n'
+        "    assert chained(1, 2, 3, True) == [True, 1]\n"
     )
     lock = write_project(tmp_path, rules=rules, tests=tests)
     _, gate = trace(tmp_path, lock, flake_reruns=0)

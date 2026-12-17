@@ -7,6 +7,13 @@ touched, so `&&` / `||` keep their evaluation order. Apple clang has no `-fcover
 instrumented source is the same for every compiler, which is why this is the design. See
 docs/languages.md section 4 and docs/how-it-traces.md.
 
+A decision the scan merged across two statements (`int ok = a && b; ... if (ok)`: `merged_from`
+set) is traced at the assignment: the probes sit on the initializer and the outcome probe records
+the value assigned (negated first when the read is `!ok`, see `_Reader._merged`). That is what the
+reader sees only when the tracer proves, from the source alone, that the read is the very next
+thing that runs after every execution of the assignment; every shape it cannot prove stays
+untraceable with its own reason.
+
 Nothing here imports tree-sitter at module level: the module loads without the optional grammars,
 and a missing grammar surfaces only when a file is actually rewritten.
 """
@@ -111,6 +118,18 @@ _SUSPENDS = frozenset({"co_await_expression", "co_yield_statement", "co_yield_ex
 _LOGIC_OPERATOR_TOKENS = frozenset({"&&", "||", "!", "and", "or", "not"})
 _PROBE_MACROS = frozenset({"RRP_C", "RRP_T"})
 _MAX_DEPTH = 250
+# A merged boolean (see `_Reader._merged`).
+_REENTRY = frozenset({"setjmp", "_setjmp", "sigsetjmp", "getcontext"})
+_LOOPS = frozenset({"for_statement", "while_statement", "do_statement", "for_range_loop"})
+_JUMPS = frozenset({"return_statement", "co_return_statement", "goto_statement", "throw_statement"})
+_MAY_THROW = frozenset({"call_expression", "new_expression", "delete_expression", "for_range_loop"})
+_SCALAR_TYPES = frozenset({"primitive_type", "sized_type_specifier"})
+_JOINED = (
+    "this decision was merged from two statements: a boolean assigned earlier is combined with "
+    "other conditions here (or through a chain of such assignments), so its conditions are "
+    "evaluated in two places and one vector is split between two evaluations, which one probe "
+    "pair cannot record"
+)
 
 HOW_TRACED = """\
 1. **Instrument a copy.** The project is copied to a temporary directory. In the copy, each
@@ -156,6 +175,21 @@ LIMITS = """\
   or `co_yield` make the decision not traceable. C++ exceptions are handled (an evaluation an
   exception leaves is closed by a destructor and counted as interrupted); a C `longjmp` or a
   signal handler that leaves an evaluation is not, and the runtime is not async-signal-safe.
+- **A boolean assigned, then tested.** `int ok = a && b;` ... `if (ok)` is one merged decision. It
+  is traced at the assignment: the conditions' vector and the value assigned are what the read
+  sees (`if (!ok)` records the negation; the stored value is unchanged). The tracer proves that
+  from the source alone, so only this shape is traced: a plain local of a built-in scalar type
+  (in C++ also `auto`; no `static`, `volatile` or class type) declared by this initializer in a
+  block, never touched again except by one read; that read is the test of an `if`, `while` or
+  `for`, the condition of a ternary that is the whole value of a statement, or a `return`, in a
+  later statement of the same block; and nothing in between can leave the block (`return`,
+  `goto`, `throw`, `exit`, `longjmp`, a `break` or `continue` that leaves it; in C++ also any
+  call, `new`, `delete`, range-`for` or class-type declaration, which can throw), because an
+  assignment that runs without its read would record a vector nobody tested. Anything else (a
+  read inside another statement, branch, `else` or loop body, `do`-`while`, an `if` with an
+  initializer, `ok && c` or a chain of such booleans, a function with `setjmp`) stays not
+  traceable with its reason. Not detected: a `longjmp` or signal out of a called function, and in
+  C++ an overloaded operator or conversion that throws.
 - **C++.** A file that declares `operator&&`, `operator||` or `operator!` is not traceable (a use
   of an overload elsewhere is not detectable). A template or inline function is one source
   decision whatever its instantiations: observations from all of them merge. A `.h` file shared by
@@ -283,6 +317,13 @@ class _Located:
     conds: list[str]
     texts: list[str]
     tainted: list[bool]
+    negated: bool = False  # a merged boolean whose read is `!ok`: the outcome is recorded negated
+
+
+@dataclass(frozen=True, slots=True)
+class _Merge:
+    var: str
+    negate: bool
 
 
 @dataclass(slots=True)
@@ -425,28 +466,28 @@ class _Reader:
                 f"the decision is not analyzable ({decision.unanalyzable_reason}); "
                 "probes cannot be placed on an opaque expression"
             )
-        if decision.merged_from:
-            raise Untraceable(
-                "a boolean assigned to a variable and tested in a later statement was merged into "
-                "this decision; its operands are evaluated in two places, which one probe pair "
-                "cannot record"
-            )
-        start = (decision.span.start_line - 1, decision.span.start_col)
-        end = (decision.span.end_line - 1, decision.span.end_col)
-        node = self.root.descendant_for_point_range(start, end)
+        node = self._node_at(decision.span)
         if (
             node is None
-            or node.start_point != start
-            or node.end_point != end
             or node.type not in ("binary_expression", "unary_expression")
             or not self.compound(node)
         ):
             raise Untraceable("the decision's expression was not found at its locked position")
-        located = self._read(node, decision)
+        merge = self._merged(node, decision) if decision.merged_from else None
+        located = self._read(node, decision, negate=merge is not None and merge.negate)
         self._context_checks(node, located)
         return located
 
-    def _read(self, root: Any, decision: Decision) -> _Located:
+    def _node_at(self, span: Any) -> Any:
+        """The node that spans exactly `span`, else None."""
+        start = (span.start_line - 1, span.start_col)
+        end = (span.end_line - 1, span.end_col)
+        node = self.root.descendant_for_point_range(start, end)
+        if node is None or node.start_point != start or node.end_point != end:
+            return None
+        return node
+
+    def _read(self, root: Any, decision: Decision, *, negate: bool = False) -> _Located:
         by_norm = {c.normalized: c.id for c in decision.conditions}
         leaves: list[Any] = []
         conds: list[str] = []
@@ -495,6 +536,9 @@ class _Reader:
                 "operands are always evaluated, so a short-circuit replay cannot accept the "
                 "recorded vectors"
             )
+        if negate:
+            # The read is `!ok`: the decision the lock holds is the negation of the initializer.
+            tree, expr = ["not", tree], Not(expr)
         if expression_hash(normalize(expr), decision.texts) != decision.source_hash:
             raise Untraceable(
                 "the expression read for instrumentation does not hash to the locked decision "
@@ -502,7 +546,7 @@ class _Reader:
             )
         texts = [_collapse(self.node_text(leaf)) for leaf in leaves]
         tainted = [self._tainted(leaf) for leaf in leaves]
-        return _Located(root, tree, leaves, conds, texts, tainted)
+        return _Located(root, tree, leaves, conds, texts, tainted, negate)
 
     def _tainted(self, leaf: Any) -> bool:
         return any(n.type in self.side_effects for n in self.descendants(leaf, into_lambdas=False))
@@ -574,6 +618,269 @@ class _Reader:
                 "the decision is in a declaration of the function (a default argument), not in "
                 "its body"
             )
+
+    # ------------------------------------------------------------------ a merged boolean
+
+    def _merged(self, root: Any, decision: Decision) -> _Merge:
+        """Prove the shape in which recording at the assignment is what the read sees.
+
+        `T ok = <decision>; <statements>; if (ok) ...` is traced by putting the probes on the
+        initializer and recording the value assigned as the outcome. The gate then counts the
+        vector and outcome the read tested, provided that (1) `ok` holds exactly that value when it
+        is read: it is a built-in scalar, declared by this initializer, never touched again except
+        by the one read; and (2) every execution of the assignment is followed by the read, once,
+        with nothing in between that can leave: otherwise an evaluation the reader never saw
+        (a `continue` that repeats the assignment in a loop, a `return`, a read in a branch) would
+        be recorded as evidence. None of this is taken from the analyzer; each step is read from
+        the source and anything unproven raises `Untraceable` with its own reason."""
+        read = self._node_at(decision.merged_from[0]) if len(decision.merged_from) == 1 else None
+        if read is None or read.type != "identifier":
+            raise Untraceable(_JOINED)
+        var = self.node_text(read)
+
+        # The decision is the whole initializer of `T var = ...;` directly in a block.
+        cur, up = root, root.parent
+        while up is not None and up.type == "parenthesized_expression":
+            cur, up = up, up.parent
+        if up is None or up.type != "init_declarator" or up.child_by_field_name("value") != cur:
+            raise Untraceable(
+                f"a boolean merged into this decision is not the initializer of a local "
+                f"declaration (`T {var} = ...;`); no other assignment is followed"
+            )
+        name, decl = up.child_by_field_name("declarator"), up.parent
+        block = None if decl is None else decl.parent
+        if (
+            name is None
+            or name.type != "identifier"
+            or self.node_text(name) != var
+            or decl is None
+            or decl.type != "declaration"
+            or block is None
+            or block.type != "compound_statement"
+        ):
+            raise Untraceable(
+                f"`{var}` is not a plain name declared directly in a block by this initializer"
+            )
+        self._merged_type(decl, var)
+
+        # The read is the first thing the statement after the assignment evaluates.
+        stmt, negate, pre = self._consumer(read, var)
+        if stmt.parent != block:
+            raise Untraceable(
+                f"the read of `{var}` sits inside another statement (a branch, `else`, loop body "
+                "or nested block), so it may not run after every execution of the assignment"
+            )
+        di, si = self._index_in(block, decl), self._index_in(block, stmt)
+        if di is None or si is None or si <= di:
+            raise Untraceable(f"the read of `{var}` does not follow its assignment in the block")
+
+        # Nothing between the assignment and the read can leave the block.
+        later = decl.children[decl.children.index(up) + 1 :]
+        for part in (*block.children[di + 1 : si], *later, *([pre] if pre is not None else [])):
+            self._flow(part, block, var)
+
+        # The name has exactly two occurrences in the function: the declaration and the read.
+        fn = block.parent
+        while fn is not None and fn.type != "function_definition":
+            fn = fn.parent
+        if fn is None:
+            raise Untraceable(f"`{var}` is not declared inside a function body")
+        for n in self.descendants(fn):
+            if n.type == "labeled_statement":
+                raise Untraceable(
+                    f"the function uses a label (line {_line(n)}): a `goto` could enter between "
+                    f"the assignment of `{var}` and its read"
+                )
+            if n.type == "identifier" and self.node_text(n) == var and n != name and n != read:
+                raise Untraceable(
+                    f"`{var}` appears again at line {_line(n)}: only a declaration and one read "
+                    "are followed, so the read may not see the value assigned"
+                )
+            if n.type == "call_expression":
+                fname = self._callee(n)
+                if fname in _REENTRY:
+                    raise Untraceable(
+                        f"the function calls {fname}(): control can re-enter it, so an assignment "
+                        "could run again before its read"
+                    )
+        return _Merge(var, negate)
+
+    def _merged_type(self, decl: Any, var: str) -> None:
+        for c in decl.children:
+            text = self.node_text(c)
+            if c.type == "storage_class_specifier" or (
+                c.type == "type_qualifier" and text != "const"
+            ):
+                raise Untraceable(
+                    f"`{var}` is declared `{text}`: a static, volatile or otherwise qualified "
+                    "variable may hold another value, or an older one, when it is read"
+                )
+        typ = decl.child_by_field_name("type")
+        if typ is None or not (
+            typ.type in _SCALAR_TYPES
+            or (
+                self.cpp
+                and typ.type == "placeholder_type_specifier"
+                and self.node_text(typ) == "auto"
+            )
+            or (not self.cpp and typ.type == "type_identifier")
+        ):
+            shown = "?" if typ is None else _collapse(self.node_text(typ))
+            raise Untraceable(
+                f"`{var}` is declared as `{shown}`: only a built-in scalar type (in C++ also "
+                "`auto`) is followed, because a class type is tested through its own conversion, "
+                "not through the value assigned"
+            )
+
+    def _consumer(self, read: Any, var: str) -> tuple[Any, bool, Any]:
+        """The statement that evaluates `read` first thing, whether the read is negated (an odd
+        number of `!`), and the part of that statement run before the read (a `for` initializer)."""
+        slot, bangs = read, 0
+        up = slot.parent
+        while up is not None:
+            if up.type == "parenthesized_expression":
+                slot = up
+            elif self.bang_operand(up) is not None:
+                slot, bangs = up, bangs + 1
+            else:
+                break
+            up = slot.parent
+        if (
+            up is not None
+            and up.type == "condition_clause"
+            and up.child_by_field_name("value") == slot
+        ):
+            if up.child_by_field_name("initializer") is not None:
+                raise Untraceable(
+                    f"the read of `{var}` is the condition of an `if` with an initializer, "
+                    "which runs before it"
+                )
+            slot, up = up, up.parent
+        if up is None:
+            raise Untraceable(f"the read of `{var}` is not part of a statement")
+        cond = up.child_by_field_name("condition") == slot
+        pre = None
+        if up.type in ("if_statement", "while_statement") and cond:
+            stmt = up
+        elif up.type == "for_statement" and cond:
+            stmt, pre = up, up.child_by_field_name("initializer")
+        elif up.type == "return_statement":
+            stmt = up
+        elif up.type == "conditional_expression" and cond:
+            stmt = self._ternary_statement(up, var)
+        elif up.type == "do_statement":
+            raise Untraceable(
+                f"the read of `{var}` is a do-while condition, which runs after the loop body: "
+                "the body may leave the block before it"
+            )
+        else:
+            raise Untraceable(
+                f"the read of `{var}` is used as a {up.type.replace('_', ' ')}, not as the test "
+                "of an if, while, for or ternary or as a returned value"
+            )
+        return stmt, bangs % 2 == 1, pre
+
+    def _ternary_statement(self, tern: Any, var: str) -> Any:
+        """The statement whose whole value is the ternary `tern` (nothing runs before its
+        condition), else Untraceable."""
+        cur, up = tern, tern.parent
+        while up is not None and up.type == "parenthesized_expression":
+            cur, up = up, up.parent
+        if up is not None:
+            if up.type in ("return_statement", "expression_statement"):
+                return up
+            if up.type == "init_declarator" and up.child_by_field_name("value") == cur:
+                decl = up.parent
+                if (
+                    decl is not None
+                    and decl.type == "declaration"
+                    and len(decl.children_by_field_name("declarator")) == 1
+                ):
+                    return decl
+            if up.type == "assignment_expression" and up.child_by_field_name("right") == cur:
+                left, stmt = up.child_by_field_name("left"), up.parent
+                if (
+                    left is not None
+                    and left.type == "identifier"
+                    and self.operator(up) == "="
+                    and stmt is not None
+                    and stmt.type == "expression_statement"
+                ):
+                    return stmt
+        raise Untraceable(
+            f"the read of `{var}` is the condition of a ternary that is not the whole value of "
+            "its statement, so other operands may run before it"
+        )
+
+    @staticmethod
+    def _index_in(block: Any, node: Any) -> int | None:
+        for k, item in enumerate(block.children):
+            if item == node:
+                return k
+        return None
+
+    def _callee(self, node: Any) -> str:
+        fn = node.child_by_field_name("function")
+        return self.node_text(fn) if fn is not None and fn.type == "identifier" else ""
+
+    def _flow(self, node: Any, block: Any, var: str) -> None:
+        """`node` runs between a recorded assignment and its read: it must not be able to leave."""
+        where = f"between the assignment of `{var}` and its read"
+        stack = [node]
+        while stack:
+            cur = stack.pop()
+            kind = cur.type
+            if kind in cf._COMMENTS:
+                continue
+            word = kind.removesuffix("_statement").removesuffix("_expression").replace("_", "-")
+            if kind in _JUMPS or kind in _SUSPENDS:
+                raise Untraceable(
+                    f"`{word}` at line {_line(cur)}, {where}, can leave before the read: the "
+                    "evaluation recorded at the assignment would never be seen by its reader"
+                )
+            if kind in ("break_statement", "continue_statement") and not self._stays(cur, block):
+                raise Untraceable(
+                    f"`{word}` at line {_line(cur)}, {where}, leaves the block before the read "
+                    "(in a loop the assignment would run again unread): the evaluation recorded "
+                    "at the assignment would never be seen by its reader"
+                )
+            if kind == "call_expression" and self._callee(cur) in _ESCAPES:
+                raise Untraceable(
+                    f"a call to {self._callee(cur)}() at line {_line(cur)}, {where}, can leave "
+                    "before the read"
+                )
+            if self.cpp and (
+                kind in _MAY_THROW or (kind == "declaration" and not self._scalar(cur))
+            ):
+                raise Untraceable(
+                    f"C++ code at line {_line(cur)}, {where}, can throw (a call, `new`, "
+                    "`delete`, a range-for or a class-type declaration): the read would be "
+                    "skipped and the evaluation recorded at the assignment never seen"
+                )
+            if kind == "lambda_expression":  # defining a lambda does not run its body
+                body = cur.child_by_field_name("body")
+                stack.extend(c for c in cur.children if c != body)
+                continue
+            stack.extend(cur.children)
+
+    def _scalar(self, decl: Any) -> bool:
+        typ = decl.child_by_field_name("type")
+        return typ is not None and (
+            typ.type in _SCALAR_TYPES
+            or (typ.type == "placeholder_type_specifier" and self.node_text(typ) == "auto")
+        )
+
+    @staticmethod
+    def _stays(jump: Any, block: Any) -> bool:
+        """Does the `break` / `continue` end at a loop (or, for `break`, a switch) inside the
+        statement it sits in, so that it does not leave the block?"""
+        targets = _LOOPS | ({"switch_statement"} if jump.type == "break_statement" else frozenset())
+        cur = jump.parent
+        while cur is not None and cur != block:
+            if cur.type in targets:
+                return True
+            cur = cur.parent
+        return False
 
 
 # --------------------------------------------------------------------------------------------
@@ -657,11 +964,8 @@ def _only_child(reader: _Reader, node: Any) -> Any:
     return kids[0] if len(kids) == 1 else None
 
 
-def _payload(reader: _Reader, node: Any) -> Any:
-    """What a probe wraps, if `node` is one of the shapes the tracer writes; else None."""
-    args = _call_args(reader, node, _PROBE_MACROS)
-    if args is not None and len(args) == 4:
-        return _only_child(reader, args[3])
+def _decision_payload(reader: _Reader, node: Any) -> Any:
+    """What the begin/end pair around a whole decision wraps, else None."""
     if node.type == "parenthesized_expression":
         inner = _only_child(reader, node)
         if inner is not None and inner.type == "comma_expression":
@@ -674,6 +978,26 @@ def _payload(reader: _Reader, node: Any) -> Any:
                 end_args = _call_args(reader, right, frozenset({"RRP_END"}))
                 if end_args is not None and len(end_args) == 3:
                     return _only_child(reader, end_args[2])
+    return None
+
+
+def _payload(reader: _Reader, node: Any) -> Any:
+    """What a probe wraps, if `node` is one of the shapes the tracer writes; else None.
+
+    The shapes: `RRP_C(k, pos, line, (cond))`; `(RRP_BEGIN(k), RRP_END(k, line, (decision)))`; and
+    for a merged boolean read as `!ok`, `!(RRP_BEGIN(k), RRP_END(k, line, (!(decision))))`, whose
+    two added `!` cancel, so the value stored is the decision's own."""
+    args = _call_args(reader, node, _PROBE_MACROS)
+    if args is not None and len(args) == 4:
+        return _only_child(reader, args[3])
+    decision = _decision_payload(reader, node)
+    if decision is not None:
+        return decision
+    operand = reader.bang_operand(node)
+    if operand is not None:
+        negated = _decision_payload(reader, operand)
+        if negated is not None and reader.bang_operand(negated) is not None:
+            return _only_child(reader, reader.bang_operand(negated))
     return None
 
 
@@ -706,15 +1030,15 @@ def rewrite_cfamily(
             continue
         k = k_of[decision.id]
         line = _line(loc.root)
-        wraps.append(
-            _Wrap(
-                loc.root.start_byte,
-                loc.root.end_byte,
-                f"(RRP_BEGIN({k}), RRP_END({k}, {line}, (",
-                ")))",
-                order,
-            )
-        )
+        if loc.negated:
+            # The read is `!ok` but `ok` must keep the initializer's value: record the negation
+            # (the decision the lock holds) and negate it back.
+            open_text = f"!(RRP_BEGIN({k}), RRP_END({k}, {line}, (!("
+            close_text = "))))"
+        else:
+            open_text = f"(RRP_BEGIN({k}), RRP_END({k}, {line}, ("
+            close_text = ")))"
+        wraps.append(_Wrap(loc.root.start_byte, loc.root.end_byte, open_text, close_text, order))
         order += 1
         for pos, leaf in enumerate(loc.leaves):
             macro = "RRP_T" if loc.tainted[pos] else "RRP_C"

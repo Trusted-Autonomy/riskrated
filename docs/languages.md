@@ -20,8 +20,8 @@ Go and Kotlin are static analysis only: no tracer.
 
 Known limits that decide whether a language works for you:
 
-* A language that is not enabled, or has no analyzer (C#, Java, SQL files), is not read, and `rr scan` says so: after the summary line it prints `N source files not analysed: java (2): no analyzer exists` (or `...: language not enabled (add to --languages)`). `rr scan --check` fails with `[language-not-enabled]` for the second kind. Run `rr draft languages .` first and pass `--languages`.
-* C and C++ decisions inside a macro (`#define` body), an `assert(...)`, an `ALL_CAPS(...)` operand, or a merged assignment (`ok = a && b; ... if (ok)`) stay red in a traced run ("not traceable") and have no waiver route. Firmware with heavy macros cannot reach a green traced gate (section 4).
+* A language that is not enabled, or has no analyzer (Erlang, C#, SQL files), is not read, and `rr scan` says so: after the summary line it prints `N source files not analysed: erlang (2): no analyzer exists` (or `...: language not enabled (add to --languages)`). `rr scan --check` fails with `[language-not-enabled]` for the second kind. Run `rr draft languages .` first and pass `--languages`.
+* C and C++ decisions inside a macro (`#define` body), an `assert(...)`, an `ALL_CAPS(...)` operand, or a merged boolean whose read is not the next thing to run after the assignment (`int ok = a && b; ... if (ok && c)`, a read inside a branch, a `continue` or `return` in between) stay red in a traced run ("not traceable") and have no waiver route. Firmware with heavy macros cannot reach a green traced gate (section 4).
 * Install: riskrated is not on PyPI. `pip install '.[c]'` and the other extras are run from a checkout (or the `git+` form in [start-here.md](start-here.md#install)); `pip install 'riskrated[c]'` as written in older text does not work.
 
 Technical detail below.
@@ -36,12 +36,12 @@ Technical detail below.
 | Go | `go`, `go-ts-v1` | none | `riskrated[go]` | built; author-labelled; static only, section 5 |
 | Java | `java`, `java-ts-v1` | none (no tracer) | `riskrated[java]` | built; author-labelled; corpus not compiled (no JDK here); no tracer (section 4b) |
 | Kotlin | `kotlin`, `kotlin-ts-v1` | none | `riskrated[kotlin]` | built; author-labelled; corpus not compiled (no `kotlinc` here); no tracer (section 5b) |
-| JavaScript, C#, Swift | not built | none | none | section 6 |
+| JavaScript, Erlang, C#, Swift | not built | none | none | section 6 |
 
 A decision whose language has no tracer gets "no tracer for go: structural coverage evidence cannot be
 produced; this is not a pass". It is never counted as covered. That is the answer for Go and Java today:
-`rr trace run --language go` exits 2 with it. A language with no analyzer at all (`--languages csharp`)
-is not accepted (`unknown language 'csharp' (known: c, cpp, go, java, kotlin, python, rust, typescript)`, exit 2).
+`rr trace run --language go` exits 2 with it. A language with no analyzer at all (`--languages erlang`)
+is not accepted (`unknown language 'erlang' (known: c, cpp, go, java, kotlin, python, rust, typescript)`, exit 2).
 See section 6.
 
 ## 1. The registry and how to add a language
@@ -516,7 +516,7 @@ from an `int`, or a built-in `&&` from an overloaded one.
 
 **Read this before choosing riskrated for C or C++ firmware.**
 
-* **Macro-heavy code cannot go green in a traced run.** A decision in a `#define` body, in an `assert(...)` or other `ALL_CAPS(...)` call, as an `ALL_CAPS(...)` operand, or merged from `ok = a && b; if (ok)` is "FAIL ... not traceable". The trace gate has no waivers: `--dispositions` only annotates a gap and never turns the decision green. Run 2026-12-14 on a four-decision file: the macro-body, `assert` and merged-assignment decisions stayed red; the plain `if (a && (b || c))` passed. A code base with many such decisions can never reach a green traced gate. (Static `rr scan --check` can answer an unanalyzable decision with a gap-disposition record; the trace gate cannot.)
+* **Macro-heavy code cannot go green in a traced run.** A decision in a `#define` body, in an `assert(...)` or other `ALL_CAPS(...)` call, or as an `ALL_CAPS(...)` operand is "FAIL ... not traceable". So is a merged boolean the tracer cannot prove safe (see "What fails closed"). The trace gate has no waivers: `--dispositions` only annotates a gap and never turns the decision green. Run 2026-12-14 on a four-decision file: the macro-body, `assert` and merged-assignment decisions stayed red; the plain `if (a && (b || c))` passed. (Since then the simple merged shape, `int ok = a && b; if (ok)`, is traced: see "How it works".) A code base with many macro decisions can never reach a green traced gate. (Static `rr scan --check` can answer an unanalyzable decision with a gap-disposition record; the trace gate cannot.)
 * **No statement or branch coverage.** riskrated measures condition combinations in decisions only. A single-condition `if (x)` is not a decision, so it produces no evidence.
 * **Host build only.** Out of scope: MCU and cross-compiled targets, bare-metal, RTOS tasks, tests that run only on hardware (HIL), object-code or on-target coverage, and a link between source MC/DC and the shipped binary.
 * **A `make` or CMake build** is your own `build` command; it was not run (see "What was and was not run").
@@ -730,6 +730,7 @@ executables, or reporting several cases in one process, needs harness mode.
 
 * **Rewrite.** The tracer re-reads the source (not the analyzer's tree) and requires the rebuilt condition tree's hash to equal the locked `source_hash`, else untraceable. It splices `RRP_C(k, pos, line, (cond))` around each condition and `(RRP_BEGIN(k), RRP_END(k, line, (decision)))` around the decision (no operator change, no new line break) and a six-line preamble before the file ending in `#line 1`. Order, single evaluation and short-circuit are unchanged.
 * **Truth value.** A probe returns `!!(x)` in C, `static_cast<bool>(x)` in C++ (so `explicit operator bool`, a pointer, a float or a 64-bit integer keeps its truth value). A condition with an assignment, `++`, `--`, `new` or `delete` uses `RRP_T` and is tainted (not evidence).
+* **Assigned booleans.** `int ok = a && b;` ... `if (ok)` is one merged decision. It is traced at the assignment: the probes go on the initializer and the outcome probe records the value assigned, which is the vector and outcome the later read tests. When the read is negated (`if (!ok)`), the lock holds `!(a && b)`, so the initializer becomes `!(RRP_BEGIN(k), RRP_END(k, line, (!(a && b))))`: the recorded outcome is the negation and the stored value is unchanged. The runtime and its pin are not touched. The tracer does not trust the analyzer here; it proves from the source that (1) `ok` is a plain local of a built-in scalar type (in C++ also `auto`), declared directly in a block by this initializer, not `static`, `volatile` or class-typed, and the name occurs only in that declaration and one read in the function; (2) the read is the test of an `if`, `while` or `for`, a ternary that is the whole value of a statement, or a `return` (also through parentheses and `!`), in a later statement of the same block, not a `do`-`while` and not an `if` with an initializer; (3) nothing between the assignment and the read can leave the block: no `return`, `goto`, `throw`, `co_await`, `exit`/`longjmp`-family call, or `break`/`continue` aimed outside the statement (in C++ also no call, `new`, `delete`, range-`for` or class-type declaration, which can throw); and (4) the function has no `setjmp`/`getcontext`. Without (3) an assignment could run (again, in a loop) without its read and record a vector no test saw. The same assignment repeated by a loop, each time followed by its read, is traced.
 * **Self-check.** Re-parse; with probes removed the token stream must equal the original's (comments aside) and the preamble must be the exact expected text. Otherwise every decision in that file is untraceable and nothing is written.
 * **Runtime** (`runtime_c/`: a public test header, a probe header, one C source), pinned by SHA-256 in `langs/_cfamily.py`, checked on install and before every build. libc and pthreads only; compiles as C11 and C++11 to C++20. One JSON-lines file per process (`process-<role>-<worker>-<pid>.jsonl`, format in `docs/tracing-a-new-language.md`), aggregated in memory, appended under a mutex. A `fork` child opens its own file. A per-thread stack pairs nested decisions and recursion; in C++ a destructor closes an evaluation an exception leaves (`interrupted-evaluation`, not evidence).
 * **Sites.** The decision table (`k`, file, first and last line) goes to `c-sites.tsv`; a probe outside the decision's span is rejected (`probe-from-unexpected-site`, fails the run).
@@ -753,7 +754,7 @@ executables, or reporting several cases in one process, needs harness mode.
 | comma operator | one condition, wrapped as a unit |
 | C++ file declaring `operator&&`, `operator\|\|` or `operator!` | every decision in the file untraceable (overloads in other files are not detectable) |
 | condition calling `setjmp`, `longjmp`, `exit`, `abort`, `vfork` or a context-switch function; GNU statement expression; `co_await` / `co_yield` | untraceable: control can leave or re-enter the evaluation |
-| assigned boolean tested in a later statement (merged) | untraceable: operands run in two places |
+| assigned boolean tested in a later statement (merged) | traced at the assignment when the tracer proves the read is the next thing that runs (see "How it works"). Untraceable, with its own reason: the boolean combined with other conditions (`ok && c`, a chain `ok2 = ok && c`), a read inside a branch, `else` or loop body, a `do`-`while`, a `return`/`break`/`continue`/`goto`/`throw`, `exit`/`longjmp`-family call (in C++ any call) between assignment and read, a `static`, `volatile` or class-typed variable (including a C++ `std::optional<bool>`), a name used more than once, a function with `setjmp` |
 | names starting `RRP_` or `rrp_` in the file | untraceable: reserved |
 
 #### Hazards not detected
@@ -784,7 +785,8 @@ executables, or reporting several cases in one process, needs harness mode.
 * Corpora `tests/decisions/c_corpus/` (43 files) and `cpp_corpus/` (44): `// expect:` lines written by reading the code, not pasting analyzer output. Every file is also compiled with `clang -std=c11` (`clang++ -std=c++20`); skipped without clang. Author-labelled: it shows the analyzer matches the author's reading, not that the miss rate is low.
 * Differential test `test_cfamily_short_circuit.py`: random `&&` / `||` / `!` expressions over recording leaf calls, compiled and run with clang for every leaf assignment, compared with the solver's vectors. It checks the short-circuit model only, not types, overloads or macros.
 * Tracer, run (macOS arm64, Apple clang 16, `cc` and `c++`): runtime compiles with `-Wall -Wextra -pedantic -Werror` as C11, C++11, C++20. End-to-end traces of a small C and a small C++ project (templates, an exception through a decision, explicit `operator bool`); harness and adapter mode; a forked child; four threads; a header decision included from two files; pointer, float and 64-bit conditions; failing test; missing pair; side-effecting and macro conditions; failed build; modified runtime; mutation check (`tests/tracing/test_trace_c.py`, `test_c_rewrite.py`, `test_c_runtime.py`). A C and C++ lock was updated and checked through the CLI by a test.
-* **[UNVERIFIED]** (not run): GCC (the `gcc` here is Apple's clang driver); Linux; glibc; `make` or CMake builds; any real C or C++ project; multi-process tests beyond one fork; signal and `longjmp` hazards; MSVC; independent labelling; a real-repository sample.
+* Merged booleans (`int ok = a && b; ... if (ok)`), tracer, run (macOS arm64, Apple clang 16, `cc` and `c++`): `tests/tracing/test_c_merged.py` rewrites 25 traceable and 36 untraceable shapes (the reason text is asserted for each), checks that the tracer refuses a forged merge the analyzer would not produce, and runs a C and a C++ project through the real build and the real gate: PASS with every condition PAIR (`bool`, `int`, `auto`, `if (!ok)`, `return ok ? x : y`, an assignment repeated in a `while` body), MISSING for a dropped test (plain and negated read), mutation killed, and `ok || c` still red. Recording a negated read without the negation (a deliberate break, then reverted) failed the rewrite, self-check and end-to-end tests that cover it.
+* **[UNVERIFIED]** (not run): GCC (the `gcc` here is Apple's clang driver); Linux; glibc; `make` or CMake builds; any real C or C++ project; multi-process tests beyond one fork; signal and `longjmp` hazards; a merged boolean inside a real code base; a C++ overloaded `operator!` or throwing conversion reached through a merged boolean in another file; MSVC; independent labelling; a real-repository sample.
 
 ## 4b. Java
 
@@ -1056,7 +1058,7 @@ output and resolves citations against them without importing code; its `run` rep
 non-Python suite can be cited by name today and the gate checks the name exists. It does not execute
 those tests.
 
-For Go (which has an analyzer but no tracer) and C# this is the only run-time path. It checks that the scenario is listed, not that it ran or passed:
+For Go, Java and Kotlin (analyzer, no tracer) and languages with no analyzer this is the only run-time path. It checks that the scenario is listed, not that it ran or passed:
 with `command = ["go","test","-list",".","./..."]` and a Go test that failed, `rr run` printed `not-run`
 and `rr check coverage` printed `PASS -- every HIGH/CRITICAL risk has verification and validation
 coverage` (reviewer run, 2026-12-13). It now prints `PASS (listed, not executed: validation) -- ...`, and

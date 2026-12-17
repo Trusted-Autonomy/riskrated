@@ -308,7 +308,7 @@ Separate from the two gates; none is in the quickstart. Python unless said other
 Limits of `rr scan` (current behaviour, not fixed):
 
 * It loads `riskrated.toml` from the scanned directory (else the working directory) when there is one; `--config FILE` names another. Folders it skips and how to allow-list: [folders.md](folders.md).
-* A language that is not enabled, or has no analyzer (Go, C#, SQL), gives `0 compound decisions in 0 files` plus a line `N source files not analysed: ...`; `rr scan decisions` exits 0, `rr scan --check` fails for a language that has an analyzer but is not enabled. That is not a clean result. Run `rr draft languages` to see what is in your tree, and pass `--languages`.
+* A language that is not enabled, or has no analyzer (Erlang, C#, SQL), gives `0 compound decisions in 0 files` plus a line `N source files not analysed: ...`; `rr scan decisions` exits 0, `rr scan --check` fails for a language that has an analyzer but is not enabled. That is not a clean result. Run `rr draft languages` to see what is in your tree, and pass `--languages`.
 * A `kind = "manifest"` layer is the only route for a language without a test adapter (for example Go: `go test -list`). It checks that the scenario is listed, not that it ran or passed (section 8).
 
 **Not built yet:** a measured miss rate for Rust and TypeScript, JavaScript analysis, signed human-only waivers, discovery rule packs, the pull-request reviewer, local models. `rr --help` lists only `check`, `run`, `matrix`, `report` and `register`; the other commands work. See [commands.md](commands.md).
@@ -469,7 +469,8 @@ Another workflow (a deploy) cannot say `needs: publish-gate` across files: put t
 extra_steps = ["trace run --pythonpath src --allow-untagged-tests"]
 ```
 
-Observed on the quickstart: the step ran, and its finding showed on the result as `trace run` with no file or register row (`not traceable: chained comparison`). The ratchet accepted the other finding of that run (`req-links`) but not this one, so `rr ci gate` stayed red after `rr ratchet init`. The trace gate has no waivers: a decision inside a macro, `assert(...)`, an `ALL_CAPS(...)` operand, a merged `ok = a && b; if (ok)`, or a chained comparison such as `0 <= x <= 100` stays red until the code changes. Pass `--config riskrated.toml --include 'src/**/*.ext'` to every `rr scan` you run by hand (section 4).
+Observed on the quickstart: the step ran, and its finding showed on the result as `trace run` with no file or register row (`not traceable: chained comparison`, seen before chained comparisons became traceable on 2026-12-16). The ratchet accepted the other finding of that run (`req-links`) but not this one, so `rr ci gate` stayed red after `rr ratchet init`. The trace gate has no waivers: a decision inside a macro, `assert(...)`, an `ALL_CAPS(...)` operand, or a merged assignment that is not provably the next use stays red until the code changes.
+ Pass `--config riskrated.toml --include 'src/**/*.ext'` to every `rr scan` you run by hand (section 4).
 
 Other platforms: `rr ci template` lists `gitlab`, `circleci`, `buildkite`, `azure`, `bitbucket`, `jenkins`, `codebuild` and `generic`. The exit status is the verdict, so the templates need no adapter code.
 
@@ -570,7 +571,7 @@ Messages are copied from runs against the quickstart unless noted.
 | `remote: Repository not found.` (pip 1) **Not observed here** | GitHub's privacy answer when a token cannot see a private repo: wrong owner, repo not selected, token expired, no Contents: read | Recreate the token (5.2) or give the machine token access. Check the 40-hex SHA exists |
 | `ValueError: ... cannot be a direct reference unless ... allow-direct-references` | Hatchling target, flag missing | Add `[tool.hatch.metadata] allow-direct-references = true` |
 | `verification: failed -- (summary line not found -- see raw output)` (1), or `layer 'verification': ... exited 1 and collected nothing usable` (2) | The suite could not start, most often `pytest` is missing from the `python` that `rr` uses (observed: `No module named pytest`) | Run `python -m pytest` with that same `python`. Install pytest there, or put the right interpreter first on `PATH`. Under `rr ci`: `.riskrated/ci/logs/gates.log`. For `rr trace run`: `.riskrated/evidence/<run>/logs/plain.log` |
-| `rr scan` prints `0 compound decisions in 0 files` (0) | Language not enabled (the next line names it), no analyzer (Go, C#, SQL), `--include` matched nothing, or `riskrated.toml` not loaded | `rr draft languages`, then `--languages`, `--config riskrated.toml`, `--include 'src/**/*.ext'` (section 4). Zero is not a clean result |
+| `rr scan` prints `0 compound decisions in 0 files` (0) | Language not enabled (the next line names it), no analyzer (Erlang, C#, SQL), `--include` matched nothing, or `riskrated.toml` not loaded | `rr draft languages`, then `--languages`, `--config riskrated.toml`, `--include 'src/**/*.ext'` (section 4). Zero is not a clean result |
 | `rr scan --check .` reports `[new-decision]` or `[parse-failure]` under `.riskrated/` after `rr trace run` (1) | `rr scan` does not skip `.riskrated/` or `target/` | `--include 'src/**/*.ext'` |
 | `rr ci gate` drift step: `no lockfile at .../src/riskrated.decisions.lock.json` (2) | `[ci.scan] root` is not the directory holding the lock | `root = "."` for a lock at the project root |
 
