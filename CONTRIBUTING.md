@@ -39,6 +39,9 @@ Language and standard-pack changes need the extras for that language (`--extra r
 ## What we expect
 
 * A change that alters what a gate or report says comes with a test that would fail without it.
+* If you change `docs/what-is-riskrated.md`, run `scripts/build_explainer_pdf.py` (needs `pandoc` and
+  `weasyprint`) and commit the regenerated `docs/what-is-riskrated.pdf` and its `.sha256` file in the
+  same commit. A test fails when the PDF is older than the markdown, and the release bundle ships it.
 * Docs say what was run. Anything not run is marked `[UNVERIFIED]`. Nothing claims compliance or
   certification; RiskRated reports evidence against checks you state.
 * New language analyzers, standards packs and tracers follow [docs/languages.md](docs/languages.md),

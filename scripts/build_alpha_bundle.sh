@@ -45,10 +45,14 @@ name="riskrated-alpha-$version-$os-$arch-py$pyver"
 bundle="$work/$name"
 mkdir -p "$bundle/wheelhouse"
 cp "$wheel" "$bundle/wheelhouse/"
+# The explainer PDF must match its markdown; rebuild with scripts/build_explainer_pdf.py if this fails.
+python3 scripts/build_explainer_pdf.py --check
 cp LICENSE NOTICE README.md "$bundle/"
 # Docs and the worked example, so the tester needs no repository. Plans and validation records stay out.
 mkdir -p "$bundle/docs"
-tar -C docs --exclude=plans --exclude=validation --exclude='*.pdf' -cf - . | tar -C "$bundle/docs" -xf -
+tar -C docs --exclude=plans --exclude=validation --exclude='*.pdf' --exclude='*.pdf.sha256' -cf - . \
+  | tar -C "$bundle/docs" -xf -
+cp docs/what-is-riskrated.pdf "$bundle/docs/"
 tar -C examples -cf - . | { mkdir -p "$bundle/examples"; tar -C "$bundle/examples" -xf -; }
 
 # Download dependency wheels with this interpreter's pip so the tags match the tester's machine.
