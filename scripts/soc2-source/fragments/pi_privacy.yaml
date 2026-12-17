@@ -1,0 +1,199 @@
+- id: PI1.1
+  disposition: judgment
+  title: Processing objectives and data definitions published
+  paraphrase: The organisation keeps good-quality information about what its processing is meant to achieve, what each data item means, and what its products promise, and shares it with those who rely on the service.
+  question: Are the data definitions and product specifications written down, current, and available to the people who use or depend on them?
+  look_for: ["data dictionary or schema documentation", "product or service specification", "published processing objectives"]
+  gap_signs: ["data fields with no written meaning", "specifications that differ from actual behaviour"]
+  reviewer_role: product owner
+  context: [security_policy]
+- id: PI1.2
+  disposition: judgment
+  title: Input completeness and accuracy controls
+  paraphrase: The organisation sets rules and procedures for data entering the system so that what arrives is complete and correct enough for the service to meet its aims.
+  question: Does the code check inputs for completeness and accuracy, and do tests show those checks reject bad data?
+  look_for: ["input validation code", "tests with malformed or missing input", "schema constraints"]
+  gap_signs: ["inputs accepted without checks", "validation present but untested"]
+  reviewer_role: software engineer
+  context: [validation_tests, guards_tested]
+- id: PI1.3
+  disposition: judgment
+  title: Processing controls produce intended results
+  paraphrase: The organisation sets rules and procedures for how the system processes data so that results match the stated aims of its products and reports.
+  question: Do tests and controls show that processing steps yield correct results and fail visibly when they do not?
+  look_for: ["tests of processing logic", "reconciliation or consistency checks", "error handling on processing failure"]
+  gap_signs: ["processing errors passing silently", "no tests on core calculations"]
+  reviewer_role: software engineer
+  context: [validation_tests, guards_tested]
+- id: PI1.4
+  disposition: judgment
+  title: Output delivered whole, correct and on schedule
+  paraphrase: The organisation has procedures to make results available to recipients in full, without error, and within the agreed time and format.
+  question: Do tests or monitoring show that outputs are delivered completely, accurately and on time to their specification?
+  look_for: ["output format tests", "delivery monitoring or alerts", "service level targets for delivery"]
+  gap_signs: ["no check that outputs are complete", "late or partial delivery goes unnoticed"]
+  reviewer_role: SRE
+  context: [validation_tests]
+- id: PI1.5
+  disposition: judgment
+  title: Stored data kept whole and correct
+  paraphrase: The organisation has procedures so that inputs, data being processed and outputs are stored without loss or corruption and in line with system specifications.
+  question: Is there evidence that stored data is complete and accurate, such as integrity tests and working backup restores?
+  look_for: ["storage integrity tests", "backup and restore records", "recovery documentation"]
+  gap_signs: ["no integrity checks on stored data", "restores never tried"]
+  reviewer_role: SRE
+  context: [validation_tests, recovery_docs]
+- id: P1.1
+  disposition: judgment
+  title: Privacy notice given and kept current
+  paraphrase: People whose data is held are told how the organisation handles personal information, and that notice is updated and communicated promptly when practices change.
+  question: Is there a current privacy notice that matches actual data handling, with a record of when it changed and how people were told?
+  look_for: ["published privacy notice", "notice version history", "change communication records"]
+  gap_signs: ["notice older than current data uses", "no record of notifying people of changes"]
+  reviewer_role: privacy lead
+  context: [privacy_docs]
+- id: P2.1
+  disposition: judgment
+  title: Choices and consent offered and recorded
+  paraphrase: People are told what choices they have about how their personal information is handled and the effect of each choice. Where required, explicit consent is obtained for the stated purpose only, and the basis for assumed consent is written down.
+  question: Are choices explained to data subjects and are consents, and the reasoning for implied consent, recorded?
+  look_for: ["consent screens or forms", "consent records with purpose", "documented basis for implied consent"]
+  gap_signs: ["consent not stored", "consent used for purposes beyond what was stated"]
+  reviewer_role: privacy lead
+  context: [privacy_docs]
+- id: P3.1
+  disposition: judgment
+  title: Collection matches privacy objectives
+  paraphrase: The organisation gathers only the personal information that fits its stated privacy aims.
+  question: Does the personal information actually collected match what the privacy objectives and notice say may be collected?
+  look_for: ["inventory of collected fields", "privacy objectives document", "data minimisation reviews"]
+  gap_signs: ["fields collected with no stated purpose", "collection differs from the notice"]
+  reviewer_role: privacy lead
+  context: [privacy_docs]
+- id: P3.2
+  disposition: judgment
+  title: Explicit consent sought before collecting
+  paraphrase: When explicit consent is needed, the organisation explains why and what happens if the person declines, and gets consent before collecting the data.
+  question: For data needing explicit consent, is consent requested with its consequences explained and captured before collection begins?
+  look_for: ["consent request wording", "timestamped consent records", "flow showing consent precedes collection"]
+  gap_signs: ["data collected before consent", "consequences of refusal not explained"]
+  reviewer_role: privacy lead
+  context: [privacy_docs]
+- id: P4.1
+  disposition: judgment
+  title: Use confined to stated purposes
+  paraphrase: The organisation uses personal information only for the purposes set out in its privacy objectives.
+  question: Is there evidence that personal data is used only for the stated purposes, such as purpose records and access limits?
+  look_for: ["purpose register per data set", "access rules tied to purpose", "reviews of new data uses"]
+  gap_signs: ["data reused for new purposes without review", "no record of intended purposes"]
+  reviewer_role: privacy lead
+  context: [privacy_docs]
+- id: P4.2
+  disposition: judgment
+  title: Retention follows privacy objectives
+  paraphrase: The organisation keeps personal information only as long as its privacy aims allow.
+  question: Is there a retention schedule for personal information, and does evidence show it is applied?
+  look_for: ["retention schedule", "automated expiry jobs", "records of retention reviews"]
+  gap_signs: ["no retention periods defined", "old personal data still held"]
+  reviewer_role: privacy lead
+  context: [privacy_docs]
+- id: P4.3
+  disposition: judgment
+  title: Personal data securely disposed
+  paraphrase: When personal information is no longer needed, the organisation destroys it in a way that prevents recovery.
+  question: Is there a disposal procedure for personal information, with records that deletion was carried out and covers backups?
+  look_for: ["disposal procedure", "deletion job logs", "media sanitisation records"]
+  gap_signs: ["deleted data remains in backups", "no proof that disposal happens"]
+  reviewer_role: security engineer
+  context: [privacy_docs]
+- id: P5.1
+  disposition: judgment
+  title: Data subject access to own information
+  paraphrase: Verified individuals can see their stored personal information and, on request, get a copy. If access is refused, they are told so and given the reason where required.
+  question: Is there a working way for authenticated people to view or obtain their data, with refusals explained?
+  look_for: ["access request procedure", "self-service export or request handling", "tests that users see only their own data", "refusal notice template"]
+  gap_signs: ["no identity check on requests", "requests unanswered or refusals unexplained"]
+  reviewer_role: privacy lead
+  context: [privacy_docs, access_control_tests]
+- id: P5.2
+  disposition: judgment
+  title: Correction requests handled and passed on
+  paraphrase: The organisation corrects or adds to personal information when individuals supply updates, and tells third parties where it has committed or must. Refused corrections are explained to the person.
+  question: Is there a process that applies correction requests, informs relevant third parties, and explains refusals?
+  look_for: ["correction request procedure", "request log with outcomes", "third-party notification records"]
+  gap_signs: ["corrections not propagated to recipients", "refusals given without reasons"]
+  reviewer_role: privacy lead
+  context: [privacy_docs]
+- id: P6.1
+  disposition: judgment
+  title: Third-party disclosure only with consent
+  paraphrase: Personal information goes to outside parties only after the person has explicitly agreed to that disclosure.
+  question: Is explicit consent recorded before personal data is shared with any third party?
+  look_for: ["list of third-party recipients", "consent records covering disclosure", "code gates sharing on consent"]
+  gap_signs: ["data shared without recorded consent", "recipients not covered by notice"]
+  reviewer_role: privacy lead
+  context: [privacy_docs]
+- id: P6.2
+  disposition: judgment
+  title: Authorised disclosures recorded
+  paraphrase: The organisation keeps a full, accurate and timely record of each approved disclosure of personal information.
+  question: Is there a retained log of authorised disclosures that can be checked for completeness?
+  look_for: ["disclosure log", "logging tests for sharing events", "retention settings for the log"]
+  gap_signs: ["sharing events not logged", "log gaps or short retention"]
+  reviewer_role: security engineer
+  context: [logging_tests, privacy_docs]
+- id: P6.3
+  disposition: judgment
+  title: Unauthorised disclosures and breaches recorded
+  paraphrase: The organisation keeps a full, accurate and timely record of disclosures of personal information that were found or reported to be unauthorised, including breaches.
+  question: Are detected or reported unauthorised disclosures logged and retained with enough detail to review?
+  look_for: ["breach register", "incident records", "detection logging tests"]
+  gap_signs: ["incidents handled without a record", "no way to detect disclosure"]
+  reviewer_role: security engineer
+  context: [incident_docs, logging_tests]
+- id: P6.4
+  disposition: out_of_scope
+  title: Vendor privacy commitments obtained and assessed
+  paraphrase: The organisation gets privacy commitments from vendors who can reach personal information, checks their compliance regularly and when needed, and acts on shortfalls.
+  reason: This concerns contracts and vendor management, which are not recorded in a code repository. A repository tool cannot show what vendors agreed or how they were assessed.
+- id: P6.5
+  disposition: out_of_scope
+  title: Vendor duty to report suspected disclosures
+  paraphrase: Vendors with access to personal information commit to tell the organisation about actual or suspected unauthorised disclosure, and the organisation handles those reports through its incident procedures.
+  reason: The commitments sit in contracts and the handling in incident processes run by people. A code-repository tool cannot see either.
+- id: P6.6
+  disposition: judgment
+  title: Breach notification to affected parties
+  paraphrase: The organisation tells affected individuals, regulators and others about breaches and incidents involving personal information.
+  question: Is there a documented notification procedure, and records showing it was followed or exercised?
+  look_for: ["breach notification procedure", "notice templates", "records or drills of past notifications"]
+  gap_signs: ["no defined notification deadlines", "regulators and individuals not covered"]
+  reviewer_role: compliance lead
+  context: [incident_docs]
+- id: P6.7
+  disposition: judgment
+  title: Accounting of held and disclosed data on request
+  paraphrase: On request, the organisation gives individuals an account of the personal information it holds about them and to whom it has been disclosed.
+  question: Can the organisation produce, for a verified individual, what it holds and what it has disclosed?
+  look_for: ["accounting request procedure", "export tooling covering held data and disclosures", "access tests for requesters"]
+  gap_signs: ["disclosure history not retrievable per person", "no identity check before releasing"]
+  reviewer_role: privacy lead
+  context: [privacy_docs, access_control_tests]
+- id: P7.1
+  disposition: judgment
+  title: Personal data kept accurate and relevant
+  paraphrase: The organisation gathers and maintains personal information that is correct, current, complete and relevant to its privacy aims.
+  question: Are there validation and update mechanisms that keep personal data accurate and current?
+  look_for: ["input validation for personal fields", "update or review routines", "tests of data quality rules"]
+  gap_signs: ["no validation on personal data", "stale records never reviewed"]
+  reviewer_role: privacy lead
+  context: [validation_tests]
+- id: P8.1
+  disposition: judgment
+  title: Privacy inquiries and complaints process
+  paraphrase: The organisation has a process to receive, handle, resolve and report back on privacy inquiries, complaints and disputes, checks compliance regularly, and fixes deficiencies promptly.
+  question: Is there a working inquiry and complaint process with records of resolutions and periodic compliance monitoring?
+  look_for: ["complaint handling procedure", "log of inquiries with outcomes", "compliance monitoring reports"]
+  gap_signs: ["no contact route for privacy questions", "complaints unresolved or untracked"]
+  reviewer_role: compliance lead
+  context: [privacy_docs]

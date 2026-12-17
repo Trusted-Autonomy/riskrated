@@ -17,9 +17,10 @@ Technical detail below.
 | `nist-ssdf` (NIST SP 800-218 v1.1) | 42 | 7 compiled, 30 judgment, 5 out of scope, 0 undisposed | unreviewed draft, 50 mappings UNVERIFIED |
 | `owasp-asvs` (ASVS 5.0.0; package `riskrated-owasp`, CC BY-SA 4.0) | 345 | 0 compiled, 345 judgment | unreviewed draft, 347 context mappings UNVERIFIED; written by an AI from the source, then checked by a script for ids, size and copied wording only |
 | `owasp-api-top10` (2023; package `riskrated-owasp`, CC BY-SA 4.0) | 10 | 1 compiled, 9 judgment | unreviewed draft, 15 mappings UNVERIFIED |
+| `soc2-tsc` (AICPA 2017 Trust Services Criteria, revised points of focus 2022; all 61 criteria) | 61 | 3 compiled, 46 judgment, 12 out of scope, 0 undisposed | unreviewed draft, 82 mappings UNVERIFIED; written by AI agents from the source, then checked by a script for ids, size and copied wording only; not reviewed by a SOC 2 practitioner. Mostly organisational, and a SOC 2 Type 2 report is about a period; see Non-claims in the pack |
 | `gdpr` (Regulation (EU) 2016/679, selected articles) | 54 | 9 compiled, 42 judgment, 3 out of scope, 0 undisposed | **proof of concept, untested beyond invented examples**; unreviewed draft, 43 mappings UNVERIFIED; clause ids checked against an unofficial transcription only, not EUR-Lex; not reviewed by a data protection officer or counsel |
 
-The `owasp-asvs` and `owasp-api-top10` counts come from `rr check standard` (2026-12-13). Both OWASP packs are kept: ASVS is the verification standard, the API Top 10 the risk list. The `owasp-api-top10` counts repeat the first chapter (`rr standard show`, 2026-11-22). The rest of this page is about `nist-ssdf`. Its compiled clauses: PO.1.2, PO.4.1, PO.4.2, PW.1.2, PW.7.2, PW.8.2, RV.1.2.
+The `owasp-asvs`, `owasp-api-top10` and `soc2-tsc` counts come from `rr check standard` (2026-12-17; the API Top 10 on 2026-12-13). Both OWASP packs are kept: ASVS is the verification standard, the API Top 10 the risk list. The `owasp-api-top10` counts repeat the first chapter (`rr standard show`, 2026-11-22). The rest of this page is about `nist-ssdf`. Its compiled clauses: PO.1.2, PO.4.1, PO.4.2, PW.1.2, PW.7.2, PW.8.2, RV.1.2.
 
 ## The loop
 
@@ -84,10 +85,9 @@ For SSDF a clause is a task id such as `PW.8.2`. Every clause has **exactly one*
 | ISO 26262 (automotive) | Paid text; depends on ASIL decomposition and a safety case; needs a safety practitioner |
 | IEC 62304 (medical device software) | Paid text; tied to ISO 14971 and device classification; invites a claim this tool must not make |
 | DO-178C (airborne software) | Paid text; certification-authority process, per-level coverage objectives; needs a DER-level reviewer |
-| SOC 2 trust criteria | Organisational controls over a period, evidenced by policies and records, not code |
 | PCI DSS | Controlled by a standards council with its own assessor model; mostly infrastructure |
 
-All cost money or are controlled, need a practitioner to review mappings, and would be mostly `judgment`.
+SOC 2 is done as `soc2-tsc` (above). The rest cost money or are controlled, need a practitioner to review mappings, and would be mostly `judgment`.
 
 ## Automotive (ISO 26262): what you can run today
 

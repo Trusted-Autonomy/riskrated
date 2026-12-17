@@ -122,7 +122,7 @@ None is built. `future` means no pack exists and no clause content is claimed an
 |---|---|---|
 | OWASP ASVS | **done as `owasp-asvs`** (5.0.0, tag `v5.0.0_release`, all 345 requirements, every one `judgment`), unreviewed draft, in the `riskrated-owasp` package (CC BY-SA 4.0), never in riskrated itself. Still needed: per-requirement review by an application-security practitioner |
 | NIST CSF | future | Decide how organisation-level outcomes map to code-level evidence; most clauses `judgment` or `out_of_scope`; practitioner review |
-| SOC 2 trust criteria | future | Licensed copy; an auditor to review which criteria are code-evidenced versus operating records; a way to represent a period of operation |
+| SOC 2 trust criteria | **done as `soc2-tsc`** (2017 criteria, 2022 points of focus; all 61 criteria: 3 compiled, 46 judgment, 12 out of scope), unreviewed draft, in riskrated itself. The AICPA text is copyrighted and free to download with an account, so the pack holds paraphrases and fingerprints only; built by `scripts/build_soc2_pack.py` from fragments in `scripts/soc2-source/`. Still needed: an auditor to review which criteria are code-evidenced versus operating records; a way to represent a period of operation (a Type 2 report), which a point-in-time tool does not show |
 | PCI DSS | future | Licensed copy; a qualified assessor to review mappings; decide how infrastructure requirements are represented |
 | ISO 27001 Annex A | future | Licensed ISO/IEC 27001 and 27002; an information-security auditor; most controls are organisational |
 | IEC 62304 + ISO 14971 | future | Licensed copies of both; a medical-device software practitioner; the owner's rule that riskrated is not for FDA submissions and never claims compliance stays in force |

@@ -58,13 +58,13 @@ Start with mode 1: the 15-minute quickstart in [usage-guide.md](usage-guide.md).
 | Coverage, trace, run-record, baseline and route gates; matrix and report | Built |
 | `rr ci`: pull request report and publish gate (GitHub first; templates for eight other pipelines). No model | Built; GitHub template not yet run on GitHub, other platforms untested **[UNVERIFIED]** |
 | Decision scan (MC/DC): Python, Rust, TypeScript, C, C++, Go, Java, Kotlin. Tracing: Python (reference), Rust (`cargo test`), TypeScript (`node --test`), C and C++ (source probes), Go (`go test`), Java and Kotlin (Maven or Gradle with JUnit 5); small fixtures only | Built |
-| Standards packs: NIST SSDF, GDPR (unreviewed drafts), and OWASP API Top 10 in the separate CC BY-SA package `riskrated-owasp` | Built |
+| Standards packs: NIST SSDF, SOC 2 trust criteria, GDPR (unreviewed drafts), and OWASP ASVS and API Top 10 in the separate CC BY-SA package `riskrated-owasp` | Built |
 | Personal-data checks and the `gdpr` pack | **Proof of concept, untested beyond invented examples** (see the personal-data chapter) |
 | `rr draft` (a model proposes draft rows), data map | Built; `rr draft` needs a Claude login or API key |
 | `rr review` (advisory) | Built, but needs a model service you run yourself; none ships |
 | Drafting extras: an accept command with an override log, local models, a pull request reviewer, multi-repo, an automotive profile | Not built |
 | `rr discover`, `rr llm`, waivers | Not built |
-| Other standards (SOC 2, ISO 26262, DO-178C and more) and other privacy laws | Not built |
+| Other standards (ISO 26262, DO-178C and more) and other privacy laws | Not built |
 
 
 ## Use it to improve your tests
@@ -107,7 +107,9 @@ riskrated gathers evidence. It does not assess compliance.
 | Pack | Clauses | Disposition | Status |
 |---|---|---|---|
 | NIST SSDF 1.1 (SP 800-218) | 42 | 7 compiled, 30 judgment, 5 out of scope | unreviewed draft, 50 mappings UNVERIFIED |
+| OWASP ASVS 5.0.0 | 345 | 345 judgment | unreviewed draft, written by AI, 347 context mappings UNVERIFIED |
 | OWASP API Security Top 10 (2023) | 10 | 1 compiled, 9 judgment | unreviewed draft, 15 mappings UNVERIFIED |
+| SOC 2 Trust Services Criteria (AICPA 2017, points of focus 2022) | 61 | 3 compiled, 46 judgment, 12 out of scope | unreviewed draft, written by AI, 82 mappings UNVERIFIED; most criteria are organisational, and a Type 2 report covers a period, which riskrated does not show; not affiliated with or endorsed by the AICPA |
 | GDPR, Regulation (EU) 2016/679, selected articles | 54 | 9 compiled, 42 judgment, 3 out of scope | unreviewed draft, 43 mappings UNVERIFIED; not reviewed by a data protection officer or counsel |
 
 Counts from `rr standard show gdpr` (or another pack id; the id is required): NIST SSDF and OWASP 2026-11-22, `gdpr` 2026-12-01 (VERIFIED). The `gdpr` clause ids were compared with an unofficial transcription only, not the official text.
@@ -118,13 +120,13 @@ Counts from `rr standard show gdpr` (or another pack id; the id is required): NI
 
 An undisposed clause fails the pack check. Packs store a paraphrase and a fingerprint of the official wording, never the copyrighted text.
 
-**Planned, not built:** NIST CSF, SOC 2, PCI DSS, ISO 27001 Annex A, IEC 62304 with ISO 14971, ISO 26262, DO-178C, SOX ITGC, and other privacy laws (UK GDPR, CCPA/CPRA, LGPD). Each needs a licensed text where paid and a practitioner to review every mapping. Adding one is data (YAML), not engine code.
+**Planned, not built:** NIST CSF, PCI DSS, ISO 27001 Annex A, IEC 62304 with ISO 14971, ISO 26262, DO-178C, SOX ITGC, and other privacy laws (UK GDPR, CCPA/CPRA, LGPD). Each needs a licensed text where paid and a practitioner to review every mapping. Adding one is data (YAML), not engine code.
 
 A pass is evidence against a check, not compliance, and coverage shows that the register and tests agree, not that the register is complete. No tool-qualification claim is made.
 
 ### What you can honestly tell an auditor or a questionnaire
 
-riskrated lists tests that exist and ran, and which risk each one is cited for. It does not show that a control works, that a test is good, or that the register is complete. No SOC 2, ISO 27001, PCI DSS or HIPAA pack exists; only NIST SSDF, OWASP API Top 10 and GDPR packs ship, and all three are unreviewed drafts. You can say "a tool re-checks on every change that each risk we rated high cites a test that exists and passed". You cannot say "we comply with" any standard on this tool's word.
+riskrated lists tests that exist and ran, and which risk each one is cited for. It does not show that a control works, that a test is good, or that the register is complete. No ISO 27001, PCI DSS or HIPAA pack exists; only NIST SSDF, SOC 2, OWASP ASVS, OWASP API Top 10 and GDPR packs ship, and all are unreviewed drafts. Having a SOC 2 pack is not having a SOC 2 report: only a licensed CPA firm issues one. You can say "a tool re-checks on every change that each risk we rated high cites a test that exists and passed". You cannot say "we comply with" any standard on this tool's word.
 
 Read the generated documents with these limits in mind:
 

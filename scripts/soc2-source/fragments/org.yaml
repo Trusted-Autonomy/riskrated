@@ -1,0 +1,197 @@
+- id: CC1.1
+  disposition: out_of_scope
+  title: Integrity and ethical conduct
+  paraphrase: The organisation shows, through its leaders' words and actions, that honesty and ethical behaviour are expected of everyone.
+  reason: This is about culture, conduct standards and how leaders behave. A code repository holds no reliable record of it.
+- id: CC1.2
+  disposition: out_of_scope
+  title: Independent board oversight of control
+  paraphrase: The governing body is independent of day-to-day management and oversees how internal control is designed and how well it performs.
+  reason: Board independence and oversight are governance matters recorded in minutes and charters, not in a code repository.
+- id: CC1.3
+  disposition: out_of_scope
+  title: Structures, reporting lines and authority
+  paraphrase: Management, with the board watching, sets up the organisational structure, reporting lines and the authority and responsibility needed to meet objectives.
+  reason: Organisation charts and delegated authority are about people and governance, which a code repository tool cannot assess.
+- id: CC1.4
+  disposition: out_of_scope
+  title: Hiring and developing competent staff
+  paraphrase: The organisation works to attract, train and keep people with the skills its objectives need.
+  reason: Hiring, training and retention are people processes held in HR records, not in a code repository.
+- id: CC1.5
+  disposition: out_of_scope
+  title: Accountability for control duties
+  paraphrase: People are answerable for the control duties they hold, with expectations, incentives and consequences that support this.
+  reason: Accountability depends on roles, performance management and sanctions, which are people matters outside a code repository.
+- id: CC2.1
+  disposition: judgment
+  title: Quality information supports internal control
+  paraphrase: The organisation gets or produces relevant, reliable information and uses it so that its controls can work.
+  question: Can the reviewer open evidence that the system produces logs, alerts or metrics, and that these feed the checks on its controls?
+  look_for:
+    - monitoring or alerting configuration
+    - log and audit event definitions
+    - tests of what is logged
+    - dashboards or reports used in control reviews
+  gap_signs:
+    - no monitoring or alerting configuration
+    - logs exist but nothing reads them
+    - no test covers what gets logged
+  reviewer_role: SRE
+  context:
+    - monitoring_config
+    - logging_tests
+- id: CC2.2
+  disposition: out_of_scope
+  title: Internal communication of control duties
+  paraphrase: The organisation tells its own people what the objectives are and what each person must do for internal control.
+  reason: Internal communication happens through training, meetings and messages, and a code repository holds little trace of it.
+- id: CC2.3
+  disposition: out_of_scope
+  title: Communication with outside parties on control
+  paraphrase: The organisation tells customers, partners, regulators and others about matters that affect its internal control, and listens to them.
+  reason: Communication with external parties is a contractual, support and legal activity, not something visible in a code repository.
+- id: CC3.1
+  disposition: judgment
+  title: Objectives clear enough to assess risk
+  paraphrase: The organisation states its objectives precisely enough that the risks to them can be found and judged.
+  question: Is there a written statement of security or service objectives specific enough that a reviewer can tell what a risk to it would be?
+  look_for:
+    - security policy or threat model
+    - stated service or security objectives
+    - scope statement for the system
+  gap_signs:
+    - objectives are missing or only generic
+    - threat model does not name what is being protected
+  reviewer_role: security engineer
+  context:
+    - security_policy
+- id: CC3.2
+  disposition: compiled
+  title: Finding and analysing risks
+  paraphrase: The organisation identifies risks to its objectives across the whole entity and analyses them to decide how to manage each.
+  automated_scope: riskrated loads the risk register and shows whether its rows are rated, so it records the risks identified and analysed for the code the register covers.
+  human_review: A person decides whether the register covers the whole entity rather than one codebase, whether the ratings are sound, and whether the analysis drives decisions about handling each risk.
+- id: CC3.3
+  disposition: judgment
+  title: Fraud considered in risk assessment
+  paraphrase: When assessing risks, the organisation thinks about how fraud, misuse or abuse by insiders or outsiders could stop it meeting its objectives.
+  question: Does the risk assessment or threat model record fraud or abuse scenarios, with who could carry them out and what would stop them?
+  look_for:
+    - threat model with abuse scenarios
+    - risk register entries about fraud or misuse
+    - security policy section on insider risk
+  gap_signs:
+    - risk assessment lists only accidental failures
+    - fraud scenarios named but with no mitigation
+  reviewer_role: security engineer
+  context:
+    - security_policy
+- id: CC3.4
+  disposition: judgment
+  title: Assessing changes that affect controls
+  paraphrase: The organisation notices changes that could materially affect its controls, such as new systems, services or staff roles, and assesses their effect.
+  question: Is there evidence that changes with a possible effect on controls are flagged and assessed before they ship?
+  look_for:
+    - code owners or pull request template with a risk prompt
+    - CI checks that run on changes to sensitive areas
+    - records of change impact reviews
+  gap_signs:
+    - changes merge with no review or template
+    - no step checks whether a change touches controls
+  reviewer_role: security engineer
+  context:
+    - change_review_files
+    - ci_config
+- id: CC4.1
+  disposition: compiled
+  title: Ongoing evaluation of controls
+  paraphrase: The organisation chooses and carries out continuing or separate checks of whether its controls are in place and working.
+  automated_scope: riskrated shows whether a well-formed run record exists that names the current register and config, and whether the control baseline still matches the live gate settings.
+  human_review: A person decides whether these runs amount to evaluation of internal control as a whole, how often they happen, and whether they cover controls outside riskrated.
+- id: CC4.2
+  disposition: out_of_scope
+  title: Reporting control deficiencies
+  paraphrase: Weaknesses in controls are evaluated and passed promptly to those who must fix them, and to senior management and the board where fitting.
+  reason: Escalation of deficiencies to leaders and the board is a governance and management activity, recorded outside a code repository.
+- id: CC5.1
+  disposition: judgment
+  title: Controls chosen to reduce risk
+  paraphrase: The organisation picks and builds control activities that bring risks to its objectives down to an acceptable level.
+  question: Can the reviewer trace from identified risks to specific controls, and see that those controls are exercised by tests?
+  look_for:
+    - security policy listing controls
+    - risk register rows linked to controls
+    - tests that exercise the control checks in code
+  gap_signs:
+    - risks listed with no matching control
+    - control checks in code that no test reaches
+  reviewer_role: security engineer
+  context:
+    - security_policy
+    - guards_tested
+- id: CC5.2
+  disposition: judgment
+  title: General controls over technology
+  paraphrase: The organisation also selects and builds general controls over its technology, such as for infrastructure, build and release, to support its objectives.
+  question: Do the pipeline and infrastructure definitions show general technology controls, such as automated builds, tests and declared infrastructure?
+  look_for:
+    - CI or pipeline definitions with test steps
+    - infrastructure-as-code files
+    - documented release steps
+  gap_signs:
+    - builds or releases are manual and undocumented
+    - infrastructure is changed by hand with no declared source
+  reviewer_role: SRE
+  context:
+    - ci_config
+    - iac_files
+- id: CC5.3
+  disposition: judgment
+  title: Controls rolled out through policy and procedure
+  paraphrase: Controls are put into practice through policies that say what is expected and procedures that turn those policies into action.
+  question: Are there written policies, and procedures matching them, that a reviewer can open and compare with what the team does?
+  look_for:
+    - security policy document
+    - step-by-step procedures or runbooks
+    - evidence of policy review or approval
+  gap_signs:
+    - policy exists with no procedure behind it
+    - procedures contradict the policy
+    - policy has no owner or review date
+  reviewer_role: compliance lead
+  context:
+    - security_policy
+- id: CC9.1
+  disposition: judgment
+  title: Reducing risk of business disruption
+  paraphrase: The organisation identifies, picks and builds activities that lessen the risks from events that could disrupt its business.
+  question: Is there a written plan for backup, recovery or continuity, with evidence it has been tested or exercised?
+  look_for:
+    - backup and recovery documents
+    - continuity plan
+    - records of a restore or recovery test
+  gap_signs:
+    - no recovery or continuity document
+    - plan has never been exercised
+    - backups exist with no restore check
+  reviewer_role: SRE
+  context:
+    - recovery_docs
+- id: CC9.2
+  disposition: judgment
+  title: Managing vendor and partner risk
+  paraphrase: The organisation assesses and manages the risks that come from the vendors and business partners it relies on.
+  question: For the third-party components the project depends on, can the reviewer see an inventory and evidence that their risk is checked?
+  look_for:
+    - dependency manifests and lock files
+    - software bill of materials
+    - records of dependency or vendor reviews
+  gap_signs:
+    - dependencies unpinned or with no lock file
+    - no inventory of third-party components
+    - no review of dependency risk
+  reviewer_role: security engineer
+  context:
+    - dependency_manifests
+    - sbom

@@ -1,0 +1,80 @@
+name: Release
+
+# Runs when a version tag such as v0.1.0a1 is pushed. One-time setup (two PyPI pending publishers and the
+# `pypi` environment) and the steps are in RELEASING.md. Publishes riskrated-owasp first, because
+# `pip install "riskrated[owasp]"` needs it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Tag must equal both package versions
+        run: |
+          core="$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2)"
+          owasp="$(grep -m1 '^version' packages/riskrated-owasp/pyproject.toml | cut -d'"' -f2)"
+          echo "tag=${GITHUB_REF_NAME} riskrated=${core} riskrated-owasp=${owasp}"
+          test "v${core}" = "${GITHUB_REF_NAME}"
+          test "${owasp}" = "${core}"
+      - name: Build both distributions
+        run: |
+          uv build --out-dir dist/riskrated
+          uv build packages/riskrated-owasp --out-dir dist/riskrated-owasp
+      - name: Check the metadata
+        run: uvx twine check dist/*/*
+      - name: The core sdist must not carry the CC BY-SA package
+        run: |
+          if tar tzf dist/riskrated/riskrated-*.tar.gz | grep -q 'riskrated_owasp\|packages/riskrated-owasp'; then
+            echo "riskrated's sdist contains the OWASP package" >&2; exit 1
+          fi
+      - name: Install both wheels into a clean environment and list the packs
+        run: |
+          uv venv /tmp/smoke
+          uv pip install --python /tmp/smoke/bin/python dist/riskrated/*.whl dist/riskrated-owasp/*.whl
+          /tmp/smoke/bin/rr standard list | tee /tmp/packs.txt
+          for pack in nist-ssdf soc2-tsc gdpr owasp-asvs owasp-api-top10; do grep -q "^${pack} " /tmp/packs.txt; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-riskrated
+          path: dist/riskrated
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-riskrated-owasp
+          path: dist/riskrated-owasp
+
+  publish-riskrated-owasp:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # PyPI trusted publishing; no API token is stored
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-riskrated-owasp
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+
+  publish-riskrated:
+    needs: publish-riskrated-owasp
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-riskrated
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist

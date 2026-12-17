@@ -1,0 +1,272 @@
+- id: CC6.1
+  disposition: judgment
+  title: Technical barriers around protected assets
+  paraphrase: The organisation builds access-restricting technology into its systems and architecture so that protected information is shielded from attack and misuse.
+  question: Can a reviewer open evidence that protected data sits behind enforced authentication, authorisation and encryption layers?
+  look_for:
+    - authentication and session handling code with tests
+    - encryption of data at rest and in transit
+    - network and access settings declared as code
+    - architecture notes naming protected assets
+  gap_signs:
+    - protected data reachable without authentication
+    - secrets or keys stored in plain text in the repository
+    - no tests for login or permission checks
+  reviewer_role: security engineer
+  context: [auth_tests, access_control_tests, crypto_tests, iac_files]
+- id: CC6.2
+  disposition: judgment
+  title: Vetting users before credentials are issued
+  paraphrase: People, inside or outside the organisation, are registered and approved before they receive credentials, and those credentials are withdrawn once access is no longer justified.
+  question: Does the account lifecycle code or procedure show approval before a credential is created and revocation when access ends?
+  look_for:
+    - sign-up or provisioning flow requiring approval
+    - deprovisioning or credential revocation code
+    - tests for disabled or removed accounts
+    - access review or leaver records
+  gap_signs:
+    - accounts created with no approval step
+    - credentials that stay valid after a user is removed
+    - no record of who holds access
+  reviewer_role: security engineer
+  context: [auth_tests, access_control_tests]
+- id: CC6.3
+  disposition: judgment
+  title: Role-based grant, change and removal of access
+  paraphrase: Access to data, software and functions is given, altered and taken away according to a person's role or the system design, following least privilege and keeping duties separate.
+  question: Do role definitions and permission checks show that access is limited to what each role needs, with sensitive duties split between roles?
+  look_for:
+    - role and permission definitions
+    - authorisation checks on routes and objects
+    - tests that a lower role is refused
+    - records of access changes
+  gap_signs:
+    - a single all-powerful role used for routine work
+    - permissions never reviewed after role changes
+    - one person able to request and approve the same action
+  reviewer_role: security engineer
+  context: [access_control_tests]
+- id: CC6.4
+  disposition: out_of_scope
+  title: Physical entry to facilities and media
+  paraphrase: Entry to buildings, data centres and storage of backup media is limited to authorised personnel.
+  reason: Physical access to premises and media is controlled by building security, badges and site procedures. None of that is recorded in a code repository.
+- id: CC6.5
+  disposition: out_of_scope
+  title: Retiring physical assets safely
+  paraphrase: Protections on physical equipment are lifted only after the data and software on it can no longer be read or recovered, or is no longer needed.
+  reason: Wiping, destroying and handing over hardware happens outside the codebase and leaves records in asset registers and vendor certificates, not in a repository.
+- id: CC6.6
+  disposition: judgment
+  title: Defences against outside threats
+  paraphrase: The organisation puts technical measures in place to protect the system from attackers and traffic that originate beyond its boundary.
+  question: Does the evidence show that the system's external entry points are restricted, filtered and validated?
+  look_for:
+    - firewall, security group or ingress rules declared as code
+    - rate limiting and input validation on public endpoints
+    - tests of rejected malformed input
+    - boundary diagram of exposed services
+  gap_signs:
+    - services exposed to the internet without need
+    - public endpoints that accept unvalidated input
+    - no description of what is reachable from outside
+  reviewer_role: security engineer
+  context: [iac_files, validation_tests]
+- id: CC6.7
+  disposition: judgment
+  title: Controlling and protecting data in motion
+  paraphrase: Only authorised people and processes may send, move or remove information, and the information is protected while it is transferred.
+  question: Can a reviewer see that data leaving or crossing the system is encrypted and limited to authorised parties?
+  look_for:
+    - TLS enforced for external and internal connections
+    - encryption of exports, backups and transfers
+    - controls on bulk export or download
+    - logs of data transfers
+  gap_signs:
+    - plain-text protocols carrying sensitive data
+    - export features open to any user
+    - transfers that leave no trace
+  reviewer_role: security engineer
+  context: [crypto_tests, logging_tests]
+- id: CC6.8
+  disposition: judgment
+  title: Stopping unapproved or malicious code
+  paraphrase: Controls exist to keep unauthorised or harmful software out of the system, or to spot it and respond when it appears.
+  question: Do the build and dependency practices show that only reviewed, scanned software reaches production?
+  look_for:
+    - pinned dependencies in lock files
+    - dependency or malware scanning in the pipeline
+    - signed or verified build artefacts
+    - restrictions on who can install software
+  gap_signs:
+    - unpinned dependencies pulled at deploy time
+    - no scanning of third-party packages
+    - production changes made by hand outside the pipeline
+  reviewer_role: security engineer
+  context: [dependency_manifests, sbom, ci_config]
+- id: CC7.1
+  disposition: judgment
+  title: Spotting new weaknesses in the system
+  paraphrase: The organisation watches for configuration changes that open new weaknesses and for exposure to vulnerabilities that become publicly known after release.
+  question: Is there evidence of regular scanning or drift checks that find insecure changes and newly disclosed vulnerabilities, with results acted on?
+  look_for:
+    - vulnerability scan reports or scheduled scan jobs
+    - dependency alerts and their resolution
+    - configuration drift or policy checks on infrastructure code
+    - inventory of components in use
+  gap_signs:
+    - scans run once and never repeated
+    - known vulnerabilities left open without a decision
+    - no inventory of what software is deployed
+  reviewer_role: security engineer
+  context: [dependency_manifests, sbom, iac_files, ci_config]
+- id: CC7.2
+  disposition: judgment
+  title: Watching systems for abnormal behaviour
+  paraphrase: Systems and their components are monitored for unusual activity that could come from attacks, disasters or faults, and unusual activity is examined to decide whether it is a security event.
+  question: Does the evidence show alerts being raised on abnormal activity and someone triaging them?
+  look_for:
+    - alerting rules and dashboards
+    - log collection from key components
+    - alert triage records or tickets
+    - tests that security-relevant events are logged
+  gap_signs:
+    - logs kept but never reviewed
+    - alerts with no owner
+    - key components producing no logs
+  reviewer_role: SRE
+  context: [monitoring_config, logging_tests]
+- id: CC7.3
+  disposition: judgment
+  title: Judging whether events are incidents
+  paraphrase: Security events are assessed to decide whether they have caused, or could cause, a failure to meet objectives, and action is taken if so.
+  question: Can a reviewer open records showing how events were assessed and classified as incidents or not?
+  look_for:
+    - event triage and classification procedure
+    - tickets or logs of assessed events
+    - severity criteria
+    - audit logging that supports investigation
+  gap_signs:
+    - no defined threshold for an incident
+    - events closed without a recorded assessment
+    - logs too thin to reconstruct what happened
+  reviewer_role: security engineer
+  context: [incident_docs, logging_tests]
+- id: CC7.4
+  disposition: judgment
+  title: Running the incident response programme
+  paraphrase: When an incident is identified, the organisation follows a defined response programme to understand it, contain it, fix it and tell the right people.
+  question: Is there a written response plan with named roles, and does at least one past incident record show it was followed?
+  look_for:
+    - incident response plan or runbooks
+    - roles and escalation contacts
+    - post-incident reviews
+    - notification templates for affected parties
+  gap_signs:
+    - plan exists but was never exercised
+    - no owner for incident coordination
+    - incidents closed without a review
+  reviewer_role: security engineer
+  context: [incident_docs]
+- id: CC7.5
+  disposition: judgment
+  title: Recovering after a security incident
+  paraphrase: The organisation defines and carries out the work needed to restore normal operation after an incident and to reduce the chance of a repeat.
+  question: Do incident records and recovery procedures show restoration steps and follow-up fixes were planned and completed?
+  look_for:
+    - recovery steps in runbooks
+    - post-incident action items with owners
+    - records of restored systems or data
+    - lessons fed into changes
+  gap_signs:
+    - action items never closed
+    - no procedure for restoring from a compromise
+    - same incident recurring
+  reviewer_role: SRE
+  context: [incident_docs, recovery_docs]
+- id: CC8.1
+  disposition: compiled
+  title: Controlled changes to systems and code
+  paraphrase: Every change to servers, data, code or working procedures is requested, planned, built, tested, signed off and released under control.
+  automated_scope: riskrated reports whether a coverage gate, evidence layers and scoring model are configured, and whether every rated risk row cites evidence in each layer. It also shows whether the decisions lock and the control baseline match the current code and gate settings.
+  human_review: No collector sees who authorised or approved a change, and none sees any infrastructure change. A person must confirm that changes were requested, reviewed and approved by the right people, and that deployments follow that approval.
+- id: A1.1
+  disposition: judgment
+  title: Managing capacity and demand
+  paraphrase: The organisation tracks how much processing capacity it has and uses, and plans so that it can add capacity when demand grows.
+  question: Is there evidence that usage is measured against capacity and that growth leads to planned increases?
+  look_for:
+    - capacity dashboards or utilisation metrics
+    - alerts on resource thresholds
+    - scaling configuration
+    - capacity planning notes or forecasts
+  gap_signs:
+    - outages caused by resource exhaustion
+    - no usage metrics for key components
+    - scaling done only after failure
+  reviewer_role: SRE
+  context: [monitoring_config, iac_files]
+- id: A1.2
+  disposition: judgment
+  title: Environmental safeguards, backups and recovery capacity
+  paraphrase: The organisation operates safeguards for its facilities and equipment, backup routines for data, and standby recovery systems, and keeps watch over all three.
+  question: Do backup jobs and recovery infrastructure exist, run on a schedule and have monitored results?
+  look_for:
+    - backup schedules and success logs
+    - redundant or standby infrastructure as code
+    - provider documentation on environmental protections
+    - alerts on failed backups
+  gap_signs:
+    - backups never checked for success
+    - single point of failure with no standby
+    - backups stored alongside the live data
+  reviewer_role: SRE
+  context: [recovery_docs, iac_files]
+- id: A1.3
+  disposition: judgment
+  title: Exercising recovery plans
+  paraphrase: Procedures for restoring the system are tried out, not just written down.
+  question: Is there a dated record of a recovery exercise or restore test with its outcome?
+  look_for:
+    - restore test reports
+    - disaster recovery exercise records
+    - issues found and fixed after tests
+    - recovery time and data-loss targets compared with results
+  gap_signs:
+    - recovery plan never tested
+    - test results with no follow-up
+    - plan out of date with the current system
+  reviewer_role: SRE
+  context: [recovery_docs]
+- id: C1.1
+  disposition: judgment
+  title: Knowing and keeping confidential information
+  paraphrase: The organisation works out which information is confidential and looks after it for as long as it is needed.
+  question: Is there a record that classifies confidential information and sets how long it is kept?
+  look_for:
+    - data classification scheme
+    - inventory of confidential data stores
+    - retention schedule
+    - handling rules for each class
+  gap_signs:
+    - no list of what counts as confidential
+    - confidential data mixed with public data
+    - retention periods undefined
+  reviewer_role: compliance lead
+  context: [security_policy, privacy_docs]
+- id: C1.2
+  disposition: judgment
+  title: Deleting confidential information
+  paraphrase: Confidential information is destroyed when it is no longer needed, in line with the organisation's confidentiality commitments.
+  question: Is there evidence that confidential data is deleted at the end of its retention period?
+  look_for:
+    - deletion or purge jobs and their logs
+    - retention policy with deletion rules
+    - customer data removal procedure
+    - confirmation of deletion from processors
+  gap_signs:
+    - data kept indefinitely
+    - deletion requested but not carried out
+    - copies in backups never expired
+  reviewer_role: privacy lead
+  context: [privacy_docs]

@@ -50,8 +50,8 @@ One shared set of skipped folders with defaults (VCS, virtualenvs, dependency an
 Done: a public or unknown-visibility definition with no callers is flagged `unwired_public` and goes to `needs-human`; only a private one can still be `likely-dead-code`. Not re-measured on the 845-draft data `[UNVERIFIED]`. Not done: a duplicate rule that uses `same_risk_as` plus a lexical twin, evaluated on data not used to tune it.
 
 ### v0.0.0.10 — SOC 2 standards pack (draft)
-<!-- status: pending -->
-A pack under `standards/packs/` for the SOC 2 trust criteria that code and CI can evidence (logical access, change management, monitoring and logging, availability, confidentiality, processing integrity), paraphrased, each clause `compiled`, `judgment` or `out_of_scope`. Needs a licensed copy of the criteria and an auditor to review before anyone relies on it (docs/adding-a-standard.md).
+<!-- status: done -->
+Done 2026-12-17. `soc2-tsc` in riskrated (Apache-2.0 core): all 61 criteria of the AICPA 2017 Trust Services Criteria with the 2022 points of focus (CC1 to CC9, A1, C1, PI1, P1 to P8): 3 `compiled` (CC3.2, CC4.1, CC8.1; partial evidence only), 46 `judgment` with rubrics and unverified context mappings, 12 `out_of_scope` with the approver `PENDING`. The criteria are AICPA-copyrighted and not under a Creative Commons licence, so the pack stores paraphrases and letters-only fingerprints, no source text (the maintainers' reading, not legal advice). Built by `scripts/build_soc2_pack.py` from fragments in `scripts/soc2-source/fragments`; fragments written by AI agents, checked by script for ids, size and six-word overlap, and read once for meaning. Ordering note: ASVS was done first, so the open question of which came first is moot. Not done: review by a SOC 2 practitioner; any way to show operation over a period (a Type 2 report), which this point-in-time tool cannot do.
 
 ### v0.0.0.11 — Human practitioner review
 <!-- status: pending -->

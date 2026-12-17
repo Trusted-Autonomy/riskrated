@@ -1,9 +1,10 @@
 RiskRated
 Copyright 2026 Michael Hunley
 
-The packaged standards packs (NIST SSDF, GDPR) paraphrase their sources. They
+The packaged standards packs (NIST SSDF, SOC 2 trust criteria, GDPR) paraphrase their sources. They
 contain no reproduced source text, only a paraphrase and a letters-only
-fingerprint of each source statement.
+fingerprint of each source statement. The SOC 2 criteria are copyrighted by the
+AICPA, which is not affiliated with riskrated and does not endorse it.
 
 The OWASP packs are not part of this package. They are an adaptation of OWASP
 content under CC BY-SA 4.0 and live in the separate `riskrated-owasp`

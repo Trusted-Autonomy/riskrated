@@ -421,7 +421,7 @@ marked `compiled` (a riskrated check gives partial evidence), `judgment` (a pers
 `out_of_scope`. The packs are unreviewed drafts (details: [standards-and-choices.md](standards-and-choices.md)). The OWASP packs (`owasp-asvs`, `owasp-api-top10`) are a separate package under a different licence (CC BY-SA 4.0): `pip install "riskrated[owasp]"`.
 
 ```
-rr standard list                              # shipped: nist-ssdf, gdpr; plus owasp-asvs and owasp-api-top10 once riskrated-owasp is installed
+rr standard list                              # shipped: nist-ssdf, soc2-tsc, gdpr; plus owasp-asvs and owasp-api-top10 once riskrated-owasp is installed
 rr standard show nist-ssdf                    # one pack, clause by clause
 rr plan recommend --standard nist-ssdf        # writes riskrated.plan.yaml
 rr plan check ; rr plan apply                 # after you edit the plan: stubs and proposed register rows
