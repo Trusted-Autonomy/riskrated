@@ -11,13 +11,15 @@ from riskrated.cli import main as rr_main
 from riskrated.standards.check import check_standard
 from riskrated.standards.collector_specs import COLLECTOR_SPECS
 from riskrated.standards.loader import CONSTITUTION_FILE, load_pack
-from riskrated.standards.registry import resolve_pack_dir, shipped_pack_ids
+from riskrated.standards.registry import installed_packs, resolve_pack_dir, shipped_pack_ids
 
 IDS = [f"API{n}:2023" for n in range(1, 11)]
 
 
-def test_the_pack_is_shipped_next_to_the_ssdf_pack_and_passes() -> None:
-    assert {"nist-ssdf", "owasp-api-top10"} <= set(shipped_pack_ids())
+def test_the_pack_comes_from_the_separate_riskrated_owasp_package_and_passes() -> None:
+    # CC BY-SA content must not be inside riskrated's Apache-2.0 wheel
+    assert "owasp-api-top10" not in shipped_pack_ids()
+    assert "riskrated_owasp" in str(installed_packs()["owasp-api-top10"])
     verdict = check_standard(resolve_pack_dir("owasp-api-top10"))
     assert verdict.passed, verdict.problems
 

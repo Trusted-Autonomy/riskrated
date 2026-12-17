@@ -109,6 +109,16 @@ def parse(table: str) -> Any:
     return parse_review_settings(tomllib.loads(table))
 
 
+def test_the_backend_defaults_to_decider_and_never_to_the_canned_fixture() -> None:
+    s = parse('[review]\nmodel_label = "x"\n')
+    assert s.backend == "decider" and s.url == "http://127.0.0.1:8700"
+
+
+def test_a_serve_script_without_a_backend_is_refused_not_guessed() -> None:
+    with pytest.raises(ConfigError, match="only to"):
+        parse('[review]\nserve_script = "/opt/serve.sh"\n')
+
+
 def test_typedask_is_a_backend_with_a_default_model_and_no_script() -> None:
     s = parse('[review]\nbackend = "typedask"\n')
     assert s.backend == "typedask" and s.serve_script is None and s.startup_timeout_seconds == 60

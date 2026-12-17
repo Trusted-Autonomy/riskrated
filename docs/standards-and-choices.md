@@ -15,7 +15,7 @@ Technical detail below.
 | Pack | Clauses | Disposition | Status |
 |---|---|---|---|
 | `nist-ssdf` (NIST SP 800-218 v1.1) | 42 | 7 compiled, 30 judgment, 5 out of scope, 0 undisposed | unreviewed draft, 50 mappings UNVERIFIED |
-| `owasp-api-top10` (2023) | 10 | 1 compiled, 9 judgment | unreviewed draft, 15 mappings UNVERIFIED |
+| `owasp-api-top10` (2023; package `riskrated-owasp`, CC BY-SA 4.0) | 10 | 1 compiled, 9 judgment | unreviewed draft, 15 mappings UNVERIFIED |
 | `gdpr` (Regulation (EU) 2016/679, selected articles) | 54 | 9 compiled, 42 judgment, 3 out of scope, 0 undisposed | **proof of concept, untested beyond invented examples**; unreviewed draft, 43 mappings UNVERIFIED; clause ids checked against an unofficial transcription only, not EUR-Lex; not reviewed by a data protection officer or counsel |
 
 The `owasp-api-top10` counts repeat the first chapter (`rr standard show`, 2026-11-22). The rest of this page is about `nist-ssdf`. Its compiled clauses: PO.1.2, PO.4.1, PO.4.2, PW.1.2, PW.7.2, PW.8.2, RV.1.2.

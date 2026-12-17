@@ -1,8 +1,12 @@
 RiskRated
 Copyright 2026 Michael Hunley
 
-The packaged standards packs (NIST SSDF, GDPR, OWASP API Security Top 10)
-paraphrase their sources. They contain no reproduced source text, only a
-paraphrase and a letters-only fingerprint of each source statement. The OWASP
-API Security Top 10 is published under CC BY-SA 4.0; its pack holds a
-paraphrase and a fingerprint, not the CC BY-SA text.
+The packaged standards packs (NIST SSDF, GDPR) paraphrase their sources. They
+contain no reproduced source text, only a paraphrase and a letters-only
+fingerprint of each source statement.
+
+The OWASP packs are not part of this package. They are an adaptation of OWASP
+content under CC BY-SA 4.0 and live in the separate `riskrated-owasp`
+distribution (packages/riskrated-owasp in the source tree), which carries its own
+LICENSE and ATTRIBUTION.md. riskrated reads them as data through the
+`riskrated.standards` entry point; they are not in this package's wheel or sdist.

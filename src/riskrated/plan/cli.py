@@ -14,7 +14,7 @@ from pathlib import Path
 
 from riskrated.errors import RiskratedError
 from riskrated.standards.loader import load_pack
-from riskrated.standards.registry import resolve_pack_dir, shipped_pack_dir
+from riskrated.standards.registry import resolve_pack_dir, trusted_pack_dir
 
 from .check import RECORD_NAME, PlanVerdict, check_plan, record_verdict
 from .facts import ProjectFacts, load_facts
@@ -110,9 +110,12 @@ def recommend_main(argv: Sequence[str]) -> int:
     print(f"  generation hash: {plan.generation_hash}")
     if pack.status != "practitioner-reviewed":
         print("  note: pack is an unreviewed draft: every mapping and rubric is UNVERIFIED")
-    shipped = shipped_pack_dir(pack.id)
-    if shipped is None or shipped.resolve() != pack.path.resolve():
-        print(f"  note: not a shipped pack: pass --pack-dir {pack.path} to `rr plan check/apply`")
+    trusted = trusted_pack_dir(pack.id)
+    if trusted is None or trusted.resolve() != pack.path.resolve():
+        print(
+            f"  note: not a shipped or installed pack: pass --pack-dir {pack.path} "
+            "to `rr plan check/apply`"
+        )
     print("  edit the file, then run `rr plan check` and `rr plan apply`")
     return EXIT_OK
 

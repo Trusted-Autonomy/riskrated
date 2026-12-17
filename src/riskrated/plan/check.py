@@ -20,7 +20,7 @@ from riskrated.errors import RiskratedError
 from riskrated.provisional import load_register_noticed
 from riskrated.standards.loader import load_pack
 from riskrated.standards.model import COMPILED, JUDGMENT, ROLE_REQUIRED, Pack, StandardError
-from riskrated.standards.registry import shipped_pack_dir
+from riskrated.standards.registry import trusted_pack_dir
 
 from .collectors import ACTION_KINDS, GAP, OK, UNAVAILABLE
 from .facts import ProjectFacts, scan_fingerprint
@@ -259,12 +259,12 @@ def check_plan(
     try:
         directory = pack_dir
         if directory is None:
-            directory = shipped_pack_dir(str(plan.standard.get("id", "")))
+            directory = trusted_pack_dir(str(plan.standard.get("id", "")))
             if directory is None:
                 raise StandardError(
                     f"the plan names standard {plan.standard.get('id')!r}, which is not a shipped "
-                    f"pack; pass --pack-dir <directory> to check it against a pack you supply "
-                    f"(a plan never selects a pack from a path)"
+                    f"or installed pack; pass --pack-dir <directory> to check it against a pack "
+                    f"you supply (a plan never selects a pack from a path)"
                 )
         pack = load_pack(directory)
         if pack.id != plan.standard.get("id"):

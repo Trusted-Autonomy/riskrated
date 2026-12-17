@@ -58,7 +58,7 @@ tar -C examples -cf - . | { mkdir -p "$bundle/examples"; tar -C "$bundle/example
 # Download dependency wheels with this interpreter's pip so the tags match the tester's machine.
 uv venv -q --seed --python "$pyver" "$work/venv"
 "$work/venv/bin/python" -m pip download -q --only-binary=:all: -d "$bundle/wheelhouse" \
-  "${platform_args[@]}" "$bundle/wheelhouse/$(basename "$wheel")[rust,typescript,c,cpp]"
+  "${platform_args[@]}" "$bundle/wheelhouse/$(basename "$wheel")[rust,typescript,c,cpp,go,java,kotlin]"
 
 cat > "$bundle/install.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -73,7 +73,7 @@ target="${1:-$HOME/riskrated-alpha-venv}"
 wheel="$(ls "$here"/wheelhouse/riskrated-*.whl)"
 if python3 -m venv "$target" 2>/dev/null && "$target/bin/python" -m pip --version >/dev/null 2>&1; then
   "$target/bin/python" -m pip install --no-index --find-links "$here/wheelhouse" \
-    "$wheel[rust,typescript,c,cpp]"
+    "$wheel[rust,typescript,c,cpp,go,java,kotlin]"
   echo "Installed. Use: $target/bin/rr --version"
 else
   echo "No usable python3 venv or pip; unpacking the wheels into $target instead."

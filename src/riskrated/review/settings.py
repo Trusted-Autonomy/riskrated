@@ -1,8 +1,8 @@
 """`[review]` table of riskrated.toml. A leaf module: `config` imports it, it imports only errors.
 
     [review]
-    backend = "decider"                # required: "fixture" (canned, for dry runs) | "decider" |
-                                       # "typedask" (the typed-ask library; `riskrated[typedask]`)
+    backend = "decider"                # default "decider" | "typedask" (the typed-ask library;
+                                       # `riskrated[typedask]`) | "fixture" (canned, for dry runs)
     url = "http://127.0.0.1:8700"      # loopback only; plain http only
     model_label = "local-model-v1"     # free text, recorded with every answer; for "typedask"
                                        # it is also the model id (default "decider")
@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 from ..errors import ConfigError
 
 BACKENDS = ("fixture", "decider", "typedask")
+DEFAULT_BACKEND = "decider"  # never "fixture": its canned answers look like a real review
 DEFAULT_URL = "http://127.0.0.1:8700"
 DEFAULT_SIDECAR = ".riskrated/review.json"
 DEFAULT_MAX_CONTEXT_CHARS = 6000
@@ -121,7 +122,7 @@ def parse_review_settings(raw: dict[str, Any]) -> ReviewSettings | None:
         raise ConfigError(
             f"[review]: unknown key(s): {', '.join(unknown)} (allowed: {', '.join(sorted(_KEYS))})"
         )
-    backend = table.get("backend")
+    backend = table.get("backend", DEFAULT_BACKEND)
     if backend not in BACKENDS:
         raise ConfigError(f"[review].backend must be one of {', '.join(BACKENDS)}, got {backend!r}")
     url = table.get("url", DEFAULT_URL)

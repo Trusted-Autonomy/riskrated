@@ -264,4 +264,4 @@ It reports recall against a register a person wrote, precision from your labels,
 
 ## Status
 
-Schema `rr-draft-proposals` v1 and the profile files are provisional. The outcome profiles and their `typical_impact_class` values are an unaudited estimate. The standards used are open ones (NIST SSDF, OWASP API Top 10), paraphrased; no paid or licensed standard text is shipped.
+Schema `rr-draft-proposals` v1 and the profile files are provisional. The outcome profiles and their `typical_impact_class` values are an unaudited estimate. The standards used are open ones (NIST SSDF; OWASP API Top 10 from the separate `riskrated-owasp` package), paraphrased; no paid or licensed standard text is shipped.

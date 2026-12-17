@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+# Adapted from the OWASP API Security Top 10 (2023), (c) OWASP Foundation, CC BY-SA 4.0; changed: paraphrased, rubrics and mappings added. See ATTRIBUTION.md.
 # OWASP API Security Top 10 (2023) pack for riskrated. Data only. Provisional v1 pack schema.
 # UNVERIFIED: no practitioner has reviewed the mappings, paraphrases or rubrics (status below).
 # The ten risk ids and titles were checked against the OWASP page by an AI agent, not a human
@@ -18,7 +20,7 @@ source:
   url: "https://owasp.org/API-Security/editions/2023/en/0x11-t10/"
   document_sha256: "c396a9fc70a64ea6bccba608b482a99750f00f0ad6c283d6fbdd5c4d936040a3"
   retrieved_on: "2026-11-12"
-  licence_note: "The OWASP API Security Top 10 is published under CC BY-SA 4.0. This pack stores no OWASP text: it paraphrases, and keeps a letters-only fingerprint of each risk's one-sentence description. document_sha256 is the hash of the raw page source 0x11-t10.md in github.com/OWASP/API-Security (editions/2023/en), last changed upstream in commit ea77cba533150900a7d0c3822d75c460f52edef1 on 2023-06-28."
+  licence_note: "The OWASP API Security Top 10 is published under CC BY-SA 4.0. This pack is an adaptation of it (a paraphrase, with our own rubrics and mappings), distributed in the riskrated-owasp package under CC BY-SA 4.0; see LICENSE and ATTRIBUTION.md there. It stores no OWASP text: it keeps a letters-only fingerprint of each risk's one-sentence description. document_sha256 is the hash of the raw page source 0x11-t10.md in github.com/OWASP/API-Security (editions/2023/en), last changed upstream in commit ea77cba533150900a7d0c3822d75c460f52edef1 on 2023-06-28."
 id_verification:
   status: verified
   method: "Each risk id (API1:2023 to API10:2023) and title was matched by an AI agent against the table on the OWASP page above and against the page source whose hash is given. The table lists exactly ten risks."

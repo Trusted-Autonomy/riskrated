@@ -405,10 +405,10 @@ found by the engine) or `outline` (the model reads the text only).
 You get: a plan of what to cover for a standard, and a report of the evidence riskrated found against
 each clause of it. Costs: seconds, no model. It does not say you comply with anything; each clause is
 marked `compiled` (a riskrated check gives partial evidence), `judgment` (a person decides) or
-`out_of_scope`. The shipped packs are unreviewed drafts (details: [standards-and-choices.md](standards-and-choices.md)).
+`out_of_scope`. The packs are unreviewed drafts (details: [standards-and-choices.md](standards-and-choices.md)). The OWASP pack is a separate package under a different licence (CC BY-SA 4.0): `pip install "riskrated[owasp]"`.
 
 ```
-rr standard list                              # the packs shipped: nist-ssdf, owasp-api-top10, gdpr
+rr standard list                              # shipped: nist-ssdf, gdpr; plus owasp-api-top10 once riskrated-owasp is installed
 rr standard show nist-ssdf                    # one pack, clause by clause
 rr plan recommend --standard nist-ssdf        # writes riskrated.plan.yaml
 rr plan check ; rr plan apply                 # after you edit the plan: stubs and proposed register rows

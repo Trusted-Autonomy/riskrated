@@ -106,7 +106,8 @@ What it does NOT prove:
 
 ## 6. The OWASP API Security Top 10 (2023) standards pack
 
-`owasp-api-top10` sits next to `nist-ssdf` and uses the same loop:
+`owasp-api-top10` uses the same loop as `nist-ssdf`. It comes in a separate package, `riskrated-owasp` (CC BY-SA 4.0, so kept apart from riskrated's Apache-2.0 code): `pip install "riskrated[owasp]"`. riskrated finds it by itself once installed.
+
 
 ```bash
 rr plan recommend --standard owasp-api-top10

@@ -90,7 +90,7 @@ Exit codes: `0` pass, `1` a gate failed, `2` configuration, register or run-reco
 `rr plan recommend --standard nist-ssdf` scans a project and writes an editable coverage plan for
 NIST SSDF. Edit it, then `rr plan check` and `rr plan apply` generate failing scaffold stubs and
 *proposed* register changes. `rr report --standard nist-ssdf` reports evidence against each clause.
-Nothing it generates is evidence. The shipped packs (`nist-ssdf`, `owasp-api-top10`, `gdpr`) are unreviewed
+Nothing it generates is evidence. The shipped packs (`nist-ssdf`, `gdpr`) and the separate CC BY-SA `riskrated-owasp` package (`owasp-api-top10`; `pip install "riskrated[owasp]"`) are unreviewed
 drafts (all mappings UNVERIFIED); `gdpr` is also a proof of concept, untested beyond invented examples. See [docs/standards-and-choices.md](docs/standards-and-choices.md)
 and [docs/adding-a-standard.md](docs/adding-a-standard.md).
 

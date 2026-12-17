@@ -54,7 +54,6 @@ def test_without_a_review_table_the_feature_is_off_and_says_how_to_enable_it(
     "table",
     [
         '[review]\nbackend = "hosted"\n',
-        '[review]\nmodel_label = "x"\n',
         '[review]\nbackend = "fixture"\nbogus = 1\n',
         '[review]\nbackend = "decider"\nurl = "http://api.example.com"\n',
         '[review]\nbackend = "decider"\nurl = "https://127.0.0.1:8700"\n',

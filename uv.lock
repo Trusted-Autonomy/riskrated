@@ -604,6 +604,7 @@ dev = [
     { name = "hypothesis" },
     { name = "mypy" },
     { name = "pytest" },
+    { name = "riskrated-owasp" },
     { name = "ruff" },
     { name = "types-pyyaml" },
 ]
@@ -618,6 +619,9 @@ java = [
 kotlin = [
     { name = "tree-sitter" },
     { name = "tree-sitter-kotlin" },
+]
+owasp = [
+    { name = "riskrated-owasp" },
 ]
 rust = [
     { name = "tree-sitter" },
@@ -638,6 +642,8 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.11" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pyyaml", specifier = ">=6,<7" },
+    { name = "riskrated-owasp", marker = "extra == 'dev'", editable = "packages/riskrated-owasp" },
+    { name = "riskrated-owasp", marker = "extra == 'owasp'", editable = "packages/riskrated-owasp" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "tree-sitter", marker = "extra == 'c'", specifier = ">=0.25,<0.27" },
     { name = "tree-sitter", marker = "extra == 'cpp'", specifier = ">=0.25,<0.27" },
@@ -656,7 +662,12 @@ requires-dist = [
     { name = "typed-ask", marker = "extra == 'typedask'", specifier = ">=0.1.0,<0.2" },
     { name = "types-pyyaml", marker = "extra == 'dev'" },
 ]
-provides-extras = ["rust", "typescript", "c", "cpp", "go", "java", "kotlin", "typedask", "dev"]
+provides-extras = ["rust", "typescript", "c", "cpp", "go", "java", "kotlin", "typedask", "owasp", "dev"]
+
+[[package]]
+name = "riskrated-owasp"
+version = "0.1.0a1"
+source = { editable = "packages/riskrated-owasp" }
 
 [[package]]
 name = "ruff"

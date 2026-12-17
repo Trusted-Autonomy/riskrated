@@ -11,7 +11,7 @@ from riskrated.errors import RiskratedError
 
 from .check import check_standard, coverage_statement, load_passages
 from .loader import parse_pack_dir
-from .registry import resolve_pack_dir, shipped_pack_ids
+from .registry import known_pack_ids, resolve_pack_dir
 
 EXIT_OK = 0
 EXIT_FINDING = 1
@@ -69,13 +69,13 @@ def check_main(argv: Sequence[str]) -> int:
 def standard_main(argv: Sequence[str]) -> int:
     p = argparse.ArgumentParser(prog="rr standard", description="List or show standard packs.")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("list", help="list the shipped packs")
+    sub.add_parser("list", help="list the shipped and installed packs")
     show = sub.add_parser("show", help="print a pack's coverage statement and clause ledger")
     show.add_argument("standard")
     args = p.parse_args(list(argv))
     try:
         if args.cmd == "list":
-            for pack_id in shipped_pack_ids():
+            for pack_id in known_pack_ids():
                 pack, problems = parse_pack_dir(resolve_pack_dir(pack_id))
                 note = "" if not problems else f"  ({len(problems)} ledger problem(s))"
                 print(f"{pack.id}  {pack.version}  {pack.status}  {pack.short_title}{note}")

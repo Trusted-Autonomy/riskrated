@@ -14,7 +14,7 @@ No `[review]` table in `riskrated.toml`: feature off, `rr review` exits 2.
 
 ```toml
 [review]
-backend = "decider"               # required: "decider", "typedask" or "fixture"
+backend = "decider"               # optional, default "decider"; or "typedask" or "fixture"
 url = "http://127.0.0.1:8700"     # decider and typedask; loopback, plain http only
 model_label = "my-model-v3"       # optional; recorded in every answer (typedask: also the model id)
 serve_script = "/opt/decider/scripts/serve.sh"  # typedask only, optional; absolute path

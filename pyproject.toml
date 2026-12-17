@@ -21,11 +21,19 @@ go = ["tree-sitter>=0.25,<0.27", "tree-sitter-go>=0.25,<0.26"]
 java = ["tree-sitter>=0.25,<0.27", "tree-sitter-java>=0.23,<0.24"]
 kotlin = ["tree-sitter>=0.25,<0.27", "tree-sitter-kotlin>=1.1,<2"]
 typedask = ["typed-ask>=0.1.0,<0.2"]
-dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.6", "mypy>=1.11", "types-PyYAML", "coverage>=7"]
+owasp = ["riskrated-owasp>=0.1.0a1,<0.2"]  # separate package, CC BY-SA 4.0, see packages/riskrated-owasp
+dev = ["riskrated-owasp>=0.1.0a1,<0.2", "pytest>=8", "hypothesis>=6", "ruff>=0.6", "mypy>=1.11", "types-PyYAML", "coverage>=7"]
 
 [project.scripts]
 rr = "riskrated.cli:main"
 riskrated = "riskrated.cli:main"
+
+# the OWASP adaptation is CC BY-SA 4.0 and must not travel inside riskrated's Apache-2.0 sdist
+[tool.hatch.build.targets.sdist]
+exclude = ["packages"]
+
+[tool.uv.sources]
+riskrated-owasp = { path = "packages/riskrated-owasp", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/riskrated"]

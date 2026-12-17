@@ -59,7 +59,7 @@ def test_a_plan_cannot_select_a_pack_from_a_path(
     monkeypatch.chdir(work)
     forge(plan_path, lambda d: d["generated"]["standard"].update(id=ref))
     problems = _problems(plan_path)
-    assert any("not a shipped pack" in p for p in problems), problems
+    assert any("not a shipped or installed pack" in p for p in problems), problems
 
 
 def test_a_plan_recording_another_pack_status_fails(plan_path: Path) -> None:

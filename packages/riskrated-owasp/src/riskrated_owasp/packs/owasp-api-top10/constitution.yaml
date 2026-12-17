@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+# Adapted from the OWASP API Security Top 10 (2023), (c) OWASP Foundation, CC BY-SA 4.0; changed: paraphrased, rubrics and mappings added. See ATTRIBUTION.md.
 # Clause ledger for the owasp-api-top10 pack. Every clause has exactly one disposition:
 #   compiled     -> mapped to real riskrated collectors (every mapping here is UNVERIFIED)
 #   judgment     -> a human answers a rubric; riskrated shows facts, never a verdict
