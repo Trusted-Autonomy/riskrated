@@ -18,10 +18,8 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install riskrated
-        # however your organisation distributes it; riskrated is not published to PyPI
-        run: pip install "$RISKRATED_WHEEL"
-        env:
-          RISKRATED_WHEEL: ${{ vars.RISKRATED_WHEEL }}
+        # pinned for reproducible runs; use a mirror or pinned git URL if your organisation requires it
+        run: pip install "riskrated==0.1.0a1"
       # Drop the --dispositions line if you have no disposition file: a missing file is an error.
       - name: Drift scan
         run: |

@@ -13,12 +13,11 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
 
 ## Order of operations (first release)
 
-1. Finish the document review and merge any text changes to `main`.
+1. Finish the document review and merge any text changes to `main`, including the install text (`pip install riskrated`). Merge it before the tag: a published version's description is fixed, and the PyPI page for it should already say how to install it.
 2. **Go public** (see [repository-settings.md](docs/repository-settings.md), section 1). Do this before PyPI: project URLs and the release notes point at the repository, and branch rules, required reviewers and private vulnerability reporting are only available once it is public (GitHub refuses them on a private repository on the Free plan: HTTP 403/404/422, 2026-12-17/18).
 3. **Repository settings** (repository-settings.md, sections 2 to 6): the `main` ruleset with the required checks and your approval, the release-tag ruleset, Actions approval for outside contributors, security features, CODEOWNERS.
 4. **PyPI and the two environments** (next section).
 5. Tag and release (section "Each release").
-6. Merge `docs/install-from-pypi` once the install works.
 
 ## One-time PyPI and environment setup
 
@@ -58,7 +57,6 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
    ```
 
    An alpha is a pre-release. `pip install riskrated` installs it only while no stable release exists (pip falls back to pre-releases when nothing else satisfies the request); once a stable one exists, use `--pre` or pin `riskrated==0.1.0a1`.
-8. Publish the install text: after step 7 works, merge the prepared documentation change that replaces "install from a checkout" with `pip install riskrated` (branch `docs/install-from-pypi`).
 
 ## When something goes wrong
 

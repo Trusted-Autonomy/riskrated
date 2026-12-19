@@ -21,7 +21,7 @@ Technical detail below.
 rr ci template github --out .github/workflows/riskrated.yml
 ```
 
-Set the repository variable `RISKRATED_INSTALL` to the command that installs riskrated in your organisation. riskrated is not published to PyPI, so the template cannot guess it. Commit, open a pull request, and read the comment and the job summary.
+Set the repository variable `RISKRATED_INSTALL` to the command that installs riskrated, for example `pip install "riskrated==0.1.0a1"` (an organisation may use a mirror or a pinned git URL instead). Commit, open a pull request, and read the comment and the job summary.
 
 To use another platform, list the files with `rr ci template` and print one with `rr ci template NAME`. Names: `github`, `gitlab`, `circleci`, `buildkite`, `azure`, `bitbucket`, `jenkins`, `codebuild`, `generic`.
 

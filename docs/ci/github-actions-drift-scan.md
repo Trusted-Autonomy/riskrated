@@ -45,7 +45,7 @@ The paths assume a typical service layout: `server/src/<package>`, `server/tests
       | tee impact.txt
 ```
 
-The checkout step needs `fetch-depth: 0`, because `--impact` needs the merge base. riskrated is not published to PyPI: install it however your organisation distributes it.
+The checkout step needs `fetch-depth: 0`, because `--impact` needs the merge base. Install it with `pip install "riskrated==0.1.0a1"` (or from a mirror or pinned git URL, if your organisation uses one).
 
 Notes:
 

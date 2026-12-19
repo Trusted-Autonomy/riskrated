@@ -23,7 +23,7 @@ rr report --report-version 1.0.0       audit working-paper report (hashes, tool 
 rr --provisional CMD                   try run, check, report, matrix or register render with model-drafted rows counted; marked NOT a verdict (docs/how-it-drafts.md)
 ```
 
-Language extras: `rust`, `typescript`, `c`, `cpp`, `go` (from a checkout: `pip install '.[rust]'`; see [languages.md](languages.md)).
+Language extras: `rust`, `typescript`, `c`, `cpp`, `go` (`pip install "riskrated[rust]"`; see [languages.md](languages.md)).
 
 ## Pull requests and CI
 
