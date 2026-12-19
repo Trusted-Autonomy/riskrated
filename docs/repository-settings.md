@@ -1,33 +1,43 @@
 # Repository settings the maintainers set by hand
 
-These settings live on GitHub, not in the code, so a file cannot enforce them. Each one is listed with the exact steps and what it does.
+These settings live on GitHub, not in the code, so a file cannot enforce them. Do them in this order, right after the repository is made public. Each step gives the browser route and the command-line route. The command-line routes marked `[UNVERIFIED]` were not run: GitHub refuses rulesets, required reviewers, fork-approval settings and private vulnerability reporting on a private repository on the Free plan (HTTP 403, 404 or 422, 2026-12-17/18). The check names `signoff` and `test` were read from a real pull request.
 
-## Make the DCO check required
+Needs `gh` logged in as an admin of the repository. `REPO=Trusted-Autonomy/riskrated`.
 
-CONTRIBUTING.md asks for a `Signed-off-by:` line on every commit. The `dco` workflow (`.github/workflows/dco.yml`, `scripts/check_dco.py`) checks it on every pull request, but a failing check only blocks a merge once GitHub is told the check is **required**.
+## 1. Make the repository public
 
-**Plan limit.** GitHub does not allow branch protection or rulesets on a private repository on the Free plan (the API answers HTTP 403, "Upgrade to GitHub Pro or make this repository public", checked 2026-12-17 for `Trusted-Autonomy/riskrated`). The setting becomes available when the repository is public, at no cost, or on a paid plan.
+Before you do: the review checklist (docs/review-checklist.md) items you own are done, the leak scan of the tree is clean, and you accept that every commit in the public history stays visible.
 
-### In the browser (recommended)
+* Browser: *Settings → General → Danger zone → Change repository visibility → Make public*.
+* Command: `gh repo edit $REPO --visibility public --accept-visibility-change-consequences`.
 
-1. Open the repository on GitHub, then *Settings → Rules → Rulesets → New ruleset → New branch ruleset*.
-2. Name: `main`. Enforcement status: `Active`.
-3. *Bypass list*: add *Repository admin* with bypass mode *Always* if you still push to `main` directly (the public mirror is synced that way). Change it to *Pull request only* once all changes come by pull request.
-4. *Target branches → Add target → Include default branch*.
-5. Tick *Restrict deletions* and *Block force pushes*.
-6. Tick *Require a pull request before merging*. Required approvals: `0` while there is one maintainer, `1` or more when there are several.
-7. Tick *Require status checks to pass*, then *Add checks* and add both **`signoff`** (the `dco` workflow's job) and **`test`** (the `ci` workflow's job). The check list only offers a name after it has run once on a pull request, so open a pull request first if a name is missing.
-8. Leave *Require branches to be up to date* off unless you want every pull request rebased before it merges.
-9. *Create*.
+Afterwards, delete any copy of the source you do not want searchable; forks and clones made while it is public cannot be recalled.
 
-Check the result: open a pull request with a commit that has no `Signed-off-by:` line. The `signoff` check fails and the merge button is blocked.
+## 2. A ruleset for `main`: required checks and your approval
 
-### With the command line
+CONTRIBUTING.md asks for a `Signed-off-by:` line on every commit. The `dco` workflow checks it on every pull request, but a failing check blocks nothing until GitHub is told it is **required**. The same ruleset makes you the approver of other people's pull requests.
 
-Needs `gh` logged in as an admin of the repository. The names `signoff` and `test` are the job names in the two workflow files.
+What it does:
+
+* `signoff` (the `dco` workflow) and `test` (the `ci` workflow) must pass before a merge.
+* A pull request needs one approving review, and the review must come from a code owner. `.github/CODEOWNERS` names `@michaelhunley` for every path, so only your approval counts. New pushes dismiss an earlier approval; open review comments must be resolved.
+* No force pushes to `main`, no deletion of `main`.
+* **You can bypass it.** GitHub does not let an author approve their own pull request, so with a single maintainer your own pull requests could never merge without a bypass. The bypass list below has *Repository admin* with mode *Always*, so you can merge your own work and automation that pushes to `main` still can. When everything goes through pull requests, change the mode to *Pull request only*; then even you must open a pull request (still no second approver is needed).
+
+Browser:
+
+1. *Settings → Rules → Rulesets → New ruleset → New branch ruleset*. Name `main`, Enforcement `Active`.
+2. *Bypass list → Add bypass → Repository admin*, mode *Always*.
+3. *Target branches → Add target → Include default branch*.
+4. Tick *Restrict deletions* and *Block force pushes*.
+5. Tick *Require a pull request before merging*: required approvals `1`, *Dismiss stale pull request approvals when new commits are pushed*, *Require review from Code Owners*, *Require conversation resolution before merging*.
+6. Tick *Require status checks to pass*, *Add checks*: add **`signoff`** and **`test`**. A check is only offered after it has run once on a pull request, so open a throwaway pull request first if one is missing. Leave *Require branches to be up to date* off.
+7. *Create*.
+
+Command `[UNVERIFIED]`:
 
 ```
-gh api -X POST repos/Trusted-Autonomy/riskrated/rulesets --input - <<'JSON'
+gh api -X POST repos/$REPO/rulesets --input - <<'JSON'
 {
   "name": "main",
   "target": "branch",
@@ -40,11 +50,11 @@ gh api -X POST repos/Trusted-Autonomy/riskrated/rulesets --input - <<'JSON'
     { "type": "deletion" },
     { "type": "non_fast_forward" },
     { "type": "pull_request", "parameters": {
-        "required_approving_review_count": 0,
-        "dismiss_stale_reviews_on_push": false,
-        "require_code_owner_review": false,
+        "required_approving_review_count": 1,
+        "dismiss_stale_reviews_on_push": true,
+        "require_code_owner_review": true,
         "require_last_push_approval": false,
-        "required_review_thread_resolution": false
+        "required_review_thread_resolution": true
     } },
     { "type": "required_status_checks", "parameters": {
         "strict_required_status_checks_policy": false,
@@ -55,12 +65,51 @@ gh api -X POST repos/Trusted-Autonomy/riskrated/rulesets --input - <<'JSON'
 JSON
 ```
 
-`actor_id: 5` is GitHub's *Repository admin* role. Verify with `gh api repos/Trusted-Autonomy/riskrated/rulesets`. `[UNVERIFIED]`: this JSON was not run, because the API refuses it while the repository is private.
+`actor_id: 5` is GitHub's *Repository admin* role. List the result with `gh api repos/$REPO/rulesets`.
 
-## Turn on private vulnerability reporting
+Check it works: open a pull request from a branch with a commit that has no `Signed-off-by:` line. The `signoff` check fails and the merge button is blocked. Open one with a sign-off: it waits for your approval.
 
-SECURITY.md asks reporters to use GitHub's private vulnerability reporting. GitHub offers it on public repositories only (the API answered HTTP 404 for a private one, 2026-12-17).
+## 3. A ruleset for release tags
 
-1. *Settings → Code security → Private vulnerability reporting → Enable*.
-2. Or: `gh api -X PUT repos/Trusted-Autonomy/riskrated/private-vulnerability-reporting`.
-3. Check: `gh api repos/Trusted-Autonomy/riskrated/private-vulnerability-reporting` returns `{"enabled": true}`.
+Only you may create, move or delete a `v*` tag, because a tag starts the PyPI release.
+
+Browser: *Rules → New ruleset → New tag ruleset*. Name `release tags`, Active, bypass *Repository admin* (Always), target `refs/tags/v*`, tick *Restrict creations*, *Restrict deletions*, *Block force pushes*.
+
+Command `[UNVERIFIED]`:
+
+```
+gh api -X POST repos/$REPO/rulesets --input - <<'JSON'
+{
+  "name": "release tags",
+  "target": "tag",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
+  "bypass_actors": [ { "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" } ],
+  "rules": [ { "type": "creation" }, { "type": "deletion" }, { "type": "non_fast_forward" } ]
+}
+JSON
+```
+
+## 4. Outside contributors' workflows need your click
+
+A pull request from a fork runs the repository's workflows on GitHub's runners. Make the first run wait for you.
+
+* Browser: *Settings → Actions → General → Fork pull request workflows from outside collaborators → Require approval for all outside collaborators*. Then *Workflow permissions → Read repository contents and packages permissions*, with *Allow GitHub Actions to create and approve pull requests* off.
+* Command `[UNVERIFIED]`: `gh api -X PUT repos/$REPO/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors`.
+* The workflow permissions are already `read` and cannot approve pull requests (read with `gh api repos/$REPO/actions/permissions/workflow`, 2026-12-18).
+
+## 5. Security features
+
+* **Private vulnerability reporting** (SECURITY.md promises it): *Settings → Code security → Private vulnerability reporting → Enable*, or `gh api -X PUT repos/$REPO/private-vulnerability-reporting`; check `gh api repos/$REPO/private-vulnerability-reporting` returns `{"enabled": true}`. GitHub offered it on public repositories only when checked (2026-12-17).
+* **Secret scanning and push protection**: *Settings → Code security*, enable both. `[UNVERIFIED]` command: `gh api -X PATCH repos/$REPO --input - <<< '{"security_and_analysis":{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}'`.
+* **Dependabot alerts**: *Settings → Code security → Dependabot alerts → Enable*, or `gh api -X PUT repos/$REPO/vulnerability-alerts` `[UNVERIFIED]`.
+* **Description and topics**: *About* gear on the repository home page.
+
+## 6. The two PyPI environments
+
+`pypi` and `pypi-owasp` already exist and accept deployments only from tags `v*`. After the repository is public, add yourself as a required reviewer on each (*Settings → Environments → the environment → Required reviewers*; leave *Prevent self-review* off). RELEASING.md explains why there are two and has the PyPI side.
+
+## What these settings do not do
+
+* They do not make anyone else a reviewer. Add maintainers under *Settings → Collaborators and teams* and to `.github/CODEOWNERS` when there are any.
+* A ruleset applies to the repository it is set on, not to its forks.

@@ -1,6 +1,20 @@
 RiskRated
 Copyright 2026 Michael Hunley
 
+Authorship. Most of this project's code and documentation was written by AI coding
+assistants. The author, Michael Hunley, set the architecture, the product requirements and
+the design of its methods and processing models, directed the work, and reviewed and
+revised the result. The author claims copyright in the project to the full extent the law
+gives it: in the text and decisions he wrote, in the selection, coordination and
+arrangement of the whole, and in any part that reflects his creative control. Whether
+copyright subsists in individual lines an AI tool generated is unsettled and differs by
+country (the US Copyright Office, for one, requires human authorship). The author claims
+nothing beyond what the law grants, and licenses whatever rights exist under the Apache
+License 2.0. Copyright does not protect methods or ideas as such, only their expression;
+nothing here claims otherwise. Section 3 of the Apache License 2.0 grants users a licence
+under any patent claims the author holds that are infringed by the code as released. No
+lawyer has reviewed this statement.
+
 The packaged standards packs (NIST SSDF, SOC 2 trust criteria, GDPR) paraphrase their sources. They
 contain no reproduced source text, only a paraphrase and a letters-only
 fingerprint of each source statement. The SOC 2 criteria are copyrighted by the

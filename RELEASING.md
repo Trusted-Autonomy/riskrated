@@ -9,23 +9,31 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
 
 `riskrated-owasp` is published first, because `pip install "riskrated[owasp]"` needs it. Both carry the same version, and the tag must equal it (`v0.1.0a1` for version `0.1.0a1`); the workflow's first job fails otherwise. No API token is stored anywhere: PyPI trusts this workflow (trusted publishing).
 
-**Publishing the sdist publishes the source.** Do the release only when the repository is meant to be public, and project URLs on PyPI point at `https://github.com/Trusted-Autonomy/riskrated`, which 404s while it is private. A version, once published, can be yanked but its number can never be reused.
+**Publishing the sdist publishes the source.** Make the repository public first: project URLs on PyPI point at `https://github.com/Trusted-Autonomy/riskrated`, which 404s until the repository is public. A version, once published, can be yanked but its number can never be reused.
 
-## One-time setup (maintainer account, in a browser)
+## Order of operations (first release)
 
-1. Sign in at <https://pypi.org> with an account that has two-factor authentication on.
-2. Go to *Your account → Publishing* and add a **pending publisher** (a project that does not exist yet) twice:
+1. Finish the document review and merge any text changes to `main`.
+2. **Go public** (see [repository-settings.md](docs/repository-settings.md), section 1). Do this before PyPI: project URLs and the release notes point at the repository, and branch rules, required reviewers and private vulnerability reporting are only available once it is public (GitHub refuses them on a private repository on the Free plan: HTTP 403/404/422, 2026-12-17/18).
+3. **Repository settings** (repository-settings.md, sections 2 to 6): the `main` ruleset with the required checks and your approval, the release-tag ruleset, Actions approval for outside contributors, security features, CODEOWNERS.
+4. **PyPI and the two environments** (next section).
+5. Tag and release (section "Each release").
+6. Merge `docs/install-from-pypi` once the install works.
 
-   | Field | First | Second |
-   |---|---|---|
-   | PyPI project name | `riskrated-owasp` | `riskrated` |
-   | Owner | `Trusted-Autonomy` | `Trusted-Autonomy` |
-   | Repository name | `riskrated` | `riskrated` |
-   | Workflow name | `release.yml` | `release.yml` |
-   | Environment name | `pypi` | `pypi` |
+## One-time PyPI and environment setup
 
-3. In GitHub, repository *Settings → Environments → New environment*, name it `pypi`. Optional but recommended: *Required reviewers* (yourself), so a pushed tag waits for your click before anything is uploaded.
-4. Check the names are still free (the maintainers saw HTTP 404 for both on 2026-12-17): `curl -s -o /dev/null -w '%{http_code}\n' https://pypi.org/pypi/riskrated/json`.
+**Why two environments.** PyPI allows only one pending publisher per combination of owner, repository, workflow file and environment, so a second new project cannot reuse the first one's settings: PyPI refuses it with an error page or "A pending trusted publisher matching this configuration has already been registered for a different project name" (pypi/warehouse issues 16920, 20006, 20112). The repository and workflow file are the same for both projects here, so the two projects differ by **environment name**.
+
+| PyPI project name | Owner | Repository | Workflow file | Environment |
+|---|---|---|---|---|
+| `riskrated-owasp` | `Trusted-Autonomy` | `riskrated` | `release.yml` | `pypi-owasp` |
+| `riskrated` | `Trusted-Autonomy` | `riskrated` | `release.yml` | `pypi` |
+
+1. Sign in at <https://pypi.org> with two-factor authentication on.
+2. *Your account → Publishing → Add a new pending publisher → GitHub*. Fill in the table row for `riskrated-owasp`, then again for `riskrated`. Case and spelling must match exactly; the workflow name is the file name only, without `.github/workflows/`.
+3. In GitHub, *Settings → Environments*: both `pypi` and `pypi-owasp` exist and accept deployments only from tags matching `v*` (set through the GitHub API). Open each one, tick **Required reviewers**, add yourself, and leave **Prevent self-review** off (you are the only reviewer). Required reviewers are not available on a private Free-plan repository, so do this after step 2 of the order above. Result: pushing a tag starts the run, and each publish job waits for your click.
+4. Check the names are still free: `curl -s -o /dev/null -w '%{http_code}\n' https://pypi.org/pypi/riskrated/json` (and `riskrated-owasp`); `404` means free. Both were free on 2026-12-17.
+5. The first upload creates each project and turns its pending publisher into an ordinary trusted publisher, which then works for every later tag.
 
 ## Each release
 
@@ -41,7 +49,7 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
 
 4. Merge to `main` on `Trusted-Autonomy/riskrated`. Wait for the `ci` run to pass.
 5. Tag and push: `git tag v0.1.0a1 && git push origin v0.1.0a1`.
-6. Watch the run: `gh run watch -R Trusted-Autonomy/riskrated`. If the `pypi` environment has reviewers, approve it twice (once per project).
+6. Watch the run: `gh run watch -R Trusted-Autonomy/riskrated`. Approve the two waiting jobs in the *Actions* tab, `riskrated-owasp` first.
 7. Check from a clean environment:
 
    ```

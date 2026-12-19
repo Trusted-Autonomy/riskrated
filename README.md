@@ -6,7 +6,9 @@ RiskRated checks that the risks you say matter are backed by tests that exist an
 
 Status: pre-release (0.1.0a1). Reviewed by AI only; no human practitioner has reviewed it. What a person has to check: [docs/review-checklist.md](docs/review-checklist.md).
 
-License: Apache-2.0.
+License: Apache-2.0. Third-party licences of what it installs: [docs/third-party-licences.md](docs/third-party-licences.md).
+
+Authorship: most of the code and text was written by AI coding assistants working under the architecture, product requirements and review of the author, Michael Hunley. See [NOTICE](NOTICE) for what that means for copyright.
 
 It reports evidence against checks you state. It is not a compliance or certification tool.
 

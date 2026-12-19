@@ -118,7 +118,7 @@ Counts from `rr standard show gdpr` (or another pack id; the id is required): NI
 * **judgment:** a person assesses it; riskrated supplies the question and context.
 * **out of scope:** not assessed, with a reason and an approver.
 
-An undisposed clause fails the pack check. Packs store a paraphrase and a fingerprint of the official wording, never the copyrighted text.
+Every clause must be given one of those three outcomes; a clause with none (undisposed) fails the pack check, so a pack cannot quietly skip a clause. Packs store a paraphrase and a fingerprint of the official wording, never the copyrighted text.
 
 **Planned, not built:** NIST CSF, PCI DSS, ISO 27001 Annex A, IEC 62304 with ISO 14971, ISO 26262, DO-178C, SOX ITGC, and other privacy laws (UK GDPR, CCPA/CPRA, LGPD). Each needs a licensed text where paid and a practitioner to review every mapping. Adding one is data (YAML), not engine code.
 

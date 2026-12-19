@@ -1,7 +1,7 @@
 name: Release
 
 # Runs when a version tag such as v0.1.0a1 is pushed. One-time setup (two PyPI pending publishers and the
-# `pypi` environment) and the steps are in RELEASING.md. Publishes riskrated-owasp first, because
+# `pypi` and `pypi-owasp` environments) and the steps are in RELEASING.md. Publishes riskrated-owasp first, because
 # `pip install "riskrated[owasp]"` needs it.
 on:
   push:
@@ -52,7 +52,9 @@ jobs:
   publish-riskrated-owasp:
     needs: build
     runs-on: ubuntu-latest
-    environment: pypi
+    # one environment per PyPI project: PyPI allows only one pending publisher per
+    # (owner, repository, workflow, environment), so two new projects cannot share one
+    environment: pypi-owasp
     permissions:
       id-token: write # PyPI trusted publishing; no API token is stored
     steps:
