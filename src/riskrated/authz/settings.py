@@ -199,10 +199,13 @@ def parse_authz(raw: dict[str, Any], config_path: Path) -> AuthzSettings | None:
 
 def repo_root(project: Path) -> Path:
     """The git top level of `project` (register implementation[] paths are relative to it)."""
-    proc = subprocess.run(
-        ["git", "-C", str(project), "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(project), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:  # git is not installed (a slim container): the project folder is the root
+        return project
     return Path(proc.stdout.strip()).resolve() if proc.returncode == 0 else project

@@ -137,3 +137,14 @@ def test_condition_cap_overflow_is_reported_not_truncated() -> None:
     (d,) = ap.extract("def f(a, b, c):\n    if a and b and c:\n        pass\n", "t.py")
     a = analyze_decision(d, Config(cap=2))
     assert a.result is None and a.skipped_reason is not None and "cap" in a.skipped_reason
+
+
+def test_condition_text_with_a_foreign_literal_suffix_does_not_warn() -> None:
+    import warnings
+
+    from riskrated.decisions.coupling import atom_of
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert atom_of("handle == - 1isize").kind == "opaque"
+    assert not caught

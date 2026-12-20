@@ -1,6 +1,6 @@
 # Which folders riskrated reads
 
-`rr scan`, `rr plan` and `rr draft` read the same folders. Dependency folders, version-control
+`rr scan`, `rr plan`, `rr draft` and `rr graph` read the same folders. Dependency folders, version-control
 folders, caches and build output are skipped. Your own source is read. You can narrow the list to a
 few folders, or add folders to skip, in `riskrated.toml`.
 
@@ -73,7 +73,8 @@ the reason, and prints an `exclude = [...]` line to paste. It never excludes any
 folder is flagged when:
 
 * its name is build-like (`build`, `dist`, `out`, `target`, `bin`, `obj`, `vendor`, `Library`,
-  `_build`, `.build`, `generated`, `__generated__`, `gen`) and it has no marker file beside it;
+  `_build`, `.build`, `generated`, `__generated__`, `gen`) and it has no marker file beside it (a Cargo
+  crate's `src/bin` is source and is never flagged; `rr draft` still never sends it, by name);
 * it holds 3 or more `*.min.*` or `*.map` files;
 * half or more of its source files have `@generated`, `Code generated` or `DO NOT EDIT` in the
   first five lines;

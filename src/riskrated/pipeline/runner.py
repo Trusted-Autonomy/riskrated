@@ -327,6 +327,21 @@ def _is_blocking(f: Finding, mode: str, fail_on: str) -> bool:
 # ------------------------------------------------------------------------------- execution
 
 
+_PROVISIONAL_NOTICE = re.compile(r"^rr: \d+ provisional risk row\(s\) in ")
+
+
+def _tool_error_line(err: str, out: str) -> str:
+    """The line that says why a step died: the first `error` line, else the first line that is
+    not the provisional-rows notice every `rr` command prints first, else the first line."""
+    lines = [x.strip() for x in (err + "\n" + out).splitlines() if x.strip()]
+    if not lines:
+        return "no output"
+    for line in lines:
+        if re.match(r"^rr[^:]*: error\b", line):
+            return line
+    return next((x for x in lines if not _PROVISIONAL_NOTICE.match(x)), lines[0])
+
+
 def run_step(
     step: Step, config: Config, out_dir: Path, extra_env: Mapping[str, str] | None = None
 ) -> tuple[StepResult, str, str]:
@@ -356,8 +371,7 @@ def run_step(
     result = StepResult(step.name, ["rr", *step.argv], code, seconds, findings, notes,
                         log=f"logs/{log_name}")
     if code not in (0, 1):
-        first = next((x for x in (err + "\n" + out).splitlines() if x.strip()), "no output")
-        result.notes.append(f"tool error (exit {code}): {first.strip()}")
+        result.notes.append(f"tool error (exit {code}): {_tool_error_line(err, out)}")
     elif code == 1 and not any(not f.accepted for f in findings):
         result.findings.append(Finding(
             step.name, step.name,

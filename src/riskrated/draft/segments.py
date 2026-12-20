@@ -304,20 +304,20 @@ class _TsBackend(_Backend):
         for node in nodes:
             if not node.is_named:
                 continue
-            row = node.start_point.row
+            row = node.start_point[0]
             if node.type in _LEADING:
                 if row <= prev_end and not run:
                     continue  # a trailing comment on the line the previous item ended on
-                if run and row - run[-1].end_point.row > 1:
+                if run and row - run[-1].end_point[0] > 1:
                     run = []
                 run.append(node)
                 continue
             attached = bool(
-                run and row - run[-1].end_point.row <= 1 and run[0].start_point.row > prev_end
+                run and row - run[-1].end_point[0] <= 1 and run[0].start_point[0] > prev_end
             )
-            out.append((node, run[0].start_point.row if attached else row, run if attached else []))
+            out.append((node, run[0].start_point[0] if attached else row, run if attached else []))
             run = []
-            prev_end = node.end_point.row
+            prev_end = node.end_point[0]
         return out
 
     def _unwrap(self, node: Any) -> Any:
@@ -408,7 +408,7 @@ class _TsBackend(_Backend):
             if container and prefix and child_prefix:
                 child_prefix = f"{prefix}{self.sep}{child_prefix}"
             out.append(
-                _Item(first_row + 1, node.end_point.row + 1, name, child_prefix, container, node)
+                _Item(first_row + 1, node.end_point[0] + 1, name, child_prefix, container, node)
             )
         return out
 
@@ -421,7 +421,7 @@ class _TsBackend(_Backend):
         if body is not None:
             return list(body.named_children)
         if inner.type in _BODYLESS_CONTAINERS:
-            return [c for c in inner.named_children if c.start_point.row > inner.start_point.row]
+            return [c for c in inner.named_children if c.start_point[0] > inner.start_point[0]]
         return []
 
     def members(self, item: _Item) -> list[_Item]:
@@ -436,14 +436,14 @@ class _TsBackend(_Backend):
             if node.type == "inner_attribute_item" and _CFG_TEST.search(
                 _text(node).replace("#!", "#", 1)
             ):
-                return [(1, self._root.end_point.row + 1)]
+                return [(1, self._root.end_point[0] + 1)]
         self._walk_tests(self._root.named_children, out, 0)
         return sorted(out)
 
     def _walk_tests(self, nodes: Sequence[Any], out: list[tuple[int, int]], depth: int) -> None:
         for node, first_row, leading in self._runs(nodes):
             if any(_CFG_TEST.search(_text(a)) for a in leading if a.type == "attribute_item"):
-                out.append((first_row + 1, node.end_point.row + 1))
+                out.append((first_row + 1, node.end_point[0] + 1))
             elif depth < _MAX_DEPTH and node.type in ("mod_item", "impl_item", "trait_item"):
                 self._walk_tests(self._child_nodes(node), out, depth + 1)
 

@@ -140,6 +140,21 @@ def _portable_command(command: Sequence[str], python: str) -> list[str]:
     return out
 
 
+def isolation_message(name: str, path: str) -> str:
+    """Why a loaded `sitecustomize`/`usercustomize` fails the run, and the two ways out."""
+    shown = path or "(unknown file)"
+    allow = json.dumps(path) if path else '"<path of the file>"'
+    return (
+        f"isolation: {name} was loaded from {shown} in the traced interpreter. It runs before "
+        "the tests and can change what they do, so the evidence would not prove the code under "
+        "test behaved as traced. Either use an interpreter that loads none (python.org, uv, "
+        "pyenv or the python Docker image; a Debian or Ubuntu venv still loads the system "
+        "one), set with `[tracing] python = \"PATH\"` or `--python PATH`; or read "
+        f"{shown} and, if you accept it, add to riskrated.toml:\n"
+        f"    [tracing]\n    allowed_sitecustomize = [{allow}]"
+    )
+
+
 class PythonTracer(TracerBase):
     language = "python"
     tracer_id = "python-pytest-v1"
@@ -293,10 +308,7 @@ class PythonTracer(TracerBase):
         findings: list[str] = []
         for name, path in sorted(traced.customize.items()):
             if path not in settings.allowed_sitecustomize:
-                findings.append(
-                    f"isolation: {name} was loaded from {path or '?'} in the traced interpreter "
-                    "(allow it in [tracing].allowed_sitecustomize only after reviewing it)"
-                )
+                findings.append(isolation_message(name, path))
         return findings
 
 

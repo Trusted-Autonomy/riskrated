@@ -13,18 +13,18 @@ writes is evidence.
 **The register's likelihood, impact and score numbers are illustrative estimates by the author of
 this example. They are NOT audited and NOT reviewed by anyone else.** Treat them as stand-ins.
 
-Outputs pasted below were run on 2026-11-23 with riskrated 0.0.1, Python 3.12.14, at commit
-`d2de756` of the `feat/example-integration` branch. Anything not run is marked `[UNVERIFIED]`.
+Outputs pasted below were run on 2026-11-23 with an early build (0.0.1); the demo itself was re-run
+on 2026-12-19 against the PyPI release 0.1.0a1 (macOS, Python 3.12). Pasted numbers may differ in
+detail from today's output. Anything not run is marked `[UNVERIFIED]`.
 
 ## Run it in 5 minutes
 
-You need Python 3.11 or newer, `pytest`, and `rr` on your PATH.
+You need Python 3.11 or newer, `git`, `pytest`, and `rr` on your PATH. Run it inside the clone: `rr run` binds its record to a git commit and refuses a folder with no git history.
 
 ```
-# [UNVERIFIED] one way to get rr: install from a checkout of the riskrated repository
-python -m pip install pytest /path/to/riskrated-checkout
-
-cd examples/seatwise
+python -m pip install pytest riskrated
+git clone https://github.com/Trusted-Autonomy/riskrated   # the example is not in the PyPI package
+cd riskrated/examples/seatwise
 ./demo.sh
 ```
 
@@ -322,8 +322,7 @@ and the coverage and trace gates do not report them:
 
 ## Adapting this to your repo: 6 steps
 
-1. **Install.** `rr` needs Python 3.11 or newer. `[UNVERIFIED]` from a checkout:
-   `python -m pip install /path/to/riskrated-checkout`. Confirm with `rr --help`.
+1. **Install.** `rr` needs Python 3.11 or newer: `python -m pip install riskrated`. Confirm with `rr --version`.
 2. **Write `riskrated.toml`.** Copy this one. Set `[project] name`, `[register] path`, `[gate]
    min_score`, one `[[layers]]` block per kind of evidence (a `pytest` layer runs your suite and
    lists tests; a `manifest` layer lists names from any command). Unknown keys are errors, which

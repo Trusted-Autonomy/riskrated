@@ -37,6 +37,7 @@ class Kit:
     """What differs between the JVM languages: the invented project and its toolchain."""
 
     language: str
+    grammar: str  # the tree-sitter module that reads this language
     skip_reason: Callable[[], str | None]
     write_project: Callable[..., Path]
     rules_tests: Callable[..., str]
@@ -55,6 +56,7 @@ class Kit:
 KITS = {
     "java": Kit(
         language="java",
+        grammar="tree_sitter_java",
         skip_reason=java_kit.maven_skip_reason,
         write_project=java_kit.write_project,
         rules_tests=java_kit.rules_tests,
@@ -78,6 +80,7 @@ KITS = {
     ),
     "kotlin": Kit(
         language="kotlin",
+        grammar="tree_sitter_kotlin",
         skip_reason=kotlin_kit.gradle_skip_reason,
         write_project=kotlin_kit.write_project,
         rules_tests=kotlin_kit.rules_tests,
@@ -110,7 +113,11 @@ def language(request: pytest.FixtureRequest) -> str:
 
 @pytest.fixture(scope="module")
 def kit(language: str) -> Kit:
-    return KITS[language]
+    chosen = KITS[language]
+    pytest.importorskip(
+        chosen.grammar, reason=f"install the {language} extra: uv sync --extra {language}"
+    )
+    return chosen
 
 
 @pytest.fixture(scope="module")

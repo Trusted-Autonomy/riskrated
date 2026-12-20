@@ -16,7 +16,6 @@ from pathlib import Path
 
 import pytest
 
-from riskrated.decisions import languages as langs
 from riskrated.errors import ConfigError
 from riskrated.tracing import evidence as ev
 from riskrated.tracing import tracers
@@ -55,8 +54,7 @@ from .go_fixture import (
     write_module,
 )
 
-if "go" not in langs.known():
-    pytest.skip("tree-sitter-go is not installed (riskrated[go])", allow_module_level=True)
+pytest.importorskip("tree_sitter_go", reason="install the go extra: uv sync --extra go")
 
 TRACEABLE = {ALLOW_ID, PICK_ID, GATE_ID, CLASSIFY_LIST_ID, CLASSIFY_OR_ID}
 

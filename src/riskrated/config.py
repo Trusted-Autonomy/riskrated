@@ -52,6 +52,7 @@ from .review.settings import ReviewSettings, parse_review_settings
 from .routes.settings import RoutesSettings, parse_routes
 from .scan_settings import ScanSettings, parse_scan_settings
 from .scans.settings import SCAN_PREFIX, ScansSettings, parse_scans
+from .starter import LAYER_SNIPPET, REGISTER_SNIPPET, SCHEMA_SNIPPET, add_hint
 
 SCHEMA_VERSION = 1
 KINDS = ("pytest", "manifest")
@@ -155,6 +156,8 @@ def _contained(base: Path, rel: str) -> Path:
     `_safe_rel` rejects `..` and absolute paths lexically; a symlink inside the tree can still
     carry a read or write elsewhere, which is not what a project-relative path promises."""
     path = base / rel
+    if not Path(os.path.normpath(path)).is_relative_to(Path(os.path.normpath(base))):
+        raise ConfigError(f"{rel!r} is outside {base}; it must stay inside the project")
     if not path.resolve().is_relative_to(base.resolve()):
         raise ConfigError(f"{rel!r} resolves outside {base} through a symlink")
     return path
@@ -265,7 +268,10 @@ def _apply_scans(layers: tuple[Layer, ...], scans: ScansSettings) -> tuple[Layer
 
 def load_config(config_path: Path, root: Path | None = None) -> Config:
     if not config_path.is_file():
-        raise ConfigError(f"config not found: {config_path}")
+        raise ConfigError(
+            f"config not found: {config_path} (run `rr init` to write a minimal one, or pass "
+            "--config PATH)"
+        )
     raw_bytes = config_path.read_bytes()
     try:
         raw = tomllib.loads(raw_bytes.decode("utf-8"))
@@ -279,6 +285,14 @@ def load_config(config_path: Path, root: Path | None = None) -> Config:
             f"(allowed: {', '.join(sorted(_TOP_KEYS))})"
         )
     version = raw.get("schema_version")
+    if version is None:
+        raise ConfigError(
+            add_hint(
+                f"{config_path}: schema_version is missing",
+                SCHEMA_SNIPPET,
+                f"the top of {config_path.name}, before any [table]",
+            )
+        )
     if isinstance(version, bool) or version != SCHEMA_VERSION:
         raise ConfigError(
             f"{config_path}: schema_version must be {SCHEMA_VERSION}, got {version!r}"
@@ -295,7 +309,13 @@ def load_config(config_path: Path, root: Path | None = None) -> Config:
     run = _table(raw, "run", {"record"})
 
     if "path" not in register:
-        raise ConfigError("[register] needs `path`")
+        raise ConfigError(
+            add_hint(
+                "[register] needs `path` (the risk register file)",
+                REGISTER_SNIPPET,
+                config_path.name,
+            )
+        )
     fmt = _str(register.get("format", "legacy-v0"), "[register].format")
     if fmt not in SUPPORTED_FORMATS:
         raise ConfigError(
@@ -320,7 +340,13 @@ def load_config(config_path: Path, root: Path | None = None) -> Config:
 
     raw_layers = raw.get("layers")
     if not isinstance(raw_layers, list) or not raw_layers:
-        raise ConfigError("at least one [[layers]] table is required")
+        raise ConfigError(
+            add_hint(
+                "at least one [[layers]] table is required (a layer is one suite of tests)",
+                LAYER_SNIPPET,
+                config_path.name,
+            )
+        )
     layers = tuple(_parse_layer(i, item) for i, item in enumerate(raw_layers))
     names = [layer.name for layer in layers]
     if len(set(names)) != len(names):

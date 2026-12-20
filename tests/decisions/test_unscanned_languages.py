@@ -49,6 +49,7 @@ def test_only_a_tree_of_an_unenabled_language_no_longer_looks_clean(
 def test_enabled_language_is_not_reported_and_skipped_dirs_are_not_counted(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    pytest.importorskip("tree_sitter_c", reason="install the c extra: uv sync --extra c")
     _write(tmp_path, {"a.py": PY, "x.c": C, "node_modules/p/Q.erl": CS, "build/R.erl": CS,
                        "build.gradle": "\n"})
     assert main(["decisions", str(tmp_path), "--languages", "python,c"]) == 0
@@ -100,6 +101,7 @@ def test_check_blocks_on_a_language_with_an_analyzer_that_is_not_enabled(
 def test_check_with_the_language_enabled_has_no_such_finding(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    pytest.importorskip("tree_sitter_c", reason="install the c extra: uv sync --extra c")
     _write(tmp_path, {"a.py": PY, "x.c": C})
     assert main(["--update", str(tmp_path), "--reviewer", "t", "--languages", "python,c"]) == 0
     capsys.readouterr()

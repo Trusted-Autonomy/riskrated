@@ -134,8 +134,26 @@ pip install '.[rust]'      # contributors, from a checkout of riskrated itself; 
 CI and pinning: [usage-guide.md](usage-guide.md) section 5.
 The commands below assume riskrated is installed with the extra for your language, and that you are
 in your own project directory.
-`rr --help` lists only `check`, `run`, `matrix`, `report` and `register`. The other commands (`scan`,
-`trace`, `ci`, `draft`, `map`, `plan`) work; the full list is in [commands.md](commands.md).
+`rr --help` lists every command group; the full list with their subcommands is in [commands.md](commands.md).
+`rr init` writes a minimal `riskrated.toml` and `risk_register.yaml` if you have neither.
+
+### Linux and CI notes
+
+Run on 2026-12-19 in `python:3.12-slim` and `ubuntu:24.04` (system Python 3.12.3 plus `python3-venv`), installing
+this checkout with `pip install "/src[c]" pytest` into a venv, then `rr scan`, `rr trace run`, `rr trace check`,
+`rr ci template` and `rr ci gate` on `examples/seatwise`. What to expect:
+
+* **A venv is required on Ubuntu and Debian.** `pip install` into the system Python is refused (PEP 668).
+  `python3 -m venv` needs the `python3-venv` package.
+* **`sitecustomize`.** Debian and Ubuntu Python loads `/usr/lib/python3.12/sitecustomize.py`, also inside a venv made from it.
+  `rr trace run` then fails the isolation check and prints the file and the `[tracing] allowed_sitecustomize` line to add
+  (reasoning: [how-it-traces.md](how-it-traces.md#a-sitecustomize-in-the-traced-interpreter)). The `python` Docker image, python.org, `uv` and pyenv interpreters load none.
+* **pytest in the same environment.** Layers run `python -m pytest`, so activate the venv (or put it first on `PATH`) before `rr run` and `rr ci`; otherwise `No module named pytest`.
+* **No `git` in slim images.** `rr scan` works without it (the project folder is the root). `rr ci pr` needs git and a base ref,
+  and a run record written without git carries no commit, which `rr ci` rejects: install `git` and use `fetch-depth: 0` in CI.
+* **Toolchains.** The tracers for C, C++, Go, Rust and the JVM languages need their toolchain (`cc`, `go`, `cargo`, a JDK with Maven or Gradle) on the machine. Their tests skip, with the reason, when the grammar extra or the toolchain is missing.
+* **A first seatwise `rr trace run` is red** on every machine: the example's tests do not show every vector. That is the documented first result, not a failure of the install.
+* The containers ran as aarch64 (Docker on Apple silicon). Not run: x86-64 Linux, Alpine (musl), Windows, the other CI templates.
 
 ## Onboard a new project in 10 minutes
 
@@ -193,7 +211,7 @@ C++ is the same with `cpp`, `[tracing.options.cpp]`, and two build steps (compil
 directory, if there is one.
 
 Run on tiny projects in `/tmp` and passed: Python (pytest), Rust (cargo 1.89), TypeScript
-(Node 23.11), C and C++ (Apple clang). Not run: Windows, Linux, projects with dependencies,
+(Node 23.11), C and C++ (Apple clang). Not run: Windows, projects with dependencies,
 `--mutation`, a register-driven scope.
 
 ## Language table
@@ -537,6 +555,8 @@ packages into separate jobs to run only the ones whose paths changed.
 
 | You see | Cause | Fix |
 |---|---|---|
+| `isolation: sitecustomize was loaded from ...` | the interpreter loads a `sitecustomize` (stock Ubuntu and Debian Python does) | read the file; add the printed `allowed_sitecustomize` line, or use another interpreter; see [how-it-traces.md](how-it-traces.md#a-sitecustomize-in-the-traced-interpreter) |
+| `schema_version is missing`, `[register] needs path`, `at least one [[layers]] table is required` | the minimal config is incomplete | the message prints the lines to add; or `rr init` writes a working one |
 | `cannot read Rust files: the optional grammar packages (tree-sitter, tree-sitter-rust) are not installed` | the extra is missing | reinstall with the extra, for example `pip install "riskrated[rust]"` (same for `typescript`, `c`, `cpp`) |
 | `rr trace: error: no tracer for go: ... this is not a pass` | that language has no tracer | trace one of `c, cpp, go, java, kotlin, python, rust, typescript`, or stay static (Erlang and C# have no tracer) |
 | `rr scan: unknown language 'erlang' (known: c, cpp, go, java, kotlin, python, rust, typescript)` | Erlang (and C#, for now) has no analyzer; it is not a typo | do not pass `erlang` to `--languages`; see [Polyglot and monorepo](#polyglot-and-monorepo) |

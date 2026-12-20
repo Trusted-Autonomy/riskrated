@@ -1,18 +1,20 @@
 # Command reference
 
-Every command, grouped. `rr --help` lists only `check`, `run`, `matrix`, `report` and `register`. The others work; this page is the full list. Terms are in the [glossary](glossary.md).
+Every command, grouped. `rr --help` lists every group with a line of help; `rr GROUP --help` shows its subcommands. A test keeps both in step with this page. Terms are in the [glossary](glossary.md).
 
 Exit codes: `0` pass, `1` a gate failed, `2` configuration, register or run-record error, `3` reserved. Everything is driven by a `riskrated.toml` (strict: unknown keys are errors).
 
 ## Everyday
 
 ```
+rr init [--config F] [--force]         write a minimal riskrated.toml and risk_register.yaml (never overwrites without --force)
 rr scan decisions DIR [--languages L]  list the decisions and the vectors a test set must show (static; docs/languages.md)
 rr scan --update . --include GLOB      write the decisions lock
 rr scan --check .                      fail if decisions changed since the lock
                                        (skipped folders and [scan] include/exclude: docs/folders.md)
 rr trace run [--language L] [--python P]  run your tests and record which vectors they showed (python, rust, typescript, c, cpp, go, java, kotlin)
 rr trace check|report|mutate           re-verify, re-render or mutation-check a stored trace run
+rr map                                 which tests exercise which register rows and decisions (test-mapping.json/.md)
 rr run                                 run each layer's suite, write .riskrated/run-record.json
 rr check coverage                      every risk >= min_score cites evidence in every layer
 rr check trace                         every citation resolves to a real test or scenario
@@ -34,7 +36,11 @@ rr ci pr [--base REF]                  pull request report: each finding labelle
 rr ci gate                             publish gate: whole repository, fails on any finding the ratchet has not accepted
 rr ci publish github [--comment]       annotations, job summary and one pull request comment (the only network call outside the model commands)
 rr ci template [PLATFORM] [--out F]    print a pipeline file (github, gitlab, circleci, buildkite, azure, bitbucket, jenkins, codebuild, generic)
-rr ratchet init                        accept today's findings so only new ones fail
+rr ci export-goal [--format text|json]  turn the findings of the last `rr ci` run into a correction goal, one task per finding (never applies a fix)
+rr ratchet init|update|check           accept today's findings so only new ones fail
+rr baseline update|diff                record or compare the control baseline (row removals, loosened settings)
+rr score compare|export|map-legacy     compare ratings between raters, export them, map legacy scores
+rr assurance --report-version V        write the assurance-case document
 ```
 
 ## Evidence gates
@@ -52,6 +58,7 @@ rr check routes --base-ref REF            every new route file has a security ro
 rr authz list / rr check authz            authorization decisions have the MC/DC vectors the solver requires
 rr mutation run|list / rr check mutation  security decisions are mutation-tested, evidence bound to source hashes
 rr pattern list|show|apply                test-scaffold pattern packs (cross-tenant-object-auth)
+rr vv scan|check|compare|trace            V&V tags and their static cross-check (docs/vv-tags.md)
 ```
 
 ## Drafting and review
@@ -66,6 +73,16 @@ rr draft groom eval --groomed DIR --review FILE.tsv  score a groom run against a
 rr review tests                                      ADVISORY per-test quality review via a local model server (docs/review.md)
 ```
 
+## Code graph (experimental)
+
+A spike. Edges are resolved by name and each carries a label; no gate, `rr scan --impact` or `rr draft groom` reads the graph. Which labels to trust: [design/code-graph.md](design/code-graph.md).
+
+```
+rr graph build [--root DIR] [--config F] [--languages python,typescript] [--out F]   definitions and labelled call edges, written to .riskrated/code-graph.json
+rr graph callers TARGET [--depth N] [--labels L,...] [--no-tests] [--json]          who calls TARGET, directly and through other callers
+rr graph reach TARGET [--depth N] [--labels L,...] [--no-tests] [--json]             which entry points reach TARGET
+```
+
 ## Privacy
 
 ```
@@ -78,6 +95,7 @@ rr privacy regimes|candidates|where    personal-data regimes (GDPR first), a fin
 Nothing these generate is evidence ([standards-and-choices.md](standards-and-choices.md), [adding-a-standard.md](adding-a-standard.md)).
 
 ```
+rr standard list|show|compile           list, show or compile a standard's constitution
 rr plan recommend --standard nist-ssdf  write an editable coverage plan
 rr plan check|apply                     generate failing scaffold stubs and proposed register changes
 rr report --standard nist-ssdf          evidence against each clause

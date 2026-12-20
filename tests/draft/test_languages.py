@@ -97,7 +97,8 @@ def test_discovery_on_a_mixed_project(tmp_path: Path) -> None:
         assert ("compound decisions" in langs[name].notes) == installed
     assert langs["javascript"].support == SUPPORT_OUTLINE
     assert "MC/DC" in langs["javascript"].notes
-    assert "MC/DC" in langs["cpp"].notes
+    if find_spec("tree_sitter") is not None and find_spec("tree_sitter_cpp") is not None:
+        assert "MC/DC" in langs["cpp"].notes
     assert "web/package.json" in langs["typescript"].notes
     assert "core/Cargo.toml" in langs["rust"].notes
     assert "#[cfg(test)]" in langs["rust"].notes

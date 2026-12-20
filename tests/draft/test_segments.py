@@ -196,7 +196,22 @@ def test_slices_start_and_end_at_item_edges() -> None:
     assert "class Gamma" not in "\n".join(lines[beta.start - 1:beta.end])
 
 
+def test_a_long_rust_file_with_a_test_module_is_cut_without_crashing_the_interpreter() -> None:
+    """tree-sitter 0.26.0 reads freed memory on `node.end_point.row` (the attribute of a Point).
+    A long file made `rr draft plan` die with a segmentation fault; tuple indexing is safe."""
+    body = "".join(
+        f"/// doc {i}\nfn f{i}(a: bool, b: bool) -> bool {{\n    a && b\n}}\n\n" for i in range(300)
+    )
+    text = body + "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n"
+    sf = segment_file("long.rs", "rust", text.encode(), max_input_chars=60_000)
+    lines = text.split("\n")
+    assert sf.segmentation == SEGMENT_SYMBOLS
+    [(a, b)] = sf.test_ranges
+    assert lines[a - 1] == "#[cfg(test)]" and lines[b - 1] == "}"
+
+
 def test_rust_inline_test_module_is_left_out_with_real_line_numbers() -> None:
+    pytest.importorskip("tree_sitter_rust", reason="install the rust extra: uv sync --extra rust")
     sf, text = _cut("rust", group=300)
     lines = text.split("\n")
     [(a, b)] = sf.test_ranges

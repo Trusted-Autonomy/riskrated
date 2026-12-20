@@ -17,7 +17,6 @@ from pathlib import Path
 
 import pytest
 
-from riskrated.decisions import languages as langs
 from riskrated.decisions.engine import Config, analyze_decision
 from riskrated.decisions.lockfile import LOCK_FILENAME, build_lock, dumps
 from riskrated.decisions.scan import scan_path
@@ -32,8 +31,7 @@ from riskrated.tracing.plan import Untraceable
 from riskrated.tracing.proc import RunnerError
 from riskrated.tracing.runner import trace_run
 
-if "rust" not in langs.known():
-    pytest.skip("tree-sitter-rust is not installed (riskrated[rust])", allow_module_level=True)
+pytest.importorskip("tree_sitter_rust", reason="install the rust extra: uv sync --extra rust")
 
 
 def _toolchain() -> str | None:

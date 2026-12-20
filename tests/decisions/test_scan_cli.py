@@ -244,3 +244,18 @@ def test_census_cross_checks_token_stream_against_analyzer(
     assert data["candidate_lines"] == 3 and data["analyzer_decisions"] == 3
     assert data["candidate_lines_without_a_decision"] == []
     assert data["decisions_outside_every_candidate_line"] == []
+
+
+def test_repo_root_without_git_installed_is_the_project_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import argparse
+    import subprocess
+
+    from riskrated.decisions.cli_ext import repo_root_for
+
+    def no_git(*_a: object, **_k: object) -> None:
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(subprocess, "run", no_git)
+    assert repo_root_for(argparse.Namespace(repo_root=None), tmp_path) == tmp_path

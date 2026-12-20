@@ -311,7 +311,7 @@ Limits of `rr scan` (current behaviour, not fixed):
 * A language that is not enabled, or has no analyzer (Erlang, C#, SQL), gives `0 compound decisions in 0 files` plus a line `N source files not analysed: ...`; `rr scan decisions` exits 0, `rr scan --check` fails for a language that has an analyzer but is not enabled. That is not a clean result. Run `rr draft languages` to see what is in your tree, and pass `--languages`.
 * A `kind = "manifest"` layer is the only route for a language without a test adapter (for example Go: `go test -list`). It checks that the scenario is listed, not that it ran or passed (section 8).
 
-**Not built yet:** a measured miss rate for Rust and TypeScript, JavaScript analysis, signed human-only waivers, discovery rule packs, the pull-request reviewer, local models. `rr --help` lists only `check`, `run`, `matrix`, `report` and `register`; the other commands work. See [commands.md](commands.md).
+**Not built yet:** a measured miss rate for Rust and TypeScript, JavaScript analysis, signed human-only waivers, discovery rule packs, the pull-request reviewer, local models. `rr --help` lists every command group. See [commands.md](commands.md).
 
 ## 5. Installing into a project
 

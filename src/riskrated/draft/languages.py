@@ -246,6 +246,14 @@ def _looks_generated(path: Path) -> bool:
     return any(mark in line for line in head.splitlines()[:5] for mark in _GENERATED_MARKS)
 
 
+def _is_cargo_bin(root: Path, folder: str) -> bool:
+    """`<crate>/src/bin` holds a crate's binary sources (Cargo's layout), not build output."""
+    parts = PurePosixPath(folder).parts
+    if parts[-2:] != ("src", "bin"):
+        return False
+    return (root.joinpath(*parts[:-2]) / "Cargo.toml").is_file()
+
+
 def suggest_excludes(root: Path, rel_paths: list[str]) -> list[ExcludeSuggestion]:
     """Folders under `root` that look built or generated and are not already skipped, each with
     its reasons, sorted by path. `rel_paths` are the readable files (`discover_files`). Plain
@@ -267,7 +275,7 @@ def suggest_excludes(root: Path, rel_paths: list[str]) -> list[ExcludeSuggestion
 
     for folder in sorted(dirs):
         name = PurePosixPath(folder).name
-        if name in _BUILD_LIKE:
+        if name in _BUILD_LIKE and not _is_cargo_bin(root, folder):
             add(folder, f"named like build output, but no build file beside it (name: {name})")
     for folder, files in sorted(direct.items()):
         if not folder:

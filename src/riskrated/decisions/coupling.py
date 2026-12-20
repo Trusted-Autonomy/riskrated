@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import ast
 import math
+import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import product
@@ -170,7 +171,11 @@ def _derefs(node: ast.AST) -> frozenset[str]:
 
 def atom_of(normalized: str) -> Atom:
     try:
-        body = ast.parse(normalized, mode="eval").body
+        # Non-Python condition text (`-1isize`, `0x1fif`) makes the compiler warn on stderr; the
+        # text is opaque to this analysis, not a mistake in the scanned source.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            body = ast.parse(normalized, mode="eval").body
     except (SyntaxError, RecursionError, MemoryError, ValueError):
         return Atom("opaque", False)
     negated = False

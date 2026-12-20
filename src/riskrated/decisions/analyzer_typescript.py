@@ -59,7 +59,9 @@ belongs to the enclosing named function (``<module>`` at top level) and uses the
 counter, exactly like Rust closures. Outside any function: ``<module>``. ``describe`` / ``it`` /
 ``test`` context is recorded as a semantic note; nothing is special-cased by path.
 
-Parse policy: any ERROR or MISSING node makes the file a ``ParseFailure``.
+Parse policy: any ERROR or MISSING node makes the file a ``ParseFailure``. One exception, TSX
+only: a bare ``&`` in JSX text or a JSX attribute string, which the grammar cannot read, is blanked
+in a scratch copy before the tree is judged (`_parse_tsx`); text and spans stay the original's.
 """
 
 from __future__ import annotations
@@ -393,6 +395,56 @@ def _first_error(root: Any) -> Any:
     return found
 
 
+_MAX_REPAIRS = 4
+
+
+def _leaf_errors(root: Any) -> list[Any]:
+    """The innermost ERROR nodes: those with no ERROR node below them."""
+    found: list[Any] = []
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if not (node.has_error or node.is_missing):
+            continue
+        inner = [c for c in node.children if c.has_error or c.is_missing]
+        if node.type == "ERROR" and not any(c.type == "ERROR" or c.has_error for c in inner):
+            found.append(node)
+        stack.extend(inner)
+    return found
+
+
+def _parse_tsx(parser: Any, src: bytes) -> Any:
+    """Parse TSX, working around one grammar gap: tree-sitter-typescript 0.23.2 cannot read a
+    bare ``&`` in JSX text or in a JSX attribute string (``<h1>Terms & Conditions</h1>``,
+    ``key="&x=1"``), and one such character fails the whole file. While the tree has errors, a
+    single ``&`` (not ``&&`` or ``&=``) on the lines of an innermost error node is blanked to ``_``
+    in a scratch copy and the copy is parsed again. Offsets do not move, so the nodes of the
+    returned tree are read against the original bytes. If the errors are not gone after a few
+    rounds the first tree is returned and the file fails as before."""
+    first = tree = parser.parse(src)
+    scratch = bytearray(src)
+    for _ in range(_MAX_REPAIRS):
+        root = tree.root_node
+        if not (root.has_error or root.is_missing):
+            return tree
+        changed = False
+        for node in _leaf_errors(root):
+            lo = src.rfind(b"\n", 0, node.start_byte) + 1
+            hi = src.find(b"\n", node.end_byte)
+            for i in range(lo, len(src) if hi < 0 else hi):
+                if (
+                    scratch[i] == 0x26
+                    and src[i - 1 : i] != b"&"
+                    and src[i + 1 : i + 2] not in (b"&", b"=")
+                ):
+                    scratch[i] = 0x5F
+                    changed = True
+        if not changed:
+            break
+        tree = parser.parse(bytes(scratch))
+    return tree if not (tree.root_node.has_error or tree.root_node.is_missing) else first
+
+
 class _Extractor:
     def __init__(self, source: str, path: str, condition_cap: int) -> None:
         self.path = path
@@ -401,7 +453,8 @@ class _Extractor:
             source = source[1:]
         self.src = source.encode("utf-8")
         grammar = _grammar_name(path)
-        tree = _parser(grammar).parse(self.src)
+        parser = _parser(grammar)
+        tree = _parse_tsx(parser, self.src) if grammar == "tsx" else parser.parse(self.src)
         root = tree.root_node
         if root.has_error or root.is_missing:
             bad = _first_error(root)

@@ -40,6 +40,8 @@ from .kotlin_fixture import (
     write_project,
 )
 
+pytest.importorskip("tree_sitter_kotlin", reason="install the kotlin extra: uv sync --extra kotlin")
+
 CORPUS = Path(__file__).parent.parent / "decisions" / "kotlin_corpus"
 CORPUS_FILES = sorted(CORPUS.glob("*.kt"))
 
