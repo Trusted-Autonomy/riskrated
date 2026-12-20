@@ -58,8 +58,8 @@ Done 2026-12-17. `soc2-tsc` in riskrated (Apache-2.0 core): all 61 criteria of t
 A person who builds or audits assurance systems reads the docs, the P0 fixes and the standards packs. The status line "Reviewed by AI only" stays until this is done. The walk-through list is docs/review-checklist.md.
 
 ### v0.0.0.12 — Publication: contribution policy and PyPI
-<!-- status: pending -->
-DCO chosen: DCO, CONTRIBUTING.md, SECURITY.md, `scripts/check_dco.py` and the `dco` workflow are in. Remaining: make the `dco` check a required status and enable private vulnerability reporting (repository settings), confirm DCO over a CLA (docs/review-checklist.md A3), publish to PyPI at the same time the repository becomes public. At that moment the install text changes in: README.md ("Not on PyPI"), docs/start-here.md (Install, "not on PyPI", "access-controlled"), docs/usage-guide.md (git+ pins and `RISKRATED_INSTALL`), docs/languages.md and docs/standards-and-choices.md ("not on PyPI"), every `pip install '.[...]'` line, and the error hints that say "from the checkout"; also what-is-riskrated.md and its PDF.
+<!-- status: done -->
+Done 2026-12-20. Repository public; DCO (`dco` workflow, required check `signoff`) with CONTRIBUTING.md and SECURITY.md; rulesets on `main` (one code-owner approval, checks `signoff` and `test`) and on `v*` tags; private vulnerability reporting, secret scanning, push protection and Dependabot alerts on (docs/repository-settings.md). `riskrated` 0.1.0a1 and `riskrated-owasp` 0.1.0a1 published to PyPI by `release.yml` with trusted publishing, one environment per project (`pypi`, `pypi-owasp`); `pip install "riskrated[owasp]"` checked in a clean macOS venv. Install text changed to `pip install riskrated`. Not done: the same check on Linux and Windows; the DCO-over-CLA decision is the maintainers' (review-checklist A3).
 
 ### v0.0.0.13 — Go, Java and Kotlin tracers
 <!-- status: done -->
@@ -71,7 +71,7 @@ Done 2026-12-17, after `typed-ask` 0.1.0 reached PyPI and crates.io. `riskrated[
 
 ### v0.0.0.17 — OWASP packs in their own package (CC BY-SA 4.0)
 <!-- status: done -->
-Done 2026-12-17. `owasp-api-top10` moved out of riskrated into `packages/riskrated-owasp` (own pyproject, CC BY-SA 4.0 `LICENSE`, `ATTRIBUTION.md`; excluded from riskrated's sdist). riskrated finds installed packs through the `riskrated.standards` entry point group (located, never imported; shipped ids win; a path cannot shadow an id; two installed packs with one id is an error). `pip install "riskrated[owasp]"` adds it. Next: retire the API Top 10 as the headline OWASP pack (kept for now). Not done: publish `riskrated-owasp` to PyPI before `riskrated[owasp]` resolves outside a checkout; the licence reading is the maintainers', not counsel's.
+Done 2026-12-17. `owasp-api-top10` moved out of riskrated into `packages/riskrated-owasp` (own pyproject, CC BY-SA 4.0 `LICENSE`, `ATTRIBUTION.md`; excluded from riskrated's sdist). riskrated finds installed packs through the `riskrated.standards` entry point group (located, never imported; shipped ids win; a path cannot shadow an id; two installed packs with one id is an error). `pip install "riskrated[owasp]"` adds it. Next: retire the API Top 10 as the headline OWASP pack (kept for now). Published to PyPI 2026-12-20 (0.1.0a1). The licence reading is the maintainers', not counsel's.
 
 ### v0.0.0.18 — OWASP ASVS 5.0.0 pack
 <!-- status: done -->
