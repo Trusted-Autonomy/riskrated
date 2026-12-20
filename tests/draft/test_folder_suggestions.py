@@ -39,6 +39,15 @@ def test_build_like_name_without_marker_is_flagged_but_a_marked_one_is_skipped(
     assert "no build file beside it" in found["tool/dist"][0]
 
 
+def test_a_cargo_bin_folder_is_source_and_not_flagged(tmp_path: Path) -> None:
+    put(tmp_path, "crate/Cargo.toml", "[package]\nname = \"x\"\n")
+    put(tmp_path, "crate/src/lib.rs", "pub fn f() {}\n")
+    put(tmp_path, "crate/src/bin/tool.rs", "fn main() {}\n")
+    put(tmp_path, "loose/bin/run.py")  # no Cargo.toml above `src`: still flagged
+    found = suggest(tmp_path)
+    assert list(found) == ["loose/bin"]
+
+
 def test_many_minified_or_map_files_are_flagged(tmp_path: Path) -> None:
     put(tmp_path, "web/app.js", "x\n")
     for name in ("a.min.js", "b.min.css", "c.js.map"):

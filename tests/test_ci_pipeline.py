@@ -323,6 +323,25 @@ def test_clean_repository_passes_gate_and_pr(repo: Path) -> None:
     assert main(["ci", "pr", "--base", "main"]) == 0
 
 
+def test_tool_error_names_the_error_not_the_provisional_rows_notice() -> None:
+    notice = "rr: 3 provisional risk row(s) in /p/register.yaml (model drafted): A-1, A-2, A-3\n"
+    assert runner._tool_error_line(
+        notice + "rr: error: layer 'x': command printed no scenario names\n", ""
+    ) == "rr: error: layer 'x': command printed no scenario names"
+    assert runner._tool_error_line(notice + "Traceback boom\n", "") == "Traceback boom"
+    assert runner._tool_error_line(notice, "").startswith("rr: 3 provisional")
+    assert runner._tool_error_line("", "") == "no output"
+
+
+def test_out_dir_outside_the_project_is_refused_without_blaming_a_symlink(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["ci", "gate", "--out", "../elsewhere"]) == 2
+    err = capsys.readouterr().err
+    assert "must stay inside the project" in err and "symlink" not in err
+    assert not (repo.parent / "elsewhere").exists()
+
+
 def test_pr_reports_the_new_problem_gate_reports_both(repo: Path) -> None:
     register = repo / "risk_register.yaml"
     register.write_text(register.read_text().replace(

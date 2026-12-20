@@ -230,6 +230,28 @@ Configuration is the `[tracing]` table of `riskrated.toml`: `lock`, `test_args`,
 The effective settings are stored in the run record, so a loosened run stays visibly loosened in its
 report. The criterion comes from the lock, not from `[tracing]`.
 
+### A `sitecustomize` in the traced interpreter
+
+Python runs `sitecustomize` (and `usercustomize`) at start-up, before pytest and before riskrated's
+hook. Code there could change what the tests do, so a run that loaded one fails the isolation check
+and names the file. Stock Debian and Ubuntu Python loads `/usr/lib/python3.12/sitecustomize.py`
+(a link to `/etc/python3.12/sitecustomize.py`, which installs the apport crash hook when apport is
+present). Run on 2026-12-19 in `ubuntu:24.04`: `/usr/bin/python3` loads it, and so does a venv made
+with `python3 -m venv` from it, so a venv does not help there.
+
+Default: refuse, and print the file plus the line that allows it. riskrated does not allow a system
+`sitecustomize` automatically. The check compares paths, not contents; a file in a root-owned
+directory is not safe from a root CI job, and an automatic allowance would also hide a changed
+file. Two ways out:
+
+```toml
+[tracing]
+allowed_sitecustomize = ["/usr/lib/python3.12/sitecustomize.py"]   # after reading the file
+```
+
+or point the tracer at an interpreter that loads none: python.org, `uv python install`, pyenv or
+the `python` Docker image (`[tracing] python = "PATH"` or `--python PATH`).
+
 ## 7. What it cannot see
 
 | Limit | Detail |

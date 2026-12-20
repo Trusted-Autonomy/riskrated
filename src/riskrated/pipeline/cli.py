@@ -4,6 +4,7 @@
     rr ci gate    [options]                 publish gate: fail on any finding, whole repository
     rr ci publish github [options]          annotations, job summary and a pull request comment
     rr ci template [PLATFORM] [--out FILE]  print a pipeline file for a platform (none: list them)
+    rr ci export-goal [options]             turn the findings of the last run into a correction goal
 
 Options for pr and gate: --config FILE, --out DIR, --format LIST, --step NAME (repeatable),
 --no-run (reuse the existing run record). Exit 0 clean, 1 blocking findings, 2 the tool or the
@@ -20,7 +21,7 @@ from pathlib import Path
 from ..config import load_config
 from ..errors import ConfigError, RiskratedError
 from ..provisional import load_register_noticed
-from . import formats, publish, runner
+from . import formats, goal, publish, runner
 from .settings import FORMATS, STEP_NAMES, CiSettings
 
 PLATFORMS = {
@@ -104,6 +105,39 @@ def _cmd_publish(argv: list[str]) -> int:
     return 0
 
 
+def _cmd_export_goal(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(prog="rr ci export-goal", allow_abbrev=False)
+    p.add_argument("--config", default="riskrated.toml", help="path to riskrated.toml")
+    p.add_argument("--result", default=None,
+                   help="the ci-result.json to read (default: [ci].out_dir/ci-result.json)")
+    p.add_argument("--format", default="text", choices=["text", "json"])
+    sel = p.add_mutually_exclusive_group()
+    sel.add_argument("--only", choices=["touched"], default=None,
+                     help="findings in code the change touches (default for a pr run)")
+    sel.add_argument("--all", action="store_true",
+                     help="every finding the ratchet has not accepted (default for a gate run)")
+    p.add_argument("--out", default=None, help="write to FILE instead of stdout")
+    ns = p.parse_args(argv)
+    config = load_config(Path(ns.config), None)
+    settings = config.ci or CiSettings()
+    default_dir = config.resolve(settings.out_dir)
+    result = Path(ns.result) if ns.result else default_dir / formats.FILENAMES["json"]
+    record = goal.load_record(result)
+    only = "all" if ns.all else ("touched" if ns.only or record["mode"] == "pr" else "all")
+    run_out = None if result.resolve().parent == default_dir.resolve() else str(result.parent)
+    doc = goal.build_goal(record, only=only, config=ns.config, out=run_out)
+    text = goal.render_json(doc) if ns.format == "json" else goal.render_text(doc)
+    if ns.out:
+        try:
+            Path(ns.out).write_text(text, encoding="utf-8")
+        except OSError as exc:
+            raise ConfigError(f"cannot write {ns.out}: {exc}") from None
+        print(f"rr ci: wrote {ns.out}", file=sys.stderr)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
 def _cmd_template(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="rr ci template", allow_abbrev=False)
     p.add_argument("platform", nargs="?", choices=sorted(PLATFORMS))
@@ -134,10 +168,13 @@ def main(argv: list[str]) -> int:
             return _cmd_publish(rest)
         if cmd == "template":
             return _cmd_template(rest)
+        if cmd == "export-goal":
+            return _cmd_export_goal(rest)
     except RiskratedError as exc:
         print(f"rr ci: error: {exc}", file=sys.stderr)
         return 2
     except SystemExit as exc:  # argparse usage errors
         return exc.code if isinstance(exc.code, int) else 2
-    print(f"rr ci: unknown command {cmd!r}; use pr, gate, publish or template", file=sys.stderr)
+    print(f"rr ci: unknown command {cmd!r}; use pr, gate, publish, template or export-goal",
+          file=sys.stderr)
     return 2

@@ -31,6 +31,7 @@ from typing import Any
 import yaml
 
 from .errors import RegisterError
+from .starter import ROW_SNIPPET, indent
 
 LEGACY_V0 = "legacy-v0"
 PROVISIONAL = "provisional"
@@ -127,7 +128,11 @@ def load_register(path: Path, fmt: str) -> Register:
     if fmt not in SUPPORTED_FORMATS:
         raise RegisterError(path, None, f"unsupported register format {fmt!r}")
     if not path.is_file():
-        raise RegisterError(path, None, "risk register not found")
+        raise RegisterError(
+            path, None,
+            "risk register not found; create it with at least one row, for example:\n"
+            f"{indent(ROW_SNIPPET)}\n(or run `rr init` in a new project)",
+        )
     raw = path.read_bytes()
     if len(raw) > _MAX_REGISTER_BYTES:
         raise RegisterError(path, None, f"register larger than {_MAX_REGISTER_BYTES} bytes")
@@ -219,7 +224,10 @@ def _parse_legacy_v0(path: Path, text: str) -> tuple[Row, ...]:
             path, node.start_mark.line + 1, "top level must be a list of risk rows"
         )
     if not data:
-        raise RegisterError(path, node.start_mark.line + 1, "register has no rows")
+        raise RegisterError(
+            path, node.start_mark.line + 1,
+            "register has no rows; add at least one, for example:\n" + indent(ROW_SNIPPET),
+        )
     lines = _row_lines(node)
     items = node.value if isinstance(node, yaml.SequenceNode) else []
     rows: list[Row] = []

@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 
 from riskrated.decisions import analyzer_rust as ar
-from riskrated.decisions import languages as langs
 from riskrated.decisions.ir import Decision
 from riskrated.tracing import evidence as ev
 from riskrated.tracing.gate import GateResult
@@ -32,8 +31,7 @@ from .test_rust_tracer import (
     write_crate,
 )
 
-if "rust" not in langs.known():
-    pytest.skip("tree-sitter-rust is not installed (riskrated[rust])", allow_module_level=True)
+pytest.importorskip("tree_sitter_rust", reason="install the rust extra: uv sync --extra rust")
 
 AND = ["and", [["c", 0], ["c", 1]]]
 NOT_AND = ["not", AND]

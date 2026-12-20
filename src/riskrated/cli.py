@@ -6,6 +6,7 @@
     rr report --report-version X.Y.Z [--domains A,B] [--title T | --legacy-title] [--scope-note S]
                      [--slug S]
     rr register render
+    rr init   (a minimal riskrated.toml and register; every group: `rr --help`)
     rr score|baseline|ratchet|assurance, rr check scoring|profile|requirements|req-links|
        baseline|ratchet|all|report   (phase 1b, see riskrated.assurance.cli)
     rr vv scan|check|compare|trace, rr check vv   (vv tags + static cross-check, riskrated.vvtags)
@@ -139,7 +140,41 @@ def _parser() -> argparse.ArgumentParser:
     reg = sub.add_parser("register", help="register tools")
     reg_sub = reg.add_subparsers(dest="register_command", required=True)
     reg_sub.add_parser("render", parents=[common], help="render the register as markdown tables")
+    # The remaining groups are routed to their own packages by `_dispatch_command` before argparse
+    # runs; they are declared here so `rr --help` lists every group (docs/commands.md).
+    for name, text in ROUTED_GROUP_HELP.items():
+        sub.add_parser(name, help=text, add_help=False)
     return parser
+
+
+# Every command group that is not parsed by `_parser` itself, in `rr --help` order, with its
+# one-line help. tests/test_cli_help.py keeps this, `_FAMILIES` and docs/commands.md in step.
+ROUTED_GROUP_HELP: dict[str, str] = {
+    "init": "write a minimal working riskrated.toml and risk register",
+    "scan": "list decisions and the test vectors they need; lock them; detect drift",
+    "trace": "run your tests and record which decision vectors they showed",
+    "map": "discover which tests exercise which register rows and decisions",
+    "ci": "run the deterministic checks in a pipeline (pr, gate, publish, template)",
+    "ratchet": "accept today's findings so only new ones fail",
+    "graph": "approximate call graph with confidence labels (spike): build, callers, reach",
+    "baseline": "record or diff the control baseline (row removals, loosened settings)",
+    "score": "compare, export or map risk scores between raters",
+    "assurance": "write the assurance-case document",
+    "scans": "scan results (bandit, pip-audit, generic) as evidence with an expiry",
+    "findings": "external-review findings, provenance and fixed-unverified state",
+    "verify-fix": "rerun the covering tests of a finding and record the commit",
+    "gaps": "list the open gaps as a gap list",
+    "routes": "map route files to security risk rows",
+    "authz": "list authorization decisions and the MC/DC vectors they need",
+    "mutation": "mutation-test security decisions",
+    "pattern": "test-scaffold pattern packs",
+    "vv": "V&V tags: scan, check, compare, trace",
+    "draft": "model-drafted risk rows (provisional; no gate counts them)",
+    "review": "advisory per-test quality review via a local model server",
+    "privacy": "personal-data regimes, candidate finder and data locations",
+    "standard": "list, show or compile a standard's constitution",
+    "plan": "coverage plans against a standard; scaffold stubs",
+}
 
 
 @dataclass
@@ -323,6 +358,7 @@ _FAMILIES: dict[str, str] = {
     "draft": "riskrated.draft.cli",
     "privacy": "riskrated.privacy.cli",
     "ci": "riskrated.pipeline.cli",
+    "graph": "riskrated.graph.cli",  # experimental spike, docs/design/code-graph.md
 }
 _CHECK_GATES: dict[str, str] = {
     "findings": "riskrated.findings.cli",
@@ -460,6 +496,10 @@ def _dispatch_command(args_in: list[str]) -> int:
     routed = _route_new_family(args_in)
     if routed is not None:
         return routed
+    if args_in and args_in[0] == "init":
+        from riskrated.init_cmd import main as init_main
+
+        return init_main(args_in[1:])
     if args_in and args_in[0] == "scan":
         from riskrated.decisions.cli import main as scan_main
 

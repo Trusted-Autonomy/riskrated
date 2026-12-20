@@ -6,9 +6,7 @@ RiskRated checks that the risks you say matter are backed by tests that exist an
 
 Status: pre-release (0.1.0a1). Reviewed by AI only; no human practitioner has reviewed it. What a person has to check: [docs/review-checklist.md](docs/review-checklist.md).
 
-License: Apache-2.0. Third-party licences of what it installs: [docs/third-party-licences.md](docs/third-party-licences.md).
-
-Authorship: most of the code and text was written by AI coding assistants working under the architecture, product requirements and review of the author, Michael Hunley. See [NOTICE](NOTICE) for what that means for copyright.
+License: Apache-2.0 ([licences of what it installs](docs/third-party-licences.md)). Authorship: [below](#license-and-authorship).
 
 It reports evidence against checks you state. It is not a compliance or certification tool.
 
@@ -22,7 +20,7 @@ It reports evidence against checks you state. It is not a compliance or certific
 
 ## Quickstart
 
-Python 3.11+. Install from PyPI: `pip install riskrated` (extras: `pip install "riskrated[rust]"`). To work on riskrated itself, install from a checkout of this repo.
+Python 3.11+. Install from PyPI: `pip install riskrated`. Python is read by default; other languages need an extra, e.g. `pip install "riskrated[rust]"` (extras: rust, typescript, c, cpp, go, java, kotlin; [languages](docs/languages.md)). The steps below were run against the PyPI release on macOS only (2026-12-19) **[UNVERIFIED on Linux and Windows]**. To work on riskrated itself, install from a checkout of this repo.
 
 ```
 pip install riskrated                 # installs the `rr` command
@@ -45,7 +43,7 @@ rr ci template github --out .github/workflows/riskrated.yml   # also gitlab, cir
 
 Set the repository variable `RISKRATED_INSTALL` to your install command (for example `pip install "riskrated==0.1.0a1"`), commit, open a pull request. `rr ci pr` re-runs the checks, labels each finding touched or not, and fails only on touched ones; `rr ci gate` checks the whole repository before you publish. It runs plain code with no model. Only `rr ci publish github --comment` calls the GitHub API, with your `GITHUB_TOKEN`.
 
-`rr ci` needs a `riskrated.toml` with `schema_version = 1`, a `[register]` with at least one row, and a layer (run, with `--base main`: without these it exits 2). Working example: [usage-guide](docs/usage-guide.md) section 1 and 6.1.
+`rr ci` needs a `riskrated.toml` with `schema_version = 1`, a `[register]` with at least one row, and a layer (without these it exits 2, and the message prints the lines to add). `rr init` writes a working minimal `riskrated.toml` and `risk_register.yaml` in one command. Working example: [usage-guide](docs/usage-guide.md) section 1 and 6.1.
 
 ```toml
 schema_version = 1
@@ -80,7 +78,7 @@ Plain code: the same input gives the same output, with no model. That includes e
 * [docs/start-here.md](docs/start-here.md): pick your language and path.
 * [docs/usage-guide.md](docs/usage-guide.md): a 15-minute worked example, day to day, adoption, CI.
 * [docs/what-is-riskrated.md](docs/what-is-riskrated.md) ([PDF](docs/what-is-riskrated.pdf)): what it is and what it does not prove.
-* [docs/commands.md](docs/commands.md): every command (`rr --help` lists only some). [docs/glossary.md](docs/glossary.md): the words.
+* [docs/commands.md](docs/commands.md): every command (`rr --help` lists every group). [docs/glossary.md](docs/glossary.md): the words.
 * [docs/ci/rr-ci.md](docs/ci/rr-ci.md): pull request and release pipelines.
 * [docs/domains.md](docs/domains.md): risk domains and the optional TypedAsk check. [docs/how-it-drafts.md](docs/how-it-drafts.md): how drafting works and what is sent.
 * [examples/seatwise](examples/seatwise/README.md): a small invented project wired to every command, with a gate that fails on purpose.
@@ -102,10 +100,15 @@ and [docs/adding-a-standard.md](docs/adding-a-standard.md).
 `oracle/` holds the frozen mutation corpus and a standalone, stdlib-only checker the package must
 agree with (`tests/test_oracle_corpus.py`).
 
-## License
+## License and authorship
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The license disclaims all warranty.
-Contributions are accepted under Apache-2.0 section 5.
+Contributions are accepted under Apache-2.0 section 5. Third-party licences of what it installs:
+[docs/third-party-licences.md](docs/third-party-licences.md).
+
+Most of the code and text was written by AI coding assistants working under the architecture,
+product requirements and review of the author, Michael Hunley. [NOTICE](NOTICE) says what that
+means for copyright.
 
 Contributing: sign off every commit (`git commit -s`, the Developer Certificate of Origin); see
 [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).

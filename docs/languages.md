@@ -333,7 +333,7 @@ node is a per-file `ParseFailure` (line, column). Nesting deeper than 250 is a p
 | suffix | grammar |
 |---|---|
 | `.ts`, `.mts`, `.cts` | TypeScript |
-| `.tsx` | TSX (`<T>x` casts are a parse failure there; JSX is valid) |
+| `.tsx` | TSX (`<T>x` casts are a parse failure there; JSX is valid, including a bare `&` in JSX text or an attribute string such as `Terms & Conditions`, which the grammar cannot read and `rr scan` works around) |
 | `.d.ts`, `.d.mts`, `.d.cts` | skipped with a scope note: no executable code |
 | `.js`, `.jsx`, `.mjs`, `.cjs` | **not analyzed.** JavaScript is not claimed |
 

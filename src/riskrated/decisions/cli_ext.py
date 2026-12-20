@@ -121,12 +121,15 @@ def load_rows(ns: argparse.Namespace) -> Register | None:
 def repo_root_for(ns: argparse.Namespace, root: Path) -> Path:
     if ns.repo_root:
         return Path(ns.repo_root).resolve()
-    proc = subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:  # git is not installed (a slim container): the project folder is the root
+        return root
     return Path(proc.stdout.strip()).resolve() if proc.returncode == 0 else root
 
 

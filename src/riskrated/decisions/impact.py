@@ -56,12 +56,15 @@ class ImpactError(RuntimeError):
 
 
 def _git(repo: Path, *args: str) -> str:
-    proc = subprocess.run(
-        ["git", "-C", str(repo), *args],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise ImpactError(f"git {' '.join(args)}: git could not be run ({exc})") from exc
     if proc.returncode != 0:
         raise ImpactError(f"git {' '.join(args)}: {proc.stderr.strip() or proc.returncode}")
     return proc.stdout

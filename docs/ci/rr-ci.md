@@ -47,6 +47,7 @@ Run `rr baseline update --approver NAME --reason TEXT` and commit `riskrated.bas
 | `rr ci gate` | Run the steps on the whole repository, write the result files. |
 | `rr ci publish github [--comment]` | Print `::error` annotations, append the job summary, optionally create or update one pull request comment. |
 | `rr ci template [NAME] [--out FILE]` | Print a pipeline file, or list them. |
+| `rr ci export-goal` | Turn the findings of the last run into a correction goal for an agent runner. See [Correction goal](#correction-goal-for-an-agent). |
 
 Options for `pr` and `gate`: `--config FILE`, `--out DIR`, `--format LIST`, `--step NAME` (repeatable), `--no-run`.
 
@@ -153,6 +154,54 @@ Written to `out_dir`. `ci-result.json` is always written.
 Each finding has a gate, a message, a fingerprint (stable across runs, so a platform can track it), and a best-effort location: the file it names, else its register row's line. SARIF and Code Quality need a location, so a finding with none points at the register file.
 
 The result schema is provisional v1.
+
+## Correction goal for an agent
+
+`rr ci export-goal` reads `ci-result.json` from the last `rr ci pr` or `rr ci gate` run and writes one task per finding. An agent runner (or a person) can take the list as a goal. It only reads the run record: it applies no fix, runs no check, uses no model or network, and never changes the result or exit code of `rr ci`.
+
+```
+rr ci export-goal [--config FILE] [--result FILE] [--format text|json] [--only touched | --all] [--out FILE]
+```
+
+* `--result FILE` reads another `ci-result.json` (default: `[ci].out_dir/ci-result.json`). The acceptance command then carries `--out DIR` so the re-run writes there.
+* `--only touched` is the default for a `pr` run: findings the change touches, plus findings the tool could not place (the same fail-closed rule as the build). `--all` is the default for a `gate` run: every finding. Findings accepted by the ratchet are never exported.
+* Without `--out`, the goal goes to stdout. With `--out FILE`, only that file is written.
+* Exit `0` (also for zero findings: a valid empty goal), `2` when the run record is missing, unreadable or not `riskrated-ci/1`, or the config is broken. A run record whose run itself ended in a tool error (exit 2) is still exported, marked `"complete": false`, because its findings may be partial.
+
+Each task has: a stable `id` (`rr-` plus the first 12 hex digits of the finding fingerprint, so the same finding keeps its id across runs; two identical findings in one run get `-2`, `-3`), `step`, `rule` (the gate name), `file` and `line` (best effort, may be null), `row`, `touched`, `blocking`, `evidence` (the finding's message as the check printed it), `must_be_true`, and `acceptance`: the same `rr ci pr --base BASE --config FILE` or `rr ci gate --config FILE` invocation the run used. The goal passes when that command exits 0.
+
+JSON schema `riskrated-ci-goal/1` (field `schema_version`; provisional, like the run record):
+
+```json
+{
+  "schema_version": "riskrated-ci-goal/1",
+  "source": {"run_schema": "riskrated-ci/1", "mode": "pr", "base": "main", "commit": "...",
+             "verdict": "FAIL", "complete": true, "riskrated": "0.1.0a1"},
+  "selection": "touched",
+  "skipped": {"accepted": 0, "not_touched": 19},
+  "acceptance": "rr ci pr --base main --config riskrated.toml",
+  "tasks": [{"id": "rr-1464cb4f6016", "step": "gates", "rule": "coverage",
+             "file": "register.yaml", "line": 70, "row": "SEC-04", "touched": true,
+             "blocking": true,
+             "evidence": "SEC-04 (score 12): missing validation (functional:) coverage",
+             "must_be_true": "...", "acceptance": "rr ci pr --base main --config riskrated.toml"}]
+}
+```
+
+Example, on a copy of `examples/seatwise` where a branch removed the only scenario that covers `SEC-04` (`rr ci pr --base main`, then `rr ci export-goal`):
+
+```
+## Task 1: rr-1464cb4f6016
+
+- Rule: `coverage` (step `gates`)
+- Location: `register.yaml:70`
+- Register row: `SEC-04`
+- Evidence: SEC-04 (score 12): missing validation (functional:) coverage
+- After the change: `rr ci pr` no longer reports rule `coverage` for this finding: SEC-04 (score 12): missing validation (functional:) coverage
+- Acceptance: `rr ci pr --base main --config riskrated.toml`
+```
+
+The text format starts with a header that tells the agent not to weaken a gate or edit the ratchet, baseline or `riskrated.toml` to hide a finding. That is an instruction to the agent, not a control: the base-versus-head config check and CODEOWNERS are the controls. Limits: the goal carries what `ci-result.json` persists (no register row text, no log excerpt); the acceptance command re-runs the whole `rr ci`, not one step. It has been run only locally, on the example project. It has not run in a hosted pipeline `[UNVERIFIED]`.
 
 ## Publishing
 

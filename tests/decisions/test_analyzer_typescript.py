@@ -246,3 +246,27 @@ def test_every_vv_tag_attaches_to_a_block_the_analyzer_also_names(file: Path) ->
         assert nearest.name == tag.attached.name, (tag.line, nearest.qualified)
         between = [f for f in items if tag.line < f.start_line < nearest.start_line]
         assert between == []
+
+
+@pytest.mark.parametrize(
+    "jsx",
+    [
+        "<h1>Terms & Conditions</h1>",
+        '<U keepQuery="&install=i1">x</U>',
+        '<U title="a&b">R&D &nbsp; &#38;</U>',
+    ],
+)
+def test_a_bare_ampersand_in_jsx_text_or_attribute_does_not_fail_the_file(jsx: str) -> None:
+    src = (
+        "export function F(a: boolean, b: boolean) {\n  return (\n    <div>\n"
+        f"      {jsx}\n      {{a && b}}\n    </div>\n  );\n}}\n"
+    )
+    (d,) = ex(src, "t.tsx")
+    assert d.function == "F" and [c.normalized for c in d.conditions] == ["a", "b"]
+    # the condition text and spans come from the original source, not the repaired copy
+    assert d.span.start_line == 5
+
+
+def test_the_jsx_ampersand_repair_never_hides_a_real_syntax_error() -> None:
+    with pytest.raises(at.ParseFailure):
+        ex("export function F(a: number) {\n  const x = a & ;\n  return <p>R&D</p>;\n}\n", "t.tsx")

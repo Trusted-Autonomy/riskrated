@@ -12,6 +12,7 @@
 # Needs `python` on PATH with pytest installed. No network and no model are used.
 set -euo pipefail
 cd "$(dirname "$0")"
+mkdir -p reports   # git-ignored, so absent in a fresh clone
 
 read -r -a RR_CMD <<< "${RR:-rr}"
 
