@@ -121,18 +121,19 @@ What it does and does not follow:
 
 ## Install
 
-riskrated is **not on PyPI**, so `pip install riskrated` and `pip install 'riskrated[c]'` do not work
-(PyPI returned 404 for that name on 2026-11-29). Install from a checkout, or from a pinned commit.
-Python 3.11+. Every `pip install '.[...]'` in these docs is run from the root of a checkout.
+Python 3.11+. `pip install riskrated` installs from PyPI. The first release is an alpha pre-release (0.1.0a1);
+pip installs a pre-release when no stable release exists, so this works today. Once a stable release exists,
+use `--pre` or pin the version. To work on riskrated itself, install from a checkout (contributors only).
 
 ```
-pip install '.[rust]'      # in a checkout; extras: rust, typescript, c, cpp, go, java, kotlin (Python needs none); also typedask, decider (see above) and owasp (OWASP packs)
-pip install 'riskrated[rust] @ git+https://github.com/Trusted-Autonomy/riskrated.git@<40-hex-sha>'
+pip install "riskrated[rust]"   # extras: rust, typescript, c, cpp, go, java, kotlin (Python needs none); also typedask, decider (see above) and owasp (OWASP packs; pulls the separate CC BY-SA package riskrated-owasp)
+pip install "riskrated==0.1.0a1"   # CI and reproducible runs: pin the version (hash pinning: pip install --require-hashes)
+pip install '.[rust]'      # contributors, from a checkout of riskrated itself; or: uv sync --extra rust
 ```
 
-The repository is access-controlled for now, so the second form needs read access. Tokens, CI and pinning: [usage-guide.md](usage-guide.md) section 5.
+CI and pinning: [usage-guide.md](usage-guide.md) section 5.
 The commands below assume riskrated is installed with the extra for your language, and that you are
-in your own project directory (`cd` there after installing from the checkout).
+in your own project directory.
 `rr --help` lists only `check`, `run`, `matrix`, `report` and `register`. The other commands (`scan`,
 `trace`, `ci`, `draft`, `map`, `plan`) work; the full list is in [commands.md](commands.md).
 
@@ -246,7 +247,7 @@ You get: the decisions in your code, their required vectors, and a lock that det
 Costs: seconds, no model. Needs: Python 3.11+ and the extra for your language.
 
 ```
-pip install '.[rust]'                            # or typescript, c, cpp; Python needs nothing
+pip install "riskrated[rust]"                    # or typescript, c, cpp; Python needs nothing
 rr scan decisions src --languages rust           # read the output
 rr scan decisions src --languages rust --vectors # add the vector tables
 rr scan --update . --include 'src/**/*.rs' --languages rust --reviewer you
@@ -536,7 +537,7 @@ packages into separate jobs to run only the ones whose paths changed.
 
 | You see | Cause | Fix |
 |---|---|---|
-| `cannot read Rust files: the optional grammar packages (tree-sitter, tree-sitter-rust) are not installed` | the extra is missing | reinstall with the extra, for example `pip install '.[rust]'` from the checkout (same for `typescript`, `c`, `cpp`) |
+| `cannot read Rust files: the optional grammar packages (tree-sitter, tree-sitter-rust) are not installed` | the extra is missing | reinstall with the extra, for example `pip install "riskrated[rust]"` (same for `typescript`, `c`, `cpp`) |
 | `rr trace: error: no tracer for go: ... this is not a pass` | that language has no tracer | trace one of `c, cpp, go, java, kotlin, python, rust, typescript`, or stay static (Erlang and C# have no tracer) |
 | `rr scan: unknown language 'erlang' (known: c, cpp, go, java, kotlin, python, rust, typescript)` | Erlang (and C#, for now) has no analyzer; it is not a typo | do not pass `erlang` to `--languages`; see [Polyglot and monorepo](#polyglot-and-monorepo) |
 | `0 compound decisions in 0 files`, then `N source files not analysed: ...` | the language is not enabled or has no analyzer; the line names it | `rr draft languages .`, then `--languages` |

@@ -102,7 +102,7 @@ strongly at the top integrity level (ASIL D). **[UNVERIFIED: from memory of the 
 text is paid and I did not check it. Confirm with your safety practitioner.]**
 
 ```
-pip install '.[c]'                                  # or [cpp]; run from a checkout, riskrated is not on PyPI
+pip install "riskrated[c]"                          # or [cpp]
 rr scan decisions src --languages c                 # the decisions and the vectors a test set must show
 rr scan --update . --include 'src/**/*.c' --languages c --reviewer you
 rr trace run --language c                           # your build and test command, on the host

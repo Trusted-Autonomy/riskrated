@@ -22,11 +22,11 @@ It reports evidence against checks you state. It is not a compliance or certific
 
 ## Quickstart
 
-Python 3.11+. Not on PyPI: install from a checkout of this repo.
+Python 3.11+. Install from PyPI: `pip install riskrated` (extras: `pip install "riskrated[rust]"`). To work on riskrated itself, install from a checkout of this repo.
 
 ```
-pip install /path/to/riskrated        # installs the `rr` command
-cd your-project                       # the commands below run in YOUR project, not the checkout
+pip install riskrated                 # installs the `rr` command
+cd your-project                       # the commands below run in YOUR project
 rr scan decisions src                 # static: list each decision and the vectors it needs
 rr scan --update . --include 'src/**/*.py' --reviewer you   # write the lock: the decisions you have reviewed
 rr trace run --pythonpath src --allow-untagged-tests        # run your tests and record which vectors they showed
@@ -43,7 +43,7 @@ A first traced run is often red. That is normal: the report (`.riskrated/.../rep
 rr ci template github --out .github/workflows/riskrated.yml   # also gitlab, circleci, buildkite, azure, bitbucket, jenkins, codebuild, generic
 ```
 
-Set the repository variable `RISKRATED_INSTALL` to your install command, commit, open a pull request. `rr ci pr` re-runs the checks, labels each finding touched or not, and fails only on touched ones; `rr ci gate` checks the whole repository before you publish. It runs plain code with no model. Only `rr ci publish github --comment` calls the GitHub API, with your `GITHUB_TOKEN`.
+Set the repository variable `RISKRATED_INSTALL` to your install command (for example `pip install "riskrated==0.1.0a1"`), commit, open a pull request. `rr ci pr` re-runs the checks, labels each finding touched or not, and fails only on touched ones; `rr ci gate` checks the whole repository before you publish. It runs plain code with no model. Only `rr ci publish github --comment` calls the GitHub API, with your `GITHUB_TOKEN`.
 
 `rr ci` needs a `riskrated.toml` with `schema_version = 1`, a `[register]` with at least one row, and a layer (run, with `--base main`: without these it exits 2). Working example: [usage-guide](docs/usage-guide.md) section 1 and 6.1.
 

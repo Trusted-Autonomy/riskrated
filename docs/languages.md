@@ -22,7 +22,7 @@ Known limits that decide whether a language works for you:
 
 * A language that is not enabled, or has no analyzer (Erlang, C#, SQL files), is not read, and `rr scan` says so: after the summary line it prints `N source files not analysed: erlang (2): no analyzer exists` (or `...: language not enabled (add to --languages)`). `rr scan --check` fails with `[language-not-enabled]` for the second kind. Run `rr draft languages .` first and pass `--languages`.
 * C and C++ decisions inside a macro (`#define` body), an `assert(...)`, an `ALL_CAPS(...)` operand, or a merged boolean whose read is not the next thing to run after the assignment (`int ok = a && b; ... if (ok && c)`, a read inside a branch, a `continue` or `return` in between) stay red in a traced run ("not traceable") and have no waiver route. Firmware with heavy macros cannot reach a green traced gate (section 4).
-* Install: riskrated is not on PyPI. `pip install '.[c]'` and the other extras are run from a checkout (or the `git+` form in [start-here.md](start-here.md#install)); `pip install 'riskrated[c]'` as written in older text does not work.
+* Install: `pip install "riskrated[c]"` and the other extras (see [start-here.md](start-here.md#install)). To work on riskrated itself, from a checkout: `pip install '.[c]'`.
 
 Technical detail below.
 
@@ -130,11 +130,10 @@ Analyzer `rust-ts-v1`, grammar `tree-sitter-rust` (0.24.2 used). Tracer `rust-ca
 ### Install
 
 ```bash
-pip install '.[rust]'      # run from a checkout; or: uv sync --extra rust
+pip install "riskrated[rust]"      # to work on riskrated itself, from a checkout: pip install '.[rust]' or uv sync --extra rust
 ```
 
-The extra allows `tree-sitter>=0.25,<0.27` and `tree-sitter-rust>=0.24,<0.25`. (riskrated is not on
-PyPI; `[rust]` is the extra name, installed from a checkout or the `git+` form in
+The extra allows `tree-sitter>=0.25,<0.27` and `tree-sitter-rust>=0.24,<0.25`. (`[rust]` is the extra name; see
 [start-here.md](start-here.md#install).)
 
 | Case | What happens |
@@ -324,7 +323,7 @@ used). Tracer `typescript-node-test-v1`.
 ### Install
 
 ```bash
-pip install '.[typescript]'      # run from a checkout; or: uv sync --extra typescript
+pip install "riskrated[typescript]"      # from a checkout, to work on riskrated itself: pip install '.[typescript]' or uv sync --extra typescript
 ```
 
 The extra allows `tree-sitter>=0.25,<0.27` and `tree-sitter-typescript>=0.23,<0.24`. Extra missing with
@@ -542,7 +541,7 @@ from an `int`, or a built-in `&&` from an overloaded one.
 |---|---|---|
 | analyzer id | `c-ts-v1` | `cpp-ts-v1` |
 | grammar | `tree-sitter-c` (0.24.2 used) | `tree-sitter-cpp` (0.23.4 used) |
-| extra (from a checkout) | `pip install '.[c]'` | `pip install '.[cpp]'` |
+| extra | `pip install "riskrated[c]"` | `pip install "riskrated[cpp]"` |
 | suffixes | `.c`, `.h` | `.cc`, `.cpp`, `.cxx`, `.hpp`, `.hh`, `.hxx` |
 | id separator | bare function name | `::` |
 | semantics | short circuit | short circuit |
@@ -555,7 +554,7 @@ Enable with `--languages c`, `--languages cpp` or `[scan] languages = ["c", "cpp
 
 | Case | What happens |
 |---|---|
-| files in an enabled scan, extra missing | exit 2 naming the install command (its text says `pip install 'riskrated[c]'`; run the checkout form `pip install '.[c]'`); never skipped |
+| files in an enabled scan, extra missing | exit 2 naming the install command (its text says `pip install 'riskrated[c]'`; run that command); never skipped |
 | `ERROR` or `MISSING` node | per-file `ParseFailure` (line, column) |
 | nesting deeper than 250 | per-file failure |
 | BOM | ignored |
@@ -820,7 +819,7 @@ macOS arm64: 109 tests in the two Java corpus files pass). The rewritten corpus 
 ### Install
 
 ```bash
-pip install '.[java]'                       # from a checkout; adds tree-sitter-java 0.23.x
+pip install "riskrated[java]"               # adds tree-sitter-java 0.23.x (from a checkout: '.[java]')
 rr scan decisions DIR --languages java
 ```
 
@@ -968,7 +967,7 @@ below).
 ### Install
 
 ```bash
-pip install '.[go]'                         # tree-sitter + tree-sitter-go, from a checkout
+pip install "riskrated[go]"                 # tree-sitter + tree-sitter-go (from a checkout: '.[go]')
 rr scan decisions DIR --languages go
 ```
 
@@ -1160,7 +1159,7 @@ was run on one small invented Gradle project.
 ### Install
 
 ```bash
-uv sync --extra kotlin          # or: pip install '.[kotlin]' from a checkout
+pip install "riskrated[kotlin]"       # from a checkout: uv sync --extra kotlin
 rr scan decisions src --languages kotlin
 ```
 

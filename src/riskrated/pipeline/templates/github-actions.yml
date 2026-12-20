@@ -1,7 +1,7 @@
 # riskrated on GitHub Actions: a report on every pull request and a gate before publishing.
 # Copy to .github/workflows/riskrated.yml. See docs/ci/rr-ci.md.
-# riskrated is not on PyPI: set the repository variable RISKRATED_INSTALL to the command that
-# installs it in your organisation (for example `pip install "$WHEEL_URL"`).
+# Set the repository variable RISKRATED_INSTALL to the command that installs riskrated
+# (for example `pip install "riskrated==0.1.0a1"`; a mirror or pinned git URL also works).
 # A green run is evidence for a reviewer, not a compliance or certification claim.
 name: riskrated
 on:

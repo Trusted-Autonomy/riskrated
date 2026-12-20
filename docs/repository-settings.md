@@ -11,7 +11,7 @@ Before you do: the review checklist (docs/review-checklist.md) items you own are
 * Browser: *Settings → General → Danger zone → Change repository visibility → Make public*.
 * Command: `gh repo edit $REPO --visibility public --accept-visibility-change-consequences`.
 
-Afterwards, delete any copy of the source you do not want searchable; forks and clones made while it is public cannot be recalled.
+Everything committed so far, in every commit, becomes public and can be copied at once; a leaked secret must be rotated, not deleted from history.
 
 ## 2. A ruleset for `main`: required checks and your approval
 
@@ -73,7 +73,7 @@ Check it works: open a pull request from a branch with a commit that has no `Sig
 
 Only you may create, move or delete a `v*` tag, because a tag starts the PyPI release.
 
-Browser: *Rules → New ruleset → New tag ruleset*. Name `release tags`, Active, bypass *Repository admin* (Always), target `refs/tags/v*`, tick *Restrict creations*, *Restrict deletions*, *Block force pushes*.
+Browser: *Rules → New ruleset → New tag ruleset*. Name `release tags`, Active, bypass *Repository admin* (Always), target pattern `v*` (type just `v*`: the form adds `refs/tags/` itself, and entering `refs/tags/v*` stored `refs/tags/refs/tags/v*`, which matches no tag), tick *Restrict creations*, *Restrict deletions*, *Block force pushes*.
 
 Command `[UNVERIFIED]`:
 
@@ -100,14 +100,25 @@ A pull request from a fork runs the repository's workflows on GitHub's runners. 
 
 ## 5. Security features
 
-* **Private vulnerability reporting** (SECURITY.md promises it): *Settings → Code security → Private vulnerability reporting → Enable*, or `gh api -X PUT repos/$REPO/private-vulnerability-reporting`; check `gh api repos/$REPO/private-vulnerability-reporting` returns `{"enabled": true}`. GitHub offered it on public repositories only when checked (2026-12-17).
-* **Secret scanning and push protection**: *Settings → Code security*, enable both. `[UNVERIFIED]` command: `gh api -X PATCH repos/$REPO --input - <<< '{"security_and_analysis":{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}'`.
-* **Dependabot alerts**: *Settings → Code security → Dependabot alerts → Enable*, or `gh api -X PUT repos/$REPO/vulnerability-alerts` `[UNVERIFIED]`.
+* **Private vulnerability reporting** (SECURITY.md promises it): *Settings → Advanced Security → Private vulnerability reporting → Enable*, or `gh api -X PUT repos/$REPO/private-vulnerability-reporting`; check `gh api repos/$REPO/private-vulnerability-reporting` returns `{"enabled": true}`. GitHub offered it on public repositories only when checked (2026-12-17).
+* **Secret scanning and push protection**: *Settings → Advanced Security* (older GitHub UIs call it *Code security*), under *Secret Protection* enable *Secret scanning* and *Push protection*. `[UNVERIFIED]` command: `gh api -X PATCH repos/$REPO --input - <<< '{"security_and_analysis":{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}'`.
+* **Dependabot alerts**: *Settings → Advanced Security → Dependabot alerts → Enable*, or `gh api -X PUT repos/$REPO/vulnerability-alerts` `[UNVERIFIED]`.
 * **Description and topics**: *About* gear on the repository home page.
 
 ## 6. The two PyPI environments
 
 `pypi` and `pypi-owasp` already exist and accept deployments only from tags `v*`. After the repository is public, add yourself as a required reviewer on each (*Settings → Environments → the environment → Required reviewers*; leave *Prevent self-review* off). RELEASING.md explains why there are two and has the PyPI side.
+
+## State read back from GitHub, 2026-12-19
+
+Read with `gh api` after the settings were applied in the browser (the `POST` JSON above was not itself run):
+
+* Visibility public; private vulnerability reporting `enabled: true`; Dependabot alerts on; secret scanning enabled; push protection enabled (set with the `PATCH` above, which returned `enabled`).
+* Fork pull request approval `all_external_contributors`; workflow permissions `read`, cannot approve pull requests.
+* Ruleset `main`: deletion and force pushes blocked; one approving review, code-owner review required, stale approvals dismissed, threads resolved; required checks `signoff` and `test`; bypass for repository admins and organization admins, always.
+* Ruleset `release tags`: pattern `refs/tags/v*`; creation, deletion and non-fast-forward blocked; the same bypass.
+* Environments `pypi` and `pypi-owasp`: tags `v*` only, required reviewer set.
+* Not enabled: Dependabot security updates (it opens pull requests on its own; turn on if wanted).
 
 ## What these settings do not do
 
