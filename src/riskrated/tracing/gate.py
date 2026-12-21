@@ -85,6 +85,7 @@ class GateContext:
     mutation: dict[str, dict[str, Any]] = field(default_factory=dict)
     dispositions: dict[tuple[str, str], list[dict[str, Any]]] = field(default_factory=dict)
     staleness: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # reported, never a failure
 
 
 @dataclass(slots=True)
@@ -105,6 +106,7 @@ class GateResult:
     passed: bool
     findings: list[str]
     decisions: list[DecisionResult]
+    notes: list[str] = field(default_factory=list)
 
     def witness_tests(self) -> set[str]:
         """The tests each satisfied pair currently rests on (first qualifying test per vector)."""
@@ -178,7 +180,7 @@ def evaluate(ctx: GateContext) -> GateResult:
     findings: list[str] = list(ctx.problems) + list(ctx.staleness)
     if ctx.plain is None or ctx.traced is None:
         findings.append("evidence incomplete: the uninstrumented or the traced run is missing")
-        return GateResult(False, findings, [])
+        return GateResult(False, findings, [], list(ctx.notes))
     findings.extend(ctx.tracer.compare_runs(ctx.plain, ctx.traced))
     findings.extend(ctx.tracer.isolation_findings(ctx.traced, ctx.settings))
     for rerun in ctx.flake.not_run:
@@ -211,7 +213,7 @@ def evaluate(ctx: GateContext) -> GateResult:
                 "the lock and the tracer disagree about this decision"
             )
     passed = not findings and all(r.status == "PASS" for r in results)
-    return GateResult(passed, findings, results)
+    return GateResult(passed, findings, results, list(ctx.notes))
 
 
 def _evaluate_decision(ctx: GateContext, target: Target) -> DecisionResult:
@@ -439,6 +441,7 @@ def build_document(ctx: GateContext, gate: GateResult) -> dict[str, Any]:
         "criterion": record["criterion"],
         "settings": record["settings"],
         "findings": gate.findings,
+        "notes": gate.notes,
         "flake": ctx.flake.to_json(),
         "decisions": decisions,
         "run_summary": {

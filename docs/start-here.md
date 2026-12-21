@@ -23,7 +23,7 @@ There are two ways to analyse decisions. **Static**: it reads the code only and 
 your language in the table, then pick a path below.
 
 riskrated reports evidence against checks you state. It is not a compliance or certification tool.
-Status: pre-release (0.1.0a3). Reviewed by AI only; no human practitioner has reviewed it. Neither mode
+Status: pre-release (0.1.0a4). Reviewed by AI only; no human practitioner has reviewed it. Neither mode
 proves your tests assert anything useful, and a model's output is never evidence.
 
 License: Apache-2.0.
@@ -121,13 +121,13 @@ What it does and does not follow:
 
 ## Install
 
-Python 3.11+. `pip install riskrated` installs from PyPI. The current release is an alpha pre-release (0.1.0a3);
+Python 3.11+. `pip install riskrated` installs from PyPI. The current release is an alpha pre-release (0.1.0a4);
 pip installs a pre-release when no stable release exists, so this works today. Once a stable release exists,
 use `--pre` or pin the version. To work on riskrated itself, install from a checkout (contributors only).
 
 ```
 pip install "riskrated[rust]"   # extras: rust, typescript, c, cpp, go, java, kotlin (Python needs none); also typedask, decider (see above) and owasp (OWASP packs; pulls the separate CC BY-SA package riskrated-owasp)
-pip install "riskrated==0.1.0a3"   # CI and reproducible runs: pin the version (hash pinning: pip install --require-hashes)
+pip install "riskrated==0.1.0a4"   # CI and reproducible runs: pin the version (hash pinning: pip install --require-hashes)
 pip install '.[rust]'      # contributors, from a checkout of riskrated itself; or: uv sync --extra rust
 ```
 

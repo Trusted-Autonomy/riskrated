@@ -134,6 +134,47 @@ def test_pr_blocks_findings_it_touches_and_reports_the_rest(tmp_path: Path) -> N
     assert (other.touched, other.blocking) == (False, False)
 
 
+def test_a_change_to_the_gate_files_leaves_no_finding_untouched(tmp_path: Path) -> None:
+    message = "something wrong in src/other.py"
+    reg, root = _register(tmp_path)
+    (root / "src").mkdir(exist_ok=True)
+    (root / "src" / "other.py").write_text("X = 1\n")
+    plain = [Finding("gates", "coverage", message)]
+    runner.classify(plain, reg, "risk_register.yaml", root, "pr", "touched",
+                    runner.Diff(frozenset({"unrelated.py"}), {}))
+    assert (plain[0].touched, plain[0].blocking) == (False, False)
+    for finding in (
+        Finding("gates", "coverage", message),                      # a gate file is in the diff
+        Finding("baseline", "baseline", message),                   # from the baseline step
+        Finding("drift", "drift", f"[config-changed] -: {message}"),
+        Finding("drift", "drift", f"[removed-decision] src/other.py::f::1: {message}"),
+    ):
+        control = finding.step == "gates"
+        runner.classify([finding], reg, "risk_register.yaml", root, "pr", "touched",
+                        runner.Diff(frozenset({"unrelated.py"}), {}), control)
+        assert (finding.touched, finding.blocking) == (True, True), finding.message
+
+
+def test_gate_control_files_cover_config_baseline_lock_ratchet_dispositions_and_ci_files() -> None:
+    from riskrated.config import load_config
+
+    config = load_config(EXAMPLE / "riskrated.toml")
+    settings = parse_ci_settings({"ci": {"scan": {"root": "src", "dispositions": "d.json"}}})
+    assert settings is not None
+    control = runner.gate_control_files(config, settings)
+    assert "risk_register.yaml" not in control  # judged row by row, not as a blanket
+    assert {"riskrated.toml", "riskrated.baseline.json",
+            "riskrated.ratchet.json", "riskrated.decisions.lock.json",
+            "src/riskrated.decisions.lock.json", "d.json"} <= control
+    diff = runner.Diff(frozenset({"app/x.py"}), {}, frozenset({"proj/app/x.py",
+                       ".github/workflows/ci.yml"}), "proj/")
+    assert runner.gate_control_changed(diff, config, settings) == [".github/workflows/ci.yml"]
+    plain = runner.Diff(frozenset({"app/x.py"}), {}, frozenset({"proj/app/x.py"}), "proj/")
+    assert runner.gate_control_changed(plain, config, settings) == []
+    nested = runner.Diff(frozenset({"riskrated.decisions.reviews/a.json"}), {})
+    assert runner.gate_control_changed(nested, config, settings)
+
+
 def test_pr_fail_on_any_and_none(tmp_path: Path) -> None:
     assert _classify(tmp_path, ["PRC-03: bad"], set(), "pr", "any")[0].blocking
     (f,) = _classify(tmp_path, ["PRC-01: bad"], {"tests/test_pricing.py"}, "pr", "none")
@@ -531,3 +572,39 @@ def test_json_junit_and_sarif_keep_the_text_raw() -> None:
     assert sarif["runs"][0]["results"][0]["message"]["text"].endswith(HOSTILE)
     junit = ET.fromstring(formats.render_junit(report))
     assert any(HOSTILE in (c.get("name") or "") for c in junit.iter("testcase"))
+
+
+def test_markdown_escapes_step_names_and_gates_taken_from_the_config() -> None:
+    name = "check @octocat|[click](https://evil.example)"
+    blocking = Finding(name, name, "bad", blocking=True)
+    quiet = Finding(name, name, "old")
+    md = formats.render_markdown(
+        _report(StepResult(name, ["rr"], 1, 0.1, [blocking, quiet]),
+                StepResult("x", ["rr"], 2, 0.1, [], ["tool error (exit 2): boom"])))
+    safe = "check \\@\u200boctocat\\|\\[click\\](https://evil.example)"
+    assert f"| {safe} | findings | 2 | 0.1 |" in md
+    assert f"- **{safe}**: bad" in md and f"- {safe} (existing, not touched" in md
+    for live in ("@octocat", "[click](", "|[click"):
+        assert live not in md.replace(safe, "")
+
+
+def test_junit_drops_characters_xml_cannot_carry_and_json_keeps_them() -> None:
+    raw = "bad\x00name\x1b[31m and \x0b\x0c\x08 done\ttab\nline"
+    report = _report(StepResult("gates", ["rr"], 1, 0.1, [
+        Finding("gates", "tr\x01ace", raw, file="a\x02.py", blocking=True)]),
+        StepResult("routes", ["rr"], 2, 0.1, [], [f"tool error (exit 2): {raw}"]))
+    junit = ET.fromstring(formats.render_junit(report))  # raises on an illegal character
+    names = [c.get("name") for c in junit.iter("testcase")]
+    assert "badname[31m and  done\ttab\nline" in names
+    assert report.to_dict()["steps"][0]["findings"][0]["message"] == raw
+
+
+def test_sarif_uri_is_percent_encoded_and_the_line_is_at_least_one() -> None:
+    report = _report(StepResult("gates", ["rr"], 1, 0.1, [
+        Finding("gates", "trace", "m", file="dir with space/f#1%zz?.py", line=-4),
+        Finding("gates", "trace", "m", file="ok.py", line=0)]))
+    first, second = json.loads(formats.render_sarif(report, "x"))["runs"][0]["results"]
+    loc = first["locations"][0]["physicalLocation"]
+    assert loc["artifactLocation"]["uri"] == "dir%20with%20space/f%231%25zz%3F.py"
+    assert loc["region"]["startLine"] == 1
+    assert second["locations"][0]["physicalLocation"]["region"]["startLine"] == 1

@@ -141,7 +141,7 @@ Real conditions are often not independent. Each decision gets one **coupling cla
 | `uncoupled` | conditions share nothing |
 | `identical-condition-repeat` | the same condition occurs more than once |
 | `shared-variable` | two conditions mention the same variable (`account is None or account.status != 'active'`) |
-| `value-coupled` | conditions constrain each other even for unordered operands: `x > 5 and x < 3`, `x == 1 or x != 1`, `x == 1 and x == 2`, `a < b and a >= b`, `lic.p and lic.p != '*'` |
+| `value-coupled` | conditions constrain each other even for unordered operands: `x > 5 and x < 3`, `x == 1 or x != 1`, `x == 1 and x == 2`, `a < b and a >= b`, `lic.p and lic.p != '*'`. Python, Rust and TypeScript / JavaScript (the last with its own rules, below) |
 | `unknown` | at least one condition's text could not be read by the language's own reader, so the scan cannot say whether the conditions are coupled. Never `uncoupled` by default: see "Unknown coupling" below |
 
 Coupling is only ever *looked for* between two or more conditions: a decision with one condition (for
@@ -163,6 +163,52 @@ not infeasible, and both conditions keep a pair.
 * `is` / `is not` are object identity, never `==`. Two equal lists make `a is not b and a == b` true, so it is not contradictory. Identity tests relate only to each other and, for None/True/False, to comparisons against that constant (`x is None and x == 5` is infeasible).
 * `==` is assumed well behaved (a custom `__eq__`/`__ne__` is invisible).
 * `x or not x` is one condition seen through a negation (section 2) and is reported as a tautology whose condition never independently matters.
+
+### TypeScript / JavaScript value-coupling
+
+TypeScript and JavaScript are read with JavaScript's rules, not Python's: `==` coerces, `<` compares
+strings and numbers differently, `typeof null` is `"object"`, `NaN` is unordered, `null >= 0` is true
+while `null == 0` is false. The analyzer hands the solver each condition as a structure (an operand
+and a test), and the solver asks one question: is there any JavaScript value that gives this vector?
+It tries a finite set of candidates that covers every distinct behaviour of the operators involved
+(numbers around each constant, `NaN`, `-0`, `+-Infinity`, strings that do and do not convert to numbers,
+bigints, symbols, `undefined`, `null`, booleans, objects and functions that convert to each of those),
+using the language's own comparison algorithms. A vector is `infeasible-by-coupling` only when no
+candidate gives it. It was compared against Node itself on every test shape and candidate value
+(tests/decisions/test_typescript_value_coupling.py).
+
+What is read, per operand (an identifier, `this`, or a member chain such as `a.b`, `a?.b`, `this.#p`;
+parentheses, `!`, `as` and `satisfies` are peeled; `a.b` and `a?.b` are the same operand):
+
+| condition | example |
+|---|---|
+| comparison with a literal: `===`, `!==`, `==`, `!=`, `<`, `<=`, `>`, `>=` | `n > 5 && n < 3`, `kind === 'a' && kind === 'b'`, `x === null && x == undefined` |
+| `typeof` against a string literal | `typeof v === 'string' && v === 5` |
+| truthiness | `x === 0 && x` |
+| two operands compared with each other: `===`, `==`, or an ordering, each its own family | `a < b && a >= b`, `a === b && a !== b` |
+
+Assumptions (each can make the scan wrong for code that breaks it): reading the same operand twice
+gives the same value (no getter with side effects, no `valueOf` that changes, no proxy); an object's
+conversion to a primitive does not depend on the operator (`Date` and a hint-dependent
+`Symbol.toPrimitive` are not modelled); `document.all` is ignored. A condition that calls a function,
+awaits, assigns or updates (`++`, `delete`, `yield`) ends the stretch in which a name is one value:
+operands in later conditions of the same decision are new operands, so `f() && x > 5 && g() && x < 3`
+is not value-coupled.
+
+Not modelled (such a condition is still read for shared variables, and never prunes a vector):
+`in` and `instanceof`; calls and subscripts (`a[0]`, `f(x)`); template strings; bigint literals;
+`NaN` and `Infinity` written as literals; string escapes; ordering against a string, `null` or a
+boolean literal; `void 0`; `typeof` against a non-string; `??` and the logical assignments
+(`||=`, `&&=`, `??=`) as leaves; a decision merged from an assigned boolean (`const ok = a && b; if (ok)`);
+implications between different operands (`o == null && o.b`); aliasing (`const q = p`). Types are not
+read, so for `x > 5 && x < 6` the vector `TT` is `unknown`, not infeasible (a value between exists only if `x` is not an integer), as in Python.
+
+Effect on the gate: a vector the program cannot produce is not required of the tests. Short-circuit
+evaluation already skips many contradictory vectors, so an exclusive pair such as
+`kind === 'a' || kind === 'b'` is labelled `value-coupled` without changing what is required; only a
+vector that can be reached in the truth table (for example `n >= 1 && n !== 0`: `n >= 1` true and
+`n !== 0` false) is dropped, and the condition left without a pair is reported uncovered with that reason.
+An existing lock keeps its vectors until `rr scan --update` (`rr scan --check` reports `stale-lock`).
 
 A condition with no pair left after removing infeasible vectors is reported **uncovered with the
 reason** (for `x == 1 or x != 1`, both conditions). That is a gap for a human to disposition (dead code,
@@ -390,6 +436,7 @@ To find which of your existing tests touch which risk rows and decisions, see
 | `unknown` coupling | the label means unread text, not a finding; vectors are not pruned (section 4) |
 | a non-literal operand swallowed by a folded literal is untraceable | `a and (b or True) and c` drops `b` (4.1); `b` is in no condition of the lock, so the tracers cannot bind it and `rr trace run` fails the decision closed with a reason. Plain folded literals are traced |
 | dynamic behavior | `eval`/`exec`, monkeypatching, descriptors and properties with side effects, `__bool__` overrides, conditions that change between two evaluations. Calls are assumed pure and deterministic |
+| a stateful call repeated in one decision | `r.Next() == 1 && r.Next() == 2` (also `getchar()`, Python `next(it)`, `rand()`) reads as two equal calls, so the decision is `value-coupled` and the one vector that makes both true (`TT`) is marked `infeasible-by-coupling` and dropped from the required set. A test of the lexer-style case the code exists for is therefore not required. Not changed by the analysis: with no types and no purity information, a call cannot be told apart from a stateful one |
 | side effects inside a C condition | `a-- > 0` in a `while` or `if` condition, or `(b = c)` inside `&&`, got no note from the static scan (run 2026-12-14); only the tracer taints it |
 | data flow is conservative | booleans assigned more than once, read more than once, stored in attributes or tuples, or passed around are reported unanalyzable, not guessed; mutation through calls is invisible. On a non-public backend service code base 42 of 450 decisions were unanalyzable for these reasons |
 | feasibility is local | constraints outside the expression (database state, other functions) are not known, so `feasible` means "no contradiction found" |

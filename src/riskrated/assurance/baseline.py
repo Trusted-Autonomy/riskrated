@@ -51,6 +51,11 @@ COMPONENTS = (
     "bands", "config", "decision_lock", "gate", "layers", "mode", "profile", "ratchet",
     "register_source", "requirements", "rows", "run", "scoring",
 )
+# A change record may also name the `ci` component: the pull-request policy of `rr ci pr`
+# (`pipeline/cipolicy.py`). It is not stored in the baseline file; a record for it approves the
+# loosening of that policy whose value hashes to the record's `to_sha256`.
+CI_COMPONENT = "ci"
+RECORD_COMPONENTS = (*COMPONENTS, CI_COMPONENT)
 _FILE_KEYS = {
     "schema_version", "schema_status", "approval", "tool_version", "components", "change_records",
 }
@@ -274,7 +279,7 @@ def validate_records(records: Sequence[Mapping[str, Any]]) -> tuple[list[ChangeR
         except ValueError:
             problems.append(f"{label}: date {raw['date']!r} is not an ISO date (YYYY-MM-DD)")
             continue
-        if raw["component"] not in COMPONENTS:
+        if raw["component"] not in RECORD_COMPONENTS:
             problems.append(f"{label}: unknown component {raw['component']!r}")
             continue
         good.append(ChangeRecord(**{k: raw[k] for k in _RECORD_KEYS}))
@@ -639,6 +644,22 @@ class BaselineVerdict:
         return not self.problems
 
 
+def new_records(
+    base_records: Sequence[Mapping[str, Any]], records: Sequence[ChangeRecord]
+) -> list[ChangeRecord]:
+    """Only records the base baseline does not already carry can approve a change. An old record
+    naming the same value (a past loosening that was later reverted) must not re-approve a
+    loosening that is new in this diff."""
+    base_seen = {_canon_record(r) for r in base_records}
+    return [
+        r for r in records
+        if _canon_record(
+            {"id": r.id, "component": r.component, "to_sha256": r.to_sha256,
+             "approver": r.approver, "reason": r.reason, "date": r.date}
+        ) not in base_seen
+    ]
+
+
 def check_baseline(
     base: BaselineFile,
     head_file: BaselineFile | None,
@@ -666,17 +687,7 @@ def check_baseline(
                 )
         records, record_problems = validate_records(head_file.records)
         problems += record_problems
-        # Only records the base baseline does not already carry can approve this change. An
-        # old record naming the same value (a past loosening that was later reverted) must not
-        # re-approve a loosening that is new in this diff.
-        base_seen = {_canon_record(r) for r in base.records}
-        records = [
-            r for r in records
-            if _canon_record(
-                {"id": r.id, "component": r.component, "to_sha256": r.to_sha256,
-                 "approver": r.approver, "reason": r.reason, "date": r.date}
-            ) not in base_seen
-        ]
+        records = new_records(base.records, records)
 
     covered: list[str] = []
     loosened = sorted({c.component for c in changes if c.direction == LOOSENING})

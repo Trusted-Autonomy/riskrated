@@ -12,6 +12,7 @@ sandbox root.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from collections.abc import Collection
 from pathlib import Path
@@ -65,6 +66,47 @@ def copy_project(src: Path, dst: Path, names: Collection[str]) -> None:
         ]
 
     shutil.copytree(src, dst, ignore=ignore, symlinks=False)
+
+
+_WORKTREE_KEY = re.compile(r"^\s*worktree\s*=", re.IGNORECASE)
+_SECTION = re.compile(r"^\s*\[([^\]\s\"]+)")
+
+
+def refuse_linked_git(src: Path) -> None:
+    """A copied `.git` must be self-contained. Refuse one that points back at the original
+    repository, where a git command run in the sandbox (a checkout, a gc) would change it: a `.git`
+    that is a file (a linked worktree or a submodule), `core.worktree` in `.git/config`, and
+    `objects/info/alternates`."""
+    git = src / ".git"
+    if git.is_symlink() or not git.exists():
+        return
+    why = None
+    if git.is_file():
+        why = "`.git` is a file (a linked worktree or a submodule): it points at another repository"
+    elif _has_core_worktree(git / "config"):
+        why = "`.git/config` sets `core.worktree`: git in the sandbox would act on that directory"
+    elif (git / "objects" / "info" / "alternates").exists():
+        why = "`.git/objects/info/alternates` borrows objects from another repository"
+    if why:
+        raise SandboxError(
+            f"[tracing] copy_git = true cannot copy {git}: {why}. Set copy_git = false, or use a "
+            "standalone clone (`git clone --no-hardlinks`) as the project."
+        )
+
+
+def _has_core_worktree(config: Path) -> bool:
+    try:
+        lines = config.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    section = ""
+    for line in lines:
+        opened = _SECTION.match(line)
+        if opened:
+            section = opened.group(1).lower()
+        elif section == "core" and _WORKTREE_KEY.match(line):
+            return True
+    return False
 
 
 def checked_path(root: Path, path: Path) -> Path:

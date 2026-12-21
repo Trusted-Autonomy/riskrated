@@ -8,7 +8,7 @@ timestamp: 2026-12-02
 
 # RiskRated: what it is and isn't, and how to use it
 
-> **Status.** pre-release (0.1.0a3). Reviewed by AI only; no human practitioner has reviewed it. The GDPR and privacy features are a proof of concept, untested beyond invented examples.
+> **Status.** pre-release (0.1.0a4). Reviewed by AI only; no human practitioner has reviewed it. The GDPR and privacy features are a proof of concept, untested beyond invented examples.
 
 > **License.** Apache-2.0.
 

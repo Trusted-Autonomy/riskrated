@@ -17,6 +17,17 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
+from .errors import ConfigError
+
+
+class GlobError(ConfigError):
+    """A glob pattern that does not compile (`[z-a]`). Config validation reports it; a direct call
+    to `matches` raises it rather than treating the pattern as one that matches nothing."""
+
+    def __init__(self, pattern: str, reason: str) -> None:
+        super().__init__(f"invalid glob pattern {pattern!r}: {reason}")
+        self.reason = reason
+
 # Token kinds. A pattern compiles to a flat tuple of (kind, arg) tokens and is matched with a
 # position-set pass over the path, so a hostile pattern costs O(tokens x path length): there is no
 # backtracking to blow up on stacked `**`.
@@ -65,7 +76,11 @@ def _compile(pattern: str) -> tuple[_Token, ...]:
                 body = pattern[i + 1:close]
                 if body.startswith("!"):
                     body = "^" + body[1:]
-                push((_CLASS, re.compile("[" + body.replace("\\", "\\\\") + "]")))
+                try:
+                    cls = re.compile("[" + body.replace("\\", "\\\\") + "]")
+                except re.error as exc:
+                    raise GlobError(pattern, str(exc)) from exc
+                push((_CLASS, cls))
                 i = close
         else:
             push((_LIT, ch))
@@ -139,6 +154,6 @@ def validate(pattern: str) -> str | None:
     """None when the pattern compiles, else the reason it does not."""
     try:
         _compile(normalize(pattern))
-    except re.error as exc:
-        return str(exc)
+    except GlobError as exc:
+        return exc.reason
     return None

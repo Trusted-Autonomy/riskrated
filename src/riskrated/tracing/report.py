@@ -95,6 +95,12 @@ def render_markdown(doc: dict[str, Any], tracer: TracerSupport) -> str:
         for f in doc["findings"]:
             w(f"- {f}")
         w("")
+    if doc.get("notes"):
+        w("## Notes (these do not fail the gate)")
+        w("")
+        for n in doc["notes"]:
+            w(f"- {n}")
+        w("")
     w("## Summary")
     w("")
     w("| Decision | Status | Conditions paired | Required vectors covered | Mutation |")

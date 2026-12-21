@@ -12,21 +12,38 @@ import re
 import sys
 from pathlib import Path
 
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
 
 def section(changelog: str, version: str) -> str:
-    head = re.compile(rf"^## {re.escape(version)}(?:\s|$)", re.MULTILINE)
-    m = head.search(changelog)
-    if not m:
+    """The lines under `## <version>` up to the next `## ` heading. A `## ` line inside a fenced
+    code block is text, not a heading; the heading line itself (with or without a date) is not
+    part of the notes."""
+    head = re.compile(rf"^## {re.escape(version)}(?:[ \t].*)?$")
+    body: list[str] = []
+    found = False
+    fence = ""
+    for line in changelog.splitlines():
+        marker = _FENCE.match(line)
+        if marker:
+            if not fence:
+                fence = marker.group(1)
+            elif marker.group(1).startswith(fence[0]) and len(marker.group(1)) >= len(fence):
+                fence = ""
+        if not fence and not marker:
+            if found and line.startswith("## "):
+                break
+            if not found and head.match(line):
+                found = True
+                continue
+        if found:
+            body.append(line)
+    if not found:
         raise SystemExit(f"CHANGELOG.md has no '## {version}' section")
-    rest = changelog[m.end():]
-    nxt = re.search(r"^## ", rest, re.MULTILINE)
-    body = rest[: nxt.start()] if nxt else rest
-    # drop the heading's own line remainder (the date) and surrounding blank lines
-    body = body.split("\n", 1)[1] if "\n" in body else ""
-    body = body.strip()
-    if not body:
+    text = "\n".join(body).strip()
+    if not text:
         raise SystemExit(f"CHANGELOG.md section '## {version}' is empty")
-    return body
+    return text
 
 
 def main(argv: list[str]) -> int:

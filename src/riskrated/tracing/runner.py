@@ -82,6 +82,8 @@ def copy_project(
     the copy; it is still left out of the tree digests (`tree_names`) either way."""
     names = EXCLUDE_NAMES - {".git"} if copy_git else EXCLUDE_NAMES
     try:
+        if copy_git:
+            sb.refuse_linked_git(src)
         sb.copy_project(src, dst, names | set(extra_exclude))
     except sb.SandboxError as exc:
         raise RunnerError(str(exc)) from exc
@@ -392,6 +394,7 @@ def trace_run(
         }
 
         def save() -> GateResult:
+            ev.bind_record_parts(record)
             (run_dir / ev.RECORD_FILE).write_text(ev.dumps(record), encoding="utf-8")
             ctx = load_context(run_dir, project_root, check_tree=False, tool_version=tool_version)
             return evaluate(ctx)

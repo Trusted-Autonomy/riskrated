@@ -208,12 +208,33 @@ class Span:
 
 
 @dataclass(frozen=True, slots=True)
+class OperandTest:
+    """A condition read from the language's own parse tree as a test of operands, for a language
+    whose comparison rules differ from the Python-like model coupling applies to normalized text
+    (``semantics="js"``: loose equality coerces, ``null == undefined``, ``typeof``, NaN).
+
+    `kind` is ``const`` (term vs constant), ``typeof`` (``typeof term`` vs a string), ``truthy``
+    (bare term), ``relation`` (term vs term) or ``opaque`` (not modelled: coupling then says
+    nothing about the condition beyond the variables it reads). `term` is the operand's text; the
+    constant is a plain Python value defined by the semantics module."""
+
+    kind: str = "opaque"
+    term: str = ""
+    op: str = ""
+    const: object = None
+    left: str = ""
+    right: str = ""
+    semantics: str = "js"
+
+
+@dataclass(frozen=True, slots=True)
 class Condition:
     """One atomic condition. `reads` are the variable names the language's own reader found in
     it (roots of attribute chains, never callees, literals or names a closure binds itself);
     None means the analyzer supplied none and coupling reads `normalized` as Python text.
     A non-empty `unread` says why the reader could not read the condition at all (coupling is
-    then `unknown`, never assumed independent)."""
+    then `unknown`, never assumed independent). `test`, when set, is the structural reading the
+    analyzer made of the condition; coupling then uses it instead of parsing `normalized`."""
 
     id: str
     text: str
@@ -221,6 +242,7 @@ class Condition:
     occurrences: int = 1
     reads: tuple[str, ...] | None = None
     unread: str = ""
+    test: OperandTest | None = None
 
 
 @dataclass(frozen=True, slots=True)

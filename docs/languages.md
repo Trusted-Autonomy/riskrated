@@ -235,6 +235,7 @@ vvtags name (`tests/decisions/test_analyzer_rust.py` checks this on the tagged c
 | `&` / `\|` between method calls or overloaded types | not decisions |
 | tail `if/else` of a unit-returning function | `ternary`; a tail `unsafe` block is `other` |
 | mutation through method calls (`flag.set(...)`) | invisible; calls assumed pure and deterministic |
+| a stateful call repeated in one decision (`it.next() == 1 && it.next() == 2`) | in Go, Java, Kotlin, C and Python (`r.Next() == 1 && r.Next() == 2`, `getchar()`, `next(it)`) the two calls read as one value, so `TT` is dropped as `infeasible-by-coupling` and no test is required for it. Documented, not fixed; see [how-it-scans.md](how-it-scans.md) section 7 |
 | `let` pattern bindings | not modelled |
 | `#[cfg(...)]` | not evaluated; every branch read as written |
 | `macro_rules!` expansions, procedural macros | unanalyzable or invisible |
@@ -374,7 +375,7 @@ boolean (see "Value semantics").
 |---|---|---|
 | `!(a && b)`, `!a && !b`, `!!a` | `not (A and B)`, `not A and not B`, collapses | `!` is a tree node |
 | lone `!x`; `switch` without `true` | not a decision | |
-| comparisons, `instanceof`, `in`, `typeof x === "s"` | leaves | |
+| comparisons, `instanceof`, `in`, `typeof x === "s"` | leaves | value-coupling reads `===`, `==`, orderings, `typeof` and truthiness of one operand against literals, with JavaScript semantics; `in` and `instanceof` stay opaque ([how-it-scans.md](how-it-scans.md) section 4) |
 | `&` and `\|` | not decisions; never visited in types | bitwise; TypeScript rejects them on booleans |
 | optional chaining `a?.b` | never a decision, even when it guards a call; `o?.a?.b` is one condition | the planned "only when it guards a consequence" rule is **not built** |
 | `a ?? b` | decision `A or B`, `value_select`; tests null and undefined. Never merged into a `&&`/`\|\|` table: in `(a ?? b) \|\| c` it is one opaque condition of the outer decision and its own decision. Operand text is normalized to `<operand> != null` so hashes cannot collide with `\|\|` | different family |
@@ -1373,7 +1374,7 @@ Scans ran on real projects in 2026-12; a decision was read against its source by
 | Language | Real code it has met | What was run | What is still missing |
 |---|---|---|---|
 | Python | this repository and one non-public service (413 files, Python and TypeScript); `click` and `requests` for the graph only | scan, lock, check, `rr run`, tracer on one real file (119 decisions: 75 instrumented, 44 untraceable, of which 25 are SQL `where` decisions) | independent labelling; Linux and Windows |
-| TypeScript | `zod` and `class-validator` (scan), `hono` and `zx` (graph), two non-public web projects (scan) | scan, graph; the tracer on one invented project only | tracer on real code; type-aware reading (no types, so value-coupling of `?.` chains is read by name only); independent labelling |
+| TypeScript | `zod` and `class-validator` (scan), `hono` and `zx` (graph), two non-public web projects (scan) | scan, graph; the tracer on one invented project only | tracer on real code; type-aware reading (no types: value-coupling treats every operand as any JavaScript value, so an `x: number` constraint such as "integer" or "not NaN" is not used); independent labelling |
 | Rust | `fd`, `ripgrep`, three non-public projects (up to 809 files) | scan on all; one full Rust trace (about 16 minutes, 555 decisions instrumented, 21 untraceable) on one project | a trace on a second project; macros are not expanded; one grammar gap (attribute in a struct pattern) is repaired and reported, not fixed; independent labelling |
 | Go | invented module only | corpus and one tracer run | any real project |
 | Java | invented Maven projects only | corpus (compiles with JDK 21) | any real project; no JRE on the machine that ran the later changes, so the constant-folding tracer path is unit-tested only |
