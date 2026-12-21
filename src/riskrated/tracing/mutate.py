@@ -80,6 +80,8 @@ def run_mutations(
     in `record['mutation']`. `executable` overrides the test runtime's executable (Python: the
     interpreter), for evidence that stores only a portable name."""
     tracer = ctx.tracer
+    traced = ctx.traced
+    assert traced is not None
     if decision_ids is None:
         if settings.mutation == "all":
             decision_ids = [t.decision_id for t in resolved.targets]
@@ -94,7 +96,7 @@ def run_mutations(
         exclude = list(settings.copy_exclude)
         if settings.evidence_dir:
             exclude.append(Path(settings.evidence_dir).parts[0])
-        copy_project(project_root, sandbox, exclude)
+        copy_project(project_root, sandbox, exclude, copy_git=settings.copy_git)
     scratch = Path(tempfile.mkdtemp(prefix="rr-mutate-out-"))
     hook_dir = run_dir / ev.HOOK_DIR
     (run_dir / ev.MUTATION_DIR).mkdir(exist_ok=True)
@@ -146,7 +148,7 @@ def run_mutations(
                                     scratch=scratch,
                                     run_id=record["run_id"],
                                     role=f"mutant-{cid}",
-                                    tests=tuple(tests),
+                                    tests=tracer.rerun_args(traced, tests),
                                     log_path=scratch / f"{_slug(did)}-{cid}.log",
                                     executable=executable,
                                 )

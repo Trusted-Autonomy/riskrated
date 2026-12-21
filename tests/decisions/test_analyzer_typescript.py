@@ -186,6 +186,16 @@ def test_nullish_is_never_merged_into_logic_operands() -> None:
     assert [c.normalized for c in ds[1].conditions] == ["a != null", "b != null"]
 
 
+def test_nullish_assignment_condition_text_has_no_operator() -> None:
+    (d,) = ex("export function f(x?: string) { x ??= 'unused'; return x; }")
+    assert [c.normalized for c in d.conditions] == ["x"]
+
+
+def test_other_logical_assignments_keep_the_operator_in_their_condition_text() -> None:
+    (d,) = ex("export function f(x?: string) { x ||= 'unused'; return x; }")
+    assert [c.normalized for c in d.conditions] == ["x ||="]
+
+
 # --- ids -------------------------------------------------------------------------------------
 
 

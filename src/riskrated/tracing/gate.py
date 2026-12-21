@@ -56,13 +56,17 @@ class FlakeData:
     reruns: int = 0
     # nodeid -> {"outcomes": [...], "mixed": bool, "reproduced": {str(k): [event text, ...]}}
     checked: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Reruns whose runner never ran the tests: {"role", "exit_code", "first_line"}.
+    not_run: list[dict[str, Any]] = field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:
-        return {"reruns": self.reruns, "checked": self.checked}
+        return {"reruns": self.reruns, "checked": self.checked, "not_run": self.not_run}
 
     @staticmethod
     def from_json(data: Mapping[str, Any]) -> FlakeData:
-        return FlakeData(int(data.get("reruns", 0)), dict(data.get("checked", {})))
+        return FlakeData(
+            int(data.get("reruns", 0)), dict(data.get("checked", {})), list(data.get("not_run", []))
+        )
 
 
 @dataclass(slots=True)
@@ -177,6 +181,12 @@ def evaluate(ctx: GateContext) -> GateResult:
         return GateResult(False, findings, [])
     findings.extend(ctx.tracer.compare_runs(ctx.plain, ctx.traced))
     findings.extend(ctx.tracer.isolation_findings(ctx.traced, ctx.settings))
+    for rerun in ctx.flake.not_run:
+        findings.append(
+            f"flake control did not run: {rerun['role']} is rerun-not-run "
+            f"({ctx.tracer.runner_label} exit {rerun['exit_code']}: {rerun['first_line']}); the "
+            "witness tests were not rerun, so their stability is unchecked"
+        )
     for rel in sorted(ctx.traced.modified_after_load):
         findings.append(f"instrumented file {rel} changed on disk while the traced run executed")
     for name in ("probe-without-start", "outcome-without-start"):
@@ -261,6 +271,8 @@ def _evaluate_decision(ctx: GateContext, target: Target) -> DecisionResult:
             return []
         if info["mixed"]:
             return ["flaky: mixed pass/fail across reruns"]
+        if "rerun-not-run" in info["outcomes"]:
+            return ["flake control did not run (rerun-not-run): stability is unchecked"]
         if text not in info["reproduced"].get(str(k), []):
             return ["observation not reproduced in every rerun"]
         return []

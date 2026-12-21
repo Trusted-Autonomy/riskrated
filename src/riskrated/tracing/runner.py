@@ -75,10 +75,14 @@ def make_run_id() -> str:
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
 
 
-def copy_project(src: Path, dst: Path, extra_exclude: Sequence[str]) -> None:
-    """Copy the project without symlinks (see `sandbox.copy_project`)."""
+def copy_project(
+    src: Path, dst: Path, extra_exclude: Sequence[str], *, copy_git: bool = False
+) -> None:
+    """Copy the project without symlinks (see `sandbox.copy_project`). `copy_git` keeps `.git` in
+    the copy; it is still left out of the tree digests (`tree_names`) either way."""
+    names = EXCLUDE_NAMES - {".git"} if copy_git else EXCLUDE_NAMES
     try:
-        sb.copy_project(src, dst, EXCLUDE_NAMES | set(extra_exclude))
+        sb.copy_project(src, dst, names | set(extra_exclude))
     except sb.SandboxError as exc:
         raise RunnerError(str(exc)) from exc
 
@@ -247,8 +251,8 @@ def trace_run(
         plain_box = temp / "plain"
         traced_box = temp / "traced"
         log(f"copying {project_root} to {temp} (the original is never modified)")
-        copy_project(project_root, plain_box, exclude)
-        copy_project(project_root, traced_box, exclude)
+        copy_project(project_root, plain_box, exclude, copy_git=settings.copy_git)
+        copy_project(project_root, traced_box, exclude, copy_git=settings.copy_git)
         tree_names = sorted(EXCLUDE_NAMES | set(exclude))
         tree_files = ev.tree_digests(plain_box, tree_names)
 
@@ -403,11 +407,13 @@ def trace_run(
                 f"rerunning {len(needed)} witness test(s) x{settings.flake_reruns} "
                 "for flake control ..."
             )
+            assert traced_data is not None
+            rerun_args = tracer.rerun_args(traced_data, needed)
             roles = []
             for _ in range(settings.flake_reruns):
                 reruns_done += 1
                 role = f"rerun-{reruns_done}"
-                do_run(role, traced_box, MODE_TRACE, needed)
+                do_run(role, traced_box, MODE_TRACE, rerun_args)
                 roles.append(role)
             record["flake"]["batches"].append({"tests": needed, "roles": roles})
             gate = save()

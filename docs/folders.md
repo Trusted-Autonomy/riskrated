@@ -74,6 +74,15 @@ files each entry removed.
   `rr mutation`. `--impact` does not report a decision change for a file you excluded. `rr trace`
   runs from the lock file, so after a change to `exclude` run `rr scan --update --reviewer NAME`;
   the excluded files' decisions leave the lock and are no longer traced.
+* **The lists are checked against the lock.** `rr scan --update` records `include` and `exclude` in
+  `riskrated.decisions.lock.json` (`config.scan`, only when either is set), and `rr scan --check` reports
+  `config-changed` when they differ, so a pull request that adds an `exclude` entry (for a new file
+  or an old one) is flagged instead of passing with the file unread. A lock from before the lists
+  were recorded reads as having none: a project with an `exclude` gets one `config-changed` until
+  `rr scan --update --reviewer NAME` records it. The limit: that command re-records the lists and
+  the reviewer name is self-declared, so it clears the finding. `rr baseline` is what then catches it:
+  an added `exclude` entry, a removed `include` entry, or a new `include` list is a loosening that
+  needs a change record. Without a committed, enforced baseline nothing else stops it.
 * A typo is caught. An entry that kept no file out of the scan prints
   `note: exclude genrated matched no files (an entry without "/" names folders; to exclude files
   write "**/genrated")` after the summary line (`exclude_notes` in `--summary` and `--format

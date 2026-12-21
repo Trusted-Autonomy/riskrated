@@ -222,6 +222,25 @@ def test_req_links_red(
     assert needle in capsys.readouterr().out
 
 
+def test_req_links_red_says_what_to_do_once(
+    make_v2: MakeV2, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = make_v2()
+    write_lock(cfg, [lock_entry("d1", []), lock_entry("d2", [])])
+    assert rr(cfg, "check", "req-links") == 1
+    out = capsys.readouterr().out
+    assert out.count("docs/vv-tags.md") == 1
+    assert "2 decision(s) cite no requirement" in out
+    assert "--allow-untagged-tests" in out
+
+
+def test_req_links_green_has_no_hint(make_v2: MakeV2, capsys: pytest.CaptureFixture[str]) -> None:
+    cfg = make_v2()
+    write_lock(cfg, [lock_entry("d1", ["REQ-1"])])
+    assert rr(cfg, "check", "req-links") == 0
+    assert "vv-tags" not in capsys.readouterr().out
+
+
 def test_req_links_missing_or_corrupt_lock_is_a_tool_error(make_v2: MakeV2) -> None:
     cfg = make_v2()
     assert rr(cfg, "check", "req-links") == 2

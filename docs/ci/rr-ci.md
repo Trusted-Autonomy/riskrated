@@ -21,7 +21,7 @@ Technical detail below.
 rr ci template github --out .github/workflows/riskrated.yml
 ```
 
-Set the repository variable `RISKRATED_INSTALL` to the command that installs riskrated, for example `pip install "riskrated==0.1.0a2"` (an organisation may use a mirror or a pinned git URL instead). Commit, open a pull request, and read the comment and the job summary.
+Set the repository variable `RISKRATED_INSTALL` to the command that installs riskrated, for example `pip install "riskrated==0.1.0a3"` (an organisation may use a mirror or a pinned git URL instead). Commit, open a pull request, and read the comment and the job summary.
 
 To use another platform, list the files with `rr ci template` and print one with `rr ci template NAME`. Names: `github`, `gitlab`, `circleci`, `buildkite`, `azure`, `bitbucket`, `jenkins`, `codebuild`, `generic`.
 
@@ -178,7 +178,7 @@ JSON schema `riskrated-ci-goal/1` (field `schema_version`; provisional, like the
 {
   "schema_version": "riskrated-ci-goal/1",
   "source": {"run_schema": "riskrated-ci/1", "mode": "pr", "base": "main", "commit": "...",
-             "verdict": "FAIL", "complete": true, "riskrated": "0.1.0a2"},
+             "verdict": "FAIL", "complete": true, "riskrated": "0.1.0a3"},
   "selection": "touched",
   "skipped": {"accepted": 0, "not_touched": 19},
   "acceptance": "rr ci pr --base main --config riskrated.toml",

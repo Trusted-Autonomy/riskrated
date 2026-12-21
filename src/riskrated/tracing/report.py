@@ -207,6 +207,12 @@ def render_markdown(doc: dict[str, Any], tracer: TracerSupport) -> str:
         f"Flake control: {flake['reruns']} rerun(s) of each witness test; "
         f"{len(flake['checked'])} test(s) checked."
     )
+    for rerun in flake.get("not_run", []):
+        w("")
+        w(
+            f"**FAIL: {rerun['role']} did not run the tests (`rerun-not-run`, exit "
+            f"{rerun['exit_code']}): {_code(rerun['first_line'])}**"
+        )
     w("")
     w("## Limits of this evidence")
     w("")

@@ -21,6 +21,7 @@ from typing import Any
 from riskrated.decisions import languages as langs
 from riskrated.decisions import parsegaps
 from riskrated.decisions.engine import Config, DecisionAnalysis, analyze_decision
+from riskrated.decisions.fold import is_swallowed
 from riskrated.decisions.ir import COUPLING_UNKNOWN, Decision, render
 from riskrated.decisions.lockfile import Lock, build_entry
 from riskrated.decisions.parsegaps import ParserGap
@@ -46,6 +47,10 @@ class ScanResult:
     notes: list[str] = field(default_factory=list)
     # One line naming the folders the folder policy skipped (None when it skipped none).
     skipped_folders: str | None = None
+    # The `[scan] include` / `exclude` entries this scan ran under, as the folder policy holds
+    # them (normalized, in config order). The lock records them and `--check` compares them.
+    scan_include: tuple[str, ...] = ()
+    scan_exclude: tuple[str, ...] = ()
     # One line per `[scan] exclude` entry that removed no file (a typo shows up here).
     exclude_notes: list[str] = field(default_factory=list)
     # Places an analyzer changed the text it parsed so the file could be read (`parsegaps.py`).
@@ -98,6 +103,8 @@ def scan_path(
     everything = _walk_files(target, policy)
     if policy is not None:
         result.skipped_folders = policy.skipped_line()
+        result.scan_include = policy.include
+        result.scan_exclude = policy.exclude
         result.exclude_notes = policy.exclude_notes()
     with parsegaps.collect() as gaps:
         _read_files(result, target, base, everything, supports, condition_cap)
@@ -217,6 +224,11 @@ def decision_to_json(analysis: DecisionAnalysis) -> dict[str, Any]:
     return entry
 
 
+def _folded_literals(d: Decision) -> int:
+    """Literal operands folded out of `d`; a swallowed (dead) operand is not a literal."""
+    return sum(1 for item in d.folded if not is_swallowed(item))
+
+
 def scan_notes(decisions: Sequence[Decision], verbose: bool = False) -> list[str]:
     """Footer lines after a scan: decisions whose coupling is unknown, and literal operands folded
     out of decisions (`verbose` adds the decision ids). Empty when there is nothing to say."""
@@ -229,7 +241,7 @@ def scan_notes(decisions: Sequence[Decision], verbose: bool = False) -> list[str
             lines += [f"  unknown coupling: {d.id}" for d in unknown]
     if folded:
         lines.append(
-            f"{sum(len(d.folded) for d in folded)} constant operands folded in "
+            f"{sum(_folded_literals(d) for d in folded)} constant operands folded in "
             f"{len(folded)} decisions"
         )
         if verbose:
@@ -325,7 +337,7 @@ def summarize(
             sorted(Counter(a.coupling.coupling_class for a in analyses).items())
         ),
         "unknown_coupling_decisions": len(unknown),
-        "constant_operands_folded": sum(len(d.folded) for d in folded),
+        "constant_operands_folded": sum(_folded_literals(d) for d in folded),
         "decisions_with_folded_operands": len(folded),
         "analyzable": sum(1 for a in analyses if a.result is not None),
         "unanalyzable": sum(1 for a in analyses if a.result is None),
@@ -472,6 +484,41 @@ def _analyzer_findings(lock: Lock, run_languages: Sequence[str]) -> list[Finding
     return out
 
 
+def _scan_scope_findings(lock: Lock, scan: ScanResult) -> list[Finding]:
+    """`config-changed` when this run's `[scan] include` / `exclude` differ from the lock's.
+
+    Without it a pull request could hide a new file's decisions by adding an `exclude` entry:
+    nothing in the lock changes, the file is simply never read. A lock that records neither list
+    (built before they were recorded, or with none) equals an empty list, so it flags a project
+    that has any entry until `rr scan --update --reviewer NAME` records them."""
+    from riskrated.decisions.lockfile import lock_scan_lists
+
+    was_include, was_exclude = lock_scan_lists(lock.config)
+    now = {"include": tuple(sorted(scan.scan_include)), "exclude": tuple(sorted(scan.scan_exclude))}
+    was = {"include": was_include, "exclude": was_exclude}
+    if now == was:
+        return []
+    parts = []
+    for key in ("include", "exclude"):
+        if now[key] != was[key]:
+            parts.append(f"{key} {list(was[key])} -> {list(now[key])}")
+    unrecorded = "scan" not in lock.config
+    origin = (
+        "the lock records no [scan] include/exclude (it predates recording them, or had none)"
+        if unrecorded
+        else "the lock records a different [scan] include/exclude"
+    )
+    return [
+        Finding(
+            "config-changed",
+            "-",
+            f"{origin}; this run's [scan] differs: {'; '.join(parts)}. An added exclude or a "
+            "removed include hides files from this check, so a human must review it: run "
+            "`rr scan --update --reviewer NAME` to record it",
+        )
+    ]
+
+
 def compute_drift(
     lock: Lock,
     config: Config,
@@ -494,6 +541,7 @@ def compute_drift(
                 "a loosening and needs review",
             )
         )
+    findings.extend(_scan_scope_findings(lock, scan))
     findings.extend(_analyzer_findings(lock, scan.languages))
     locked = lock.by_id()
     current = {d.id: d for d in selection.in_scope}

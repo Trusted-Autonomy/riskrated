@@ -442,7 +442,7 @@ corpus file, that the nearest named item after each tag is a `test` item with th
 | Gap | Effect |
 |---|---|
 | no miss rate; corpus labelled by the analyzer's author | v1.0 claim **withheld**; labelling by someone else **still open** |
-| no real-world TypeScript sample | **not met**: no real repository scanned |
+| no real-world TypeScript sample | **partly met**: scanned, not labelled by anyone else, and traced on one real file (see section 7, "Real-project runs") |
 | no types | `!x` is boolean not; `&&` on non-booleans read as short-circuit control flow; getters, setters, Proxy and `valueOf` can make evaluation side-effectful; calls assumed pure |
 | conditional types, `enum` / `declare` / `import` forms; overload signatures and abstract methods | not decisions, not visited |
 | non-null grammar defect | handled by refusing the file, not repairing the tree |
@@ -1354,7 +1354,7 @@ Python code.
 | Language registry | built; Python behavior and Python-only lock bytes unchanged (checked once by hand on the pre-change `src` tree: byte-identical `rr scan decisions --vectors` output and lock files; no test pins it) |
 | Kotlin analyzer and tracer | built; author-labelled (58 files, 57 compile with `kotlinc` 2.1.21); tracer `kotlin-junit5-v1` run on one invented Gradle project; no miss rate (section 5b) |
 | Java analyzer and tracer | built; author-labelled (54 files, all compile with JDK 21); tracer `java-junit5-v1` run on invented Maven projects; no miss rate (section 4b) |
-| Rust, TypeScript, C, C++ analyzers | built; author-labelled (57, 52, 43, 44 files); no miss rate, no independent labelling, no real-repository sample; v1.0 claims withheld |
+| Rust, TypeScript, C, C++ analyzers | built; author-labelled (57, 52, 43, 44 files); no miss rate, no independent labelling; Rust and TypeScript also scanned on real projects (below), C and C++ not; v1.0 claims withheld |
 | Go analyzer | built; author-labelled (63 files); no miss rate, no independent labelling, no real-repository sample (section 5) |
 | Rust, TypeScript, C, C++, Go, Java, Kotlin tracers | built (sections 2 to 5b, "Tracing"); small fixtures on one machine only |
 
@@ -1365,3 +1365,20 @@ on this repository's `src`; a Python, Rust and TypeScript lock updated and check
 Not verified: Python 3.11 and Linux behavior with the grammar installed; vitest execution of the
 generated TypeScript stubs; tests that need `git init` (`tests/decisions/test_impact.py`, 15 errors)
 could not run in the build sandbox.
+
+### Real-project runs (what each language has really met)
+
+Scans ran on real projects in 2026-12; a decision was read against its source by the author (a sample of 8 to 26 per project; one reader, not independent labelling). None is a miss rate.
+
+| Language | Real code it has met | What was run | What is still missing |
+|---|---|---|---|
+| Python | this repository and one non-public service (413 files, Python and TypeScript); `click` and `requests` for the graph only | scan, lock, check, `rr run`, tracer on one real file (119 decisions: 75 instrumented, 44 untraceable, of which 25 are SQL `where` decisions) | independent labelling; Linux and Windows |
+| TypeScript | `zod` and `class-validator` (scan), `hono` and `zx` (graph), two non-public web projects (scan) | scan, graph; the tracer on one invented project only | tracer on real code; type-aware reading (no types, so value-coupling of `?.` chains is read by name only); independent labelling |
+| Rust | `fd`, `ripgrep`, three non-public projects (up to 809 files) | scan on all; one full Rust trace (about 16 minutes, 555 decisions instrumented, 21 untraceable) on one project | a trace on a second project; macros are not expanded; one grammar gap (attribute in a struct pattern) is repaired and reported, not fixed; independent labelling |
+| Go | invented module only | corpus and one tracer run | any real project |
+| Java | invented Maven projects only | corpus (compiles with JDK 21) | any real project; no JRE on the machine that ran the later changes, so the constant-folding tracer path is unit-tested only |
+| Kotlin | one invented Gradle project | corpus (57 of 58 compile) | any real project; same JRE gap |
+| C, C++ | small fixtures | corpus; differential test against compiled clang programs | any real project; macro-heavy code stays red in a trace |
+| Shell, PowerShell, C#, Swift, Erlang, SQL files | none | none (no analyzer: the files are listed as not analysed) | an analyzer each (section 6) |
+
+Why the whole tool is alpha rather than only some languages: the gates and the lock are language-independent, but every analyzer and tracer is a separate piece of code with its own failure modes (grammar gaps, macros, generated code, test runners), and only Python has met enough real code and tests to be treated as the reference.

@@ -17,10 +17,29 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
+# Token kinds. A pattern compiles to a flat tuple of (kind, arg) tokens and is matched with a
+# position-set pass over the path, so a hostile pattern costs O(tokens x path length): there is no
+# backtracking to blow up on stacked `**`.
+_LIT = 0  # one literal character
+_ONE = 1  # `?`: one character that is not `/`
+_CLASS = 2  # `[...]`: one character the compiled class accepts
+_STAR = 3  # `*`: any run of characters that are not `/`
+_SEGS = 4  # `**/`: zero or more whole non-empty segments, each ending in `/`
+_REST = 5  # `**` not followed by `/`: any run of characters except a newline
+
+_Token = tuple[int, str | re.Pattern[str] | None]
+
 
 @lru_cache(maxsize=256)
-def _compile(pattern: str) -> re.Pattern[str]:
-    out: list[str] = []
+def _compile(pattern: str) -> tuple[_Token, ...]:
+    out: list[_Token] = []
+
+    def push(token: _Token) -> None:
+        # Runs of `*`, of `**/` and of `**` mean the same as one: collapse them.
+        if token[0] in (_STAR, _SEGS, _REST) and out and out[-1] == token:
+            return
+        out.append(token)
+
     i = 0
     n = len(pattern)
     while i < n:
@@ -29,29 +48,75 @@ def _compile(pattern: str) -> re.Pattern[str]:
             if pattern.startswith("**", i):
                 end = i + 2
                 if end < n and pattern[end] == "/":
-                    out.append("(?:[^/]+/)*")
+                    push((_SEGS, None))
                     i = end + 1
                 else:
-                    out.append(".*")
+                    push((_REST, None))
                     i = end
                 continue
-            out.append("[^/]*")
+            push((_STAR, None))
         elif ch == "?":
-            out.append("[^/]")
+            push((_ONE, None))
         elif ch == "[":
             close = pattern.find("]", i + 2)
             if close == -1:
-                out.append(re.escape(ch))
+                push((_LIT, ch))
             else:
                 body = pattern[i + 1:close]
                 if body.startswith("!"):
                     body = "^" + body[1:]
-                out.append("[" + body.replace("\\", "\\\\") + "]")
+                push((_CLASS, re.compile("[" + body.replace("\\", "\\\\") + "]")))
                 i = close
         else:
-            out.append(re.escape(ch))
+            push((_LIT, ch))
         i += 1
-    return re.compile("".join(out) + r"\Z")
+    return tuple(out)
+
+
+def _match(tokens: tuple[_Token, ...], path: str) -> bool:
+    n = len(path)
+    reach = [False] * (n + 1)
+    reach[0] = True
+    next_slash: list[int] | None = None
+    for kind, arg in tokens:
+        nxt = [False] * (n + 1)
+        if kind == _LIT:
+            for p in range(n):
+                if reach[p] and path[p] == arg:
+                    nxt[p + 1] = True
+        elif kind == _ONE:
+            for p in range(n):
+                if reach[p] and path[p] != "/":
+                    nxt[p + 1] = True
+        elif kind == _CLASS:
+            assert isinstance(arg, re.Pattern)
+            for p in range(n):
+                if reach[p] and arg.fullmatch(path[p]):
+                    nxt[p + 1] = True
+        elif kind == _STAR or kind == _REST:
+            stop = "/" if kind == _STAR else "\n"
+            nxt[0] = reach[0]
+            for p in range(1, n + 1):
+                nxt[p] = reach[p] or (nxt[p - 1] and path[p - 1] != stop)
+        else:  # _SEGS
+            if next_slash is None:
+                next_slash = [-1] * (n + 1)
+                last = -1
+                for p in range(n, -1, -1):
+                    if p < n and path[p] == "/":
+                        last = p
+                    next_slash[p] = last
+            for p in range(n + 1):
+                if reach[p]:
+                    nxt[p] = True
+                if nxt[p] and p < n and path[p] != "/":
+                    q = next_slash[p]
+                    if q != -1:
+                        nxt[q + 1] = True
+        reach = nxt
+        if not any(reach):
+            return False
+    return reach[n]
 
 
 def normalize(path: str) -> str:
@@ -63,7 +128,7 @@ def normalize(path: str) -> str:
 
 
 def matches(path: str, pattern: str) -> bool:
-    return _compile(normalize(pattern)).match(normalize(path)) is not None
+    return _match(_compile(normalize(pattern)), normalize(path))
 
 
 def matches_any(path: str, patterns: tuple[str, ...] | list[str]) -> bool:

@@ -38,6 +38,7 @@ from typing import Any
 
 from .. import __version__
 from ..bands import BANDS
+from ..decisions.lockfile import lock_scan_lists
 from ..errors import ConfigError
 from .context import Inputs
 from .model import IMPACT_CLASSES, IMPACT_LED_V2, TIERS, tier_rank
@@ -138,6 +139,10 @@ def live_components(inputs: Inputs) -> dict[str, Any]:
                 for d in inputs.lock.decisions
             },
         }
+        # Recorded only when set, so a baseline taken without [scan] include/exclude stays valid.
+        include, exclude = lock_scan_lists(inputs.lock.config)
+        if include or exclude:
+            lock_value["scan"] = {"include": list(include), "exclude": list(exclude)}
     return {
         "bands": _component(_bands_value()),
         "config": _component({"sha256": config.sha256}),
@@ -498,6 +503,33 @@ def _diff_requirements(base: Any, head: Any) -> list[Change]:
     return out
 
 
+def _diff_scan_lists(base: Any, head: Any) -> list[Change]:
+    """`[scan] include` / `exclude` as the lock records them. Reading fewer files is a loosening:
+    an added `exclude` entry, a removed `include` entry, or an `include` list where there was none
+    (no list means everything is read). The reverse moves are tightenings."""
+    old = base or {"include": [], "exclude": []}
+    new = head or {"include": [], "exclude": []}
+    out: list[Change] = []
+    old_inc, new_inc = set(old["include"]), set(new["include"])
+    old_exc, new_exc = set(old["exclude"]), set(new["exclude"])
+    if not old_inc and new_inc:
+        out.append(Change("decision_lock", LOOSENING, "[scan] include list introduced",
+                          f"only {', '.join(sorted(new_inc))} is read"))
+    elif old_inc and not new_inc:
+        out.append(Change("decision_lock", TIGHTENING, "[scan] include list removed",
+                          "everything is read"))
+    else:
+        for entry in sorted(old_inc - new_inc):
+            out.append(Change("decision_lock", LOOSENING, "[scan] include entry removed", entry))
+        for entry in sorted(new_inc - old_inc):
+            out.append(Change("decision_lock", TIGHTENING, "[scan] include entry added", entry))
+    for entry in sorted(new_exc - old_exc):
+        out.append(Change("decision_lock", LOOSENING, "[scan] exclude entry added", entry))
+    for entry in sorted(old_exc - new_exc):
+        out.append(Change("decision_lock", TIGHTENING, "[scan] exclude entry removed", entry))
+    return out
+
+
 def _diff_lock(base: Any, head: Any) -> list[Change]:
     if base is None and head is None:
         return []
@@ -516,6 +548,7 @@ def _diff_lock(base: Any, head: Any) -> list[Change]:
             direction = LOOSENING
         out.append(Change("decision_lock", direction or NEUTRAL, "criterion",
                           f"{old_c} -> {new_c}"))
+    out.extend(_diff_scan_lists(base.get("scan"), head.get("scan")))
     for did in sorted(set(base["decisions"]) | set(head["decisions"])):
         if did not in head["decisions"]:
             out.append(Change("decision_lock", LOOSENING, "decision left the scope", did))

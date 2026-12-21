@@ -413,7 +413,15 @@ def _cmd_lock(mode: str, argv: list[str]) -> int:
         )
     selection = select_scope(scan.decisions, scope)
     analyses = [analyze_decision(d, config) for d in selection.in_scope]
-    lock = build_lock(analyses, config, scope, selection.requirement_ids, chosen)
+    lock = build_lock(
+        analyses,
+        config,
+        scope,
+        selection.requirement_ids,
+        chosen,
+        scan_include=scan.scan_include,
+        scan_exclude=scan.scan_exclude,
+    )
     new_text = dumps(lock)
     findings = check_drift(previous, config, scan, scope, ctx)[0] if previous else []
     if regscope is not None:

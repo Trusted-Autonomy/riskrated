@@ -198,6 +198,29 @@ class PythonTracer(TracerBase):
             done.exit_code, done.seconds, _portable_command(done.command, python), done.timed_out
         )
 
+    def rerun_args(self, traced: ev.RunData, tests: Sequence[str]) -> tuple[str, ...]:
+        """Node ids are relative to pytest's rootdir, but a rerun starts in the sandbox root. Name
+        each test by its path from the sandbox root and pin the rootdir the ids were made
+        against, so the rerun reports the same ids."""
+        rootdirs: set[str] = set()
+        args: list[str] = []
+        for test in tests:
+            file_part, sep, rest = test.partition("::")
+            rel = traced.meta.get(test, {}).get("file")
+            if isinstance(rel, str) and rel != file_part and rel.endswith("/" + file_part):
+                rootdirs.add(rel[: -len(file_part) - 1])
+                args.append(rel + sep + rest)
+            else:
+                rootdirs.add("")
+                args.append(test)
+        if len(rootdirs) == 1 and "" not in rootdirs:
+            args.append(f"--rootdir={next(iter(rootdirs))}")
+        return tuple(args)
+
+    def rerun_executed(self, exit_code: int) -> bool:
+        # 0 passed, 1 tests failed; 2 interrupted, 3 internal error, 4 usage error, 5 no tests.
+        return exit_code in (0, 1)
+
     def run_mutant(self, request: MutantRequest) -> MutantOutcome:
         python = request.executable or resolve_python(request.settings, request.project_root)
         env = _pytest_env(

@@ -385,3 +385,60 @@ def test_parse_rejects_unknown_schema_version(tmp_path: Path) -> None:
     bad = json.dumps({"schema_version": 2})
     with pytest.raises(ConfigError):
         parse_baseline(tmp_path / "b.json", bad.encode())
+
+
+def _lock_component(**scan: list[str]) -> dict[str, Any]:
+    value: dict[str, Any] = {"criterion": "masking", "decisions": {}}
+    if scan:
+        value["scan"] = {"include": [], "exclude": [], **scan}
+    return {"sha256": sha256_of(value), "value": value}
+
+
+@pytest.mark.parametrize(
+    "base, head, direction, needle",
+    [
+        ({}, {"exclude": ["gen"]}, "loosening", "[scan] exclude entry added: gen"),
+        ({"exclude": ["a"]}, {"exclude": ["a", "b"]}, "loosening", "exclude entry added: b"),
+        ({}, {"include": ["src"]}, "loosening", "[scan] include list introduced"),
+        (
+            {"include": ["src", "lib"]},
+            {"include": ["src"]},
+            "loosening",
+            "[scan] include entry removed: lib",
+        ),
+        ({"exclude": ["gen"]}, {}, "tightening", "[scan] exclude entry removed: gen"),
+        ({"include": ["src"]}, {}, "tightening", "[scan] include list removed"),
+        (
+            {"include": ["src"]},
+            {"include": ["src", "lib"]},
+            "tightening",
+            "[scan] include entry added: lib",
+        ),
+    ],
+)
+def test_a_scan_include_or_exclude_change_in_the_lock_is_classified(
+    base: dict[str, list[str]], head: dict[str, list[str]], direction: str, needle: str
+) -> None:
+    names = ("bands", "config", "gate", "layers", "mode", "profile", "ratchet",
+             "register_source", "requirements", "rows", "run", "scoring")
+    rest = {n: {"sha256": sha256_of({}), "value": {}} for n in names}
+    changes = diff_components(
+        {**rest, "decision_lock": _lock_component(**base)},
+        {**rest, "decision_lock": _lock_component(**head)},
+    )
+    assert [c.direction for c in changes if needle in c.line()] == [direction]
+
+
+def test_adding_a_scan_exclude_to_the_lock_needs_a_change_record(
+    make_v2: MakeV2, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = make_v2(TWO_ROWS, TWO_REQS)
+    lock = write_lock(cfg, [lock_entry("d1", ["REQ-1"])])
+    base = _snapshot(cfg)
+    data = json.loads(lock.read_text())
+    data["config"]["scan"] = {"include": [], "exclude": ["src/newpolicy.py"]}
+    lock.write_text(json.dumps(data, sort_keys=True, indent=2))
+    _refresh(cfg)
+    capsys.readouterr()
+    assert _check(cfg, base) == 1
+    assert "[scan] exclude entry added: src/newpolicy.py" in capsys.readouterr().out

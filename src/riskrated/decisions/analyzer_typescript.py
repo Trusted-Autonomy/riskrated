@@ -1031,7 +1031,9 @@ class _Extractor:
         left, right = n.child_by_field_name("left"), n.child_by_field_name("right")
         lp, rp = self._peel(left), self._peel(right)
         wl.extend([lp, rp])
-        lhs = self._leaf(lp, norm_suffix=f" {op}")
+        # `x ??= y` reads `x` as the nullish test, like the left operand of `??`; the operator stays
+        # in the text of `&&=` and `||=` conditions, whose text a lock may already carry.
+        lhs = self._leaf(lp, norm_suffix="" if op == "??=" else f" {op}")
         rhs = self._leaf(rp, norm_suffix=" != null" if op == "??=" else "")
         return _A([lhs, rhs]) if op == "&&=" else _O([lhs, rhs])
 

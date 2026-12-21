@@ -6,9 +6,9 @@ One section per release, newest first. The section for a version is the text of 
 Every release so far is an alpha. **Reviewed by AI only; no human practitioner has reviewed it.** It reports evidence
 against checks you state; it is not a compliance or certification tool.
 
-## Unreleased
+## 0.1.0a3 (2026-12-22)
 
-Changes since 0.1.0a2. The heading becomes the version and date at release time; `release.yml` needs that section.
+Changes since 0.1.0a2.
 
 ### Changed (regenerate your lock once: `rr scan --update`)
 - The decision lock is schema 2. An old lock is refused with a message that names the command.
@@ -18,12 +18,34 @@ Changes since 0.1.0a2. The heading becomes the version and date at release time;
 - `rr --provisional` applies the trial score only to provisional rows that have no score. `--provisional-override-scored` restores the old behaviour for what-if runs.
 - The run record is schema 2: it stores the names of failed tests (pytest, cargo test, go test; `null` with a reason otherwise). Old records are still read.
 
+- The condition text of `x ??= y` (TypeScript) is `x`, not `x ??=`. This changes the hash of `??=` decisions once; `||=` and `&&=` are unchanged.
+- `for x in a or []` in a Python comprehension has the form `other`, not `comprehension-filter` (only `if` clauses are filters). The form is metadata; hashes do not change.
+- `rr check req-links` prints one note when decisions cite no requirement, saying to set `requirement_ids` on the scan scope and tag tests (docs/vv-tags.md), or to trace with `--allow-untagged-tests`. The findings and the verdict are the same.
+- A plain-suite failure in `rr trace run` now says that tests which read git state fail in the sandbox copy and points at `[tracing] copy_git`.
+
+### Fixed
+- Flake-control reruns exited 4 on every rerun (and every witness test showed as "flaky: mixed pass/fail") when pytest's rootdir was below the project root (`test_args = ["svc/tests"]` with `svc/pytest.ini`). The reruns now use the paths and the rootdir of the full run, and the mutation check does too. A rerun whose runner did not run the tests (pytest exit 2, 3, 4 or 5) is `rerun-not-run`: a gate finding naming the exit status and the first line of its log, never "flaky".
+- A pull request could hide a new file's decisions by adding a `[scan] exclude` entry: `rr scan --check` still passed. The lock now records `[scan] include` and `exclude`, and `--check` reports `config-changed` when they differ. A lock written before they were recorded reads as having none, so a project that already has an `exclude` gets one `config-changed` until `rr scan --update --reviewer NAME`. `rr baseline` treats an added `exclude` entry, a removed `include` entry or a new `include` list as a loosening that needs a change record. `--update --reviewer` still re-records the lists, and the reviewer name is self-declared (docs/folders.md).
+- A `[scan] include` or `exclude` glob with many `**` could hang `rr scan` and `rr ci` (regular-expression backtracking). Matching is now linear in the pattern and path length.
+- Failing-test names and other text taken from the repository could carry a link, an image tag or an `@mention` into the Markdown summary and the pull request comment. They are escaped there; JSON, JUnit and SARIF keep the raw text.
+- An operand that a literal swallows (`token` in `a and (token or True)`) is now part of the decision's hash: swapping it is `changed-hash` instead of passing unseen. Regenerate the lock if a decision has one (`rr scan --update`).
+- The release workflow's `github-release` job no longer keeps its write token in the checkout; the token reaches only the `gh release` step. RELEASING.md recommends a tag ruleset for `v*`.
+
 ### Added
+- `[tracing] copy_git = true` copies `.git` into the trace sandbox, for tests that run `git` (default `false`; `.git` stays out of the tree digests).
 - `rr register provisional-report`: every provisional row, its own score, the trial score, and where they disagree.
 - `[scan] exclude` accepts file globs (`**/build.rs`); an exclude that matched nothing prints a note, and the scan summary counts what each exclude removed.
 - A Rust attribute inside a struct pattern no longer fails the whole file: it is blanked after a failed parse and reported with file and line.
 - `rr graph` records unresolved dynamic calls (`importlib.import_module`, `getattr`, `obj[name]()`, `import(x)`), resolves string-keyed dispatch tables with a hint label `string-table`, and warns when an answer may be incomplete. The graph file is schema 2.
 - `CHANGELOG.md`; the release workflow creates the GitHub Release from it.
+
+### Known limits
+- Every change here was tested on invented fixtures and on public and non-public projects by its author; nothing has been reviewed by an independent person.
+- Constant folding has residual false-negative risks (shadowed names, operator overloading, a language truthiness rule read wrongly): docs/how-it-scans.md, section 4.1.
+- Java and Kotlin tracing was unit-tested only after this release's changes (no JRE was available); Go, Rust, C and C++ folded decisions were run live on invented projects.
+- `rr graph` reads Python and TypeScript only; dynamic-call resolution is a hint (`string-table` label), not proof.
+- The `github-release` job has not run yet: this is the first tag that uses it (`[UNVERIFIED]` until it does).
+- The tracer's sandbox copy omits `.git`; tests that read git state fail there unless `[tracing] copy_git = true`.
 
 ## 0.1.0a2 (2026-12-21)
 

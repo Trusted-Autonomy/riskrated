@@ -86,12 +86,18 @@ jobs:
   github-release:
     # After both uploads succeeded: the GitHub Release page, with the CHANGELOG.md section as its text and the
     # built files attached. Versions with a/b/rc in the number are marked pre-release.
+    # Any pushed `v*` tag starts this workflow, so this is the one job with a write token: the token
+    # is kept out of the checkout (persist-credentials: false) and out of the environment of every
+    # step but the `gh release` one. Restrict who can create `v*` tags with a tag ruleset: RELEASING.md,
+    # "Recommended tag ruleset".
     needs: [publish-riskrated-owasp, publish-riskrated]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: dist-*

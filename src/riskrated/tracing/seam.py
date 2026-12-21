@@ -86,7 +86,7 @@ class MutantRequest:
     scratch: Path  # throwaway directory for the log and any evidence the runtime writes
     run_id: str
     role: str  # "mutant-<condition id>"
-    tests: tuple[str, ...]  # test ids that exercised the decision, as the runtime names them
+    tests: tuple[str, ...]  # runner arguments selecting the tests that exercised the decision
     log_path: Path
     executable: str | None = None
 
@@ -126,7 +126,8 @@ def compare_outcomes(plain: RunData, traced: RunData, *, runner_label: str) -> l
     if max(plain.exit_statuses, default=1) != 0:
         findings.append(
             "the suite does not pass uninstrumented "
-            f"({runner_label} exit status {max(plain.exit_statuses, default='none')})"
+            f"({runner_label} exit status {max(plain.exit_statuses, default='none')}); "
+            "tests that read git state fail in the sandbox copy; see [tracing] copy_git"
         )
     if max(traced.exit_statuses, default=1) != max(plain.exit_statuses, default=1):
         findings.append(
@@ -194,6 +195,18 @@ class TracerSupport(Protocol):
 
     def run_mutant(self, request: MutantRequest) -> MutantOutcome:
         """Run `request.tests` against the mutated sandbox and say whether a test failed."""
+        ...
+
+    def rerun_args(self, traced: RunData, tests: Sequence[str]) -> tuple[str, ...]:
+        """The runner arguments that select exactly `tests` (labels as the runtime names them)
+        when the runner starts in the sandbox root. Identity unless the runner names tests
+        relative to a directory other than the sandbox root (pytest's rootdir)."""
+        ...
+
+    def rerun_executed(self, exit_code: int) -> bool:
+        """False when a runner exit code means the runner could not run the selected tests at all
+        (usage error, nothing collected), as opposed to tests that ran and failed. A flake rerun
+        with such an exit code is reported as `rerun-not-run`, never as flaky."""
         ...
 
     def trace_files(self, trace_dir: Path, role: str) -> dict[str, str]:
@@ -271,6 +284,12 @@ class TracerBase:
 
     def run_mutant(self, request: MutantRequest) -> MutantOutcome:
         raise NotImplementedError
+
+    def rerun_args(self, traced: RunData, tests: Sequence[str]) -> tuple[str, ...]:
+        return tuple(tests)
+
+    def rerun_executed(self, exit_code: int) -> bool:
+        return True
 
     def trace_files(self, trace_dir: Path, role: str) -> dict[str, str]:
         raise NotImplementedError

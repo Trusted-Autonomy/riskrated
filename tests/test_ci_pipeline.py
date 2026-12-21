@@ -491,3 +491,43 @@ def test_stricter_takes_the_stricter_of_every_key() -> None:
     keys, loosened = stricter(base, head)
     assert keys == GateKeys("enforce", 8, "any")
     assert [x.key for x in loosened] == ["[ci.pr] fail_on"]
+
+
+# ---------------------------------------------------------------- markdown injection (red team M3)
+
+HOSTILE = "tests/test_x.py::test_p[@everyone [x](http://evil.example) <img src=x>`b` & |]"
+
+
+def _hostile_report() -> CiReport:
+    blocking = Finding(
+        "gates", "trace", f"PRC-01: test failed: {HOSTILE}", file="tests/a`b.py", line=3,
+        blocking=True, detail=[HOSTILE],
+    )
+    quiet = Finding("gates", "trace", f"PRC-02: {HOSTILE}", detail=[HOSTILE])
+    return _report(StepResult("gates", ["rr", "check", "all"], 1, 0.5, [blocking, quiet]),
+                   StepResult("routes", ["rr"], 2, 0.1, [], [f"tool error (exit 2): {HOSTILE}"]))
+
+
+def test_markdown_neutralizes_text_taken_from_the_repository() -> None:
+    md = formats.render_markdown(_hostile_report())
+    safe = (
+        "tests/test_x.py::test_p\\[\\@\u200beveryone \\[x\\](http://evil.example) "
+        "\\<img src=x\\>\\`b\\` \\& \\|\\]"
+    )
+    # a backtick in a path cannot end the code span; the blocking and the quiet detail lines
+    assert f"- **trace** `tests/a'b.py:3`: PRC-01: test failed: {safe}" in md
+    assert f"  - {safe}" in md
+    assert f"- trace (existing, not touched by this change): PRC-02: {safe}" in md
+    assert f"**routes**: tool error (exit 2): {safe}" in md
+    rest = md.replace(safe, "")  # nothing else carries the text, and nothing is left live
+    for live in ("@everyone", "<img", "[x](", "`b`", "evil.example"):
+        assert live not in rest
+
+
+def test_json_junit_and_sarif_keep_the_text_raw() -> None:
+    report = _hostile_report()
+    assert report.to_dict()["steps"][0]["findings"][0]["detail"] == [HOSTILE]
+    sarif = json.loads(formats.render_sarif(report, "x"))
+    assert sarif["runs"][0]["results"][0]["message"]["text"].endswith(HOSTILE)
+    junit = ET.fromstring(formats.render_junit(report))
+    assert any(HOSTILE in (c.get("name") or "") for c in junit.iter("testcase"))

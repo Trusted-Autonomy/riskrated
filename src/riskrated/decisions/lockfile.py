@@ -10,7 +10,9 @@ The schema is **provisional** (``schema_status: "provisional"``): milestone 1.2 
 human raters and has not happened. Readers refuse any other ``schema_version`` (fail closed).
 Version 2 added the ``unknown`` coupling class, ``coupling_unread`` and ``folded_operands`` per
 entry, and literal operands folded out of expressions (hashes of such decisions changed). An older
-lock is refused with a message to run ``rr scan --update``.
+lock is refused with a message to run ``rr scan --update``. Schema 2 also records the ``[scan]``
+``include`` and ``exclude`` entries in ``config.scan`` (only when either is set; a lock without the
+key is read as having none).
 """
 
 from __future__ import annotations
@@ -143,6 +145,8 @@ def build_lock(
     scope: Sequence[Mapping[str, Any]],
     requirement_ids: Mapping[str, Sequence[str]] | None = None,
     languages: Sequence[str] | None = None,
+    scan_include: Sequence[str] = (),
+    scan_exclude: Sequence[str] = (),
 ) -> Lock:
     supports = langs.enabled(languages)
     reqs = requirement_ids or {}
@@ -166,6 +170,12 @@ def build_lock(
         grammars = langs.grammars_of(supports)
         if grammars:
             lock_config["grammars"] = grammars
+    if scan_include or scan_exclude:
+        # Recorded only when set, so a project with no [scan] include/exclude keeps its bytes.
+        lock_config["scan"] = {
+            "include": sorted(scan_include),
+            "exclude": sorted(scan_exclude),
+        }
     return Lock(
         schema_version=SCHEMA_VERSION,
         schema_status=SCHEMA_STATUS,
@@ -189,6 +199,26 @@ def lock_grammars(config: Mapping[str, Any]) -> dict[str, str]:
     if isinstance(many, dict):
         return {str(k): str(v) for k, v in many.items()}
     return {}
+
+
+def lock_scan_lists(config: Mapping[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The `[scan] include` and `exclude` entries the lock was built under, sorted. A lock with no
+    `scan` key records none (equal to empty lists)."""
+    table = config.get("scan")
+    if not isinstance(table, dict):
+        return (), ()
+    return tuple(sorted(table.get("include", ()))), tuple(sorted(table.get("exclude", ())))
+
+
+def _check_scan_config(config: Mapping[str, Any]) -> None:
+    if "scan" not in config:
+        return
+    table = config["scan"]
+    if not isinstance(table, dict) or set(table) - {"include", "exclude"}:
+        raise LockError("lock config 'scan' must be an object with 'include' and 'exclude'")
+    for key, value in table.items():
+        if not isinstance(value, list) or not all(isinstance(e, str) and e for e in value):
+            raise LockError(f"lock config scan.{key} must be a list of non-empty strings")
 
 
 def dumps(lock: Lock) -> str:
@@ -250,6 +280,9 @@ def loads(text: str) -> Lock:
     for key in ("config", "scope", "decisions"):
         if key not in data:
             raise LockError(f"lockfile is missing {key!r}")
+    if not isinstance(data["config"], dict):
+        raise LockError("lock 'config' must be an object")
+    _check_scan_config(data["config"])
     decisions = data["decisions"]
     if not isinstance(decisions, list):
         raise LockError("'decisions' must be a list")
