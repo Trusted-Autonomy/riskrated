@@ -8,9 +8,11 @@ Two kinds of default entry, in the tables below:
   (`target` beside `Cargo.toml`). Without that file the folder is source and is read.
   `INSIDE` is the same idea for a marker inside the folder (`venv` holding `pyvenv.cfg`).
 
-`[scan] include` (an allow-list) and `[scan] exclude` (extra folders) come from `riskrated.toml`.
-`rr draft` is stricter on purpose: what it sends to a model never depends on a marker file, so its
-egress deny list is built from `draft_names()`, every name in these tables, unconditionally.
+`[scan] include` (an allow-list) and `[scan] exclude` (extra folders and files) come from
+`riskrated.toml`. The exact meaning of an `exclude` entry is `FolderPolicy` below and
+`docs/folders.md`. `rr draft` is stricter on purpose: what it sends to a model never depends on a
+marker file, so its egress deny list is built from `draft_names()`, every name in these tables,
+unconditionally.
 
 A leaf module apart from `pathglob`; the config parser and every walker import it.
 """
@@ -99,9 +101,19 @@ class FolderPolicy:
     """Which files under `root` are read. Paths are root-relative POSIX strings or part tuples.
 
     `include` (when not empty) limits reading to those paths or globs; the skip table still
-    applies inside them, but not to the folders they name. `exclude` adds folders (a bare name
-    matches that folder anywhere, a path or glob is anchored at the root) and always wins.
-    `by_default` and `by_config` collect what was skipped, for the one-line summary.
+    applies inside them, but not to the folders they name.
+
+    `exclude` entries (always win over `include`) mean exactly one of two things, by shape:
+
+    * no `/` in the entry (`generated`, `gen*`): a FOLDER whose own name matches, anywhere under
+      the root. It never names a file.
+    * a `/` in the entry (`docs/api`, `docs/*`, `src/gen/*.rs`, `**/build.rs`): matched against the
+      whole root-relative POSIX path of every folder and every file, anchored at the root. `*`
+      stays inside one path segment, `**` crosses segments (`pathglob.py`). A folder that matches
+      is not read at all; a file that matches is dropped.
+
+    `by_default` collects what the default table skipped, for the one-line summary; `removed`
+    counts the files each `exclude` entry kept out of the scan (reset by `walk()`).
     """
 
     def __init__(
@@ -111,8 +123,9 @@ class FolderPolicy:
         self.include = tuple(include)
         self.exclude = tuple(exclude)
         self.by_default: dict[str, Reason] = {}
-        self.by_config: dict[str, None] = {}
+        self.removed: dict[str, int] = dict.fromkeys(self.exclude, 0)
         self._dirs: dict[tuple[str, ...], bool] = {}
+        self._dir_pattern: dict[tuple[str, ...], str] = {}
         self._listing: dict[Path, frozenset[str]] = {}
 
     @classmethod
@@ -126,9 +139,28 @@ class FolderPolicy:
         if self.by_default:
             names = ", ".join(r.text() for r in self.by_default.values())
             parts.append(f"skipped by default: {names}")
-        if self.by_config:
-            parts.append("skipped by [scan] exclude: " + ", ".join(self.by_config))
+        removed = [(p, n) for p, n in self.removed.items() if n]
+        if removed:
+            parts.append(
+                "skipped by [scan] exclude: "
+                + ", ".join(f"{p} ({n} file{'' if n == 1 else 's'})" for p, n in removed)
+            )
         return "; ".join(parts) or None
+
+    def exclude_notes(self) -> list[str]:
+        """One line per `exclude` entry that kept no file out of the scan (a typo shows up here).
+        Meaningful after the policy has been used (`walk()`, or `keeps()` for every file)."""
+        notes = []
+        for pattern, count in self.removed.items():
+            if count:
+                continue
+            hint = (
+                ""
+                if "/" in pattern
+                else f' (an entry without "/" names folders; to exclude files write "**/{pattern}")'
+            )
+            notes.append(f"note: exclude {pattern} matched no files{hint}")
+        return notes
 
     # --- the decision -------------------------------------------------------------------------
 
@@ -169,10 +201,14 @@ class FolderPolicy:
     def _leads_to_include(self, parts: tuple[str, ...]) -> bool:
         return any(_lead(parts, p) for p in self.include)
 
-    def _excluded_by(self, parts: tuple[str, ...]) -> str | None:
+    def _excluded_by(self, parts: tuple[str, ...], *, is_dir: bool) -> str | None:
+        """The first `exclude` entry that removes the folder (`is_dir`) or file at `parts`."""
+        full = "/".join(parts)
         for pattern in self.exclude:
-            target = "/".join(parts) if "/" in pattern else parts[-1]
-            if pathglob.matches(target, pattern):
+            if "/" not in pattern:
+                if is_dir and pathglob.matches(parts[-1], pattern):
+                    return pattern
+            elif pathglob.matches(full, pattern):
                 return pattern
         return None
 
@@ -182,9 +218,10 @@ class FolderPolicy:
         if known is not None:
             return known
         skipped = False
-        if self._excluded_by(parts) is not None:
+        hit = self._excluded_by(parts, is_dir=True)
+        if hit is not None:
             skipped = True
-            self.by_config.setdefault("/".join(parts), None)
+            self._dir_pattern[parts] = hit
         else:
             named = bool(self.include) and (
                 self._in_include(parts)
@@ -205,25 +242,61 @@ class FolderPolicy:
             return self._inside_include(parts) or self._leads_to_include(parts)
         return True
 
+    def _count_below(self, parts: tuple[str, ...]) -> int:
+        """Files under an excluded folder that the scan would otherwise have read: the default
+        skip table still applies inside it and `include` still limits what counts."""
+        total = 0
+        for current, dirs, files in os.walk(self.root.joinpath(*parts), followlinks=False):
+            here = (*parts, *Path(current).relative_to(self.root.joinpath(*parts)).parts)
+            dirs[:] = [d for d in dirs if self.table_reason((*here, d)) is None]
+            total += sum(
+                1 for f in files if not self.include or self._inside_include((*here, f))
+            )
+        return total
+
     def keeps(self, rel: str) -> bool:
         """True when the file `rel` (root-relative) is read: in the allow-list when one is set,
-        and under no skipped folder."""
+        and under no skipped folder, and not removed by an `exclude` entry."""
         parts = tuple(p for p in pathglob.normalize(rel).split("/") if p)
         if not parts:
             return False
         if self.include and not self._inside_include(parts):
             return False
-        return not any(self.dir_skipped(parts[: i + 1]) for i in range(len(parts) - 1))
+        for i in range(len(parts) - 1):
+            if self.dir_skipped(parts[: i + 1]):
+                pattern = self._dir_pattern.get(parts[: i + 1])
+                if pattern is not None:
+                    self.removed[pattern] += 1
+                return False
+        pattern = self._excluded_by(parts, is_dir=False)
+        if pattern is not None:
+            self.removed[pattern] += 1
+            return False
+        return True
 
     def walk(self) -> list[Path]:
         """Every file under the root that the policy reads, sorted. Never follows symlinked
         folders."""
         found: list[Path] = []
+        self.removed = dict.fromkeys(self.exclude, 0)
         for current, dirs, files in os.walk(self.root, followlinks=False):
             here = Path(current).relative_to(self.root).parts
-            dirs[:] = sorted(d for d in dirs if self._descend((*here, d)))
+            kept = []
+            for d in sorted(dirs):
+                parts = (*here, d)
+                if self._descend(parts):
+                    kept.append(d)
+                elif parts in self._dir_pattern:
+                    self.removed[self._dir_pattern[parts]] += self._count_below(parts)
+            dirs[:] = kept
             for name in files:
-                if not self.include or self._inside_include((*here, name)):
-                    found.append(Path(current) / name)
+                parts = (*here, name)
+                if self.include and not self._inside_include(parts):
+                    continue
+                pattern = self._excluded_by(parts, is_dir=False)
+                if pattern is not None:
+                    self.removed[pattern] += 1
+                    continue
+                found.append(Path(current) / name)
         found.sort()
         return found

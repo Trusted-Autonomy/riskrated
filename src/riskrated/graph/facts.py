@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .model import EntryTag
+from .strings import FileStrings, SExpr
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +39,26 @@ class CallFact:
     bound: str | None = None
     shadowed: bool = False
     self_class: str | None = None  # qualname of the class `self`/`this`/`super` refers to
+
+
+@dataclass(frozen=True, slots=True)
+class DynamicFact:
+    """A call whose target a name cannot tell (`import_module(x)`, `getattr(o, n)()`, `T[k]()`).
+
+    `arg` is the expression that names the target (the module name, the attribute name, the key);
+    `base` the object the name is looked up on (`getattr(base, arg)`, `globals()` -> this module,
+    `T` in `T[k]()`); `scope` the string-scope key the expressions are evaluated in
+    (`strings.py`). `text` is the call as written, cut to a bounded length.
+    """
+
+    line: int
+    col: int
+    kind: str
+    text: str
+    scope: str
+    arg: SExpr | None = None
+    base: SExpr | None = None
+    literal: bool = False  # the name is a string literal: an edge, but not an unresolved site
 
 
 @dataclass(slots=True)
@@ -93,3 +114,5 @@ class FileFacts:
     entry_refs: list[tuple[CallFact, EntryTag]] = field(default_factory=list)  # handlers named
     has_main_guard: bool = False
     dropped: dict[str, int] = field(default_factory=dict)  # why a call site produced no fact
+    dynamic: list[DynamicFact] = field(default_factory=list)
+    strings: FileStrings = field(default_factory=FileStrings)

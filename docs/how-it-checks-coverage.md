@@ -60,7 +60,37 @@ Any dead citation fails the gate (exit 1), listed in register order. A test file
 
 ## The run record
 
-`rr run` runs each layer's suite and records: tool version, git SHA (if available), SHA-256 of config and register, and per layer command, status, exit code and output hash.
+`rr run` runs each layer's suite and records: tool version, git SHA (if available), SHA-256 of config and register, and per layer command, status, exit code, output hash and the names of the failed tests.
+
+```json
+{
+  "schema_version": 2,
+  "layers": [
+    {
+      "name": "verification", "kind": "pytest", "status": "failed", "exit_code": 1,
+      "summary": "2 failed, 3390 passed in 41.2s",
+      "output_sha256": "9f2c...",
+      "failed_tests": ["tests/test_pay.py::test_refund", "tests/test_pay.py::test_split[a - b]"],
+      "failed_tests_truncated": 0,
+      "failed_tests_reason": null
+    },
+    {
+      "name": "validation", "kind": "manifest", "status": "not-run",
+      "failed_tests": null, "failed_tests_truncated": 0, "failed_tests_reason": "not_run"
+    }
+  ]
+}
+```
+
+(Other layer fields omitted.) **Failed-test names** (record schema version 2):
+
+- `failed_tests` is a list of names, or `null`. `[]` means no test failed. `null` means the names are not known, and `failed_tests_reason` says why: `names_not_parseable` (the layer's command is not a runner `rr` reads, or the output does not add up) or `not_run` (the layer was not run). A reader can always tell "none failed" from "not known".
+- Names are read only from output formats that are known, and cross-checked. pytest: the `short test summary info` lines (`FAILED path::name - message`, `ERROR path::name`); the number of lines must equal the failed plus errored count in pytest's final line, else `null`. `cargo test`: `test a::b ... FAILED` lines and the `failures:` list. `go test`: `--- FAIL: TestX` lines (stored as `package::TestX`, subtests as `package::TestX/sub`). The runner is found from the layer's `command` (`pytest`, `python -m pytest`, `uv run pytest`, `cargo test`, `go test`), never from the output; a wrapper such as `make test` is `null`. A run that exits 0 is `[]` for any runner. Not parsed: jest and vitest (no verified sample of their output), JUnit XML (a layer has no setting that names a report file). Checked by running pytest 9.2.0, cargo 1.100.1 and go 1.27.5 on small invented projects with failing tests and reading their real output; the cargo and go parsers were not run on workspaces with several test binaries or on `-json` output `[UNVERIFIED]`.
+- A name is a test id only: no message and no output. At most 200 are stored (`failed_tests_truncated` counts the rest) and each is cut at 300 characters.
+- `rr run` prints the first 20 under a failed layer, then `and N more failed tests`. `rr check` messages that cite a failed layer end with `; failing tests: ...` (same limit). `rr ci` carries the names in each finding's `detail` ([ci/rr-ci.md](ci/rr-ci.md)).
+- Version 1 records (no names) are still read: absent means not known, the gates behave as before, and a failed layer in one says `this record predates failed-test names, re-run rr run`. Nothing is hashed or signed over the names; `output_sha256` is the hash of the raw output.
+
+Run records written under `--provisional` also carry `provisional_own_score_ids` and `provisional_override_scored` when they apply ([how-it-drafts.md](how-it-drafts.md)).
 
 Both checks **fail closed** unless a record exists that:
 

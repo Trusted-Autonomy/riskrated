@@ -40,15 +40,14 @@ from riskrated.decisions.ir import (
     Expr,
     Not,
     Or,
-    expression_hash,
-    normalize,
 )
 from riskrated.errors import ConfigError
 from riskrated.tracing import evidence as ev
 from riskrated.tracing import jsonl
 from riskrated.tracing.config import TraceSettings
+from riskrated.tracing.folding import Folding
 from riskrated.tracing.hookpin import HookPinError, RuntimeArtifact
-from riskrated.tracing.plan import DecisionPlan, Leaf, PosTree, RewriteResult, Untraceable
+from riskrated.tracing.plan import DecisionPlan, PosTree, RewriteResult, Untraceable
 from riskrated.tracing.proc import RunnerError, run_process
 from riskrated.tracing.seam import (
     MODE_PLAIN,
@@ -317,6 +316,7 @@ class _Located:
     conds: list[str]
     texts: list[str]
     tainted: list[bool]
+    fold: Folding
     negated: bool = False  # a merged boolean whose read is `!ok`: the outcome is recorded negated
 
 
@@ -488,7 +488,7 @@ class _Reader:
         return node
 
     def _read(self, root: Any, decision: Decision, *, negate: bool = False) -> _Located:
-        by_norm = {c.normalized: c.id for c in decision.conditions}
+        fold = Folding(decision)
         leaves: list[Any] = []
         conds: list[str] = []
         used_bit = False
@@ -522,7 +522,7 @@ class _Reader:
                     sub, sub_e = build(operand, depth + 1)
                     return ["not", sub], Not(sub_e)
             norm = self.norm(n)
-            cond = by_norm.get(norm)
+            cond = fold.cond(norm)
             if cond is None:
                 raise Untraceable("a condition's text does not match the decisions lockfile")
             leaves.append(n)
@@ -539,14 +539,14 @@ class _Reader:
         if negate:
             # The read is `!ok`: the decision the lock holds is the negation of the initializer.
             tree, expr = ["not", tree], Not(expr)
-        if expression_hash(normalize(expr), decision.texts) != decision.source_hash:
+        if not fold.reproduces(expr):
             raise Untraceable(
                 "the expression read for instrumentation does not hash to the locked decision "
                 "(the analyzer and the tracer read it differently)"
             )
         texts = [_collapse(self.node_text(leaf)) for leaf in leaves]
         tainted = [self._tainted(leaf) for leaf in leaves]
-        return _Located(root, tree, leaves, conds, texts, tainted, negate)
+        return _Located(root, tree, leaves, conds, texts, tainted, fold, negate)
 
     def _tainted(self, leaf: Any) -> bool:
         return any(n.type in self.side_effects for n in self.descendants(leaf, into_lambdas=False))
@@ -1060,7 +1060,9 @@ def rewrite_cfamily(
                 path=decision.path,
                 source_hash=decision.source_hash,
                 context=decision.form,
-                leaves=tuple(Leaf(p, loc.conds[p], loc.texts[p]) for p in range(len(loc.leaves))),
+                leaves=tuple(
+                    loc.fold.leaf(p, loc.conds[p], loc.texts[p]) for p in range(len(loc.leaves))
+                ),
                 tree=loc.tree,
                 line_start=_line(loc.root),
                 line_end=int(loc.root.end_point[0]) + 1,

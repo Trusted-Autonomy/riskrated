@@ -22,7 +22,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from riskrated.decisions.ir import And, Cond, Decision, Expr, Not, Or, expression_hash
+from riskrated.decisions.ir import And, Cond, Decision, Expr, Not, Or
+from riskrated.tracing.folding import Folding
 from riskrated.tracing.langs._jvm import (
     PROBE,
     JvmTracer,
@@ -551,29 +552,30 @@ def _locate(src: _Parsed, decision: Decision) -> Located:
     merge = _merged(src, node, decision) if decision.merged_from else None
     leaves: list[Any] = []
     tree = _build(src, node, leaves)
-    by_text = {c.normalized: c.id for c in decision.conditions}
+    fold = Folding(decision)
     cond_of_pos: list[str] = []
     for leaf in leaves:
         text = src.norm(leaf)
-        if text not in by_text:
-            raise Untraceable(f"condition `{text}` is not one of the lock's conditions")
+        cond = fold.cond(text)
+        if cond is None:
+            raise fold.untraceable_text(text)
         if _binds(leaf):
             raise Untraceable(
                 f"`{' '.join(src.text(leaf).split())}` declares a pattern variable: wrapping the "
                 "test in a call would end the variable's scope (flow scoping follows the "
                 "operators, not a method call), so the code would not compile or would change"
             )
-        cond_of_pos.append(by_text[text])
+        cond_of_pos.append(cond)
     rebuilt = _to_expr(tree, cond_of_pos)
     negate = merge is not None and merge.negate
     if negate:
         tree, rebuilt = ["not", tree], Not(rebuilt)
-    if expression_hash(rebuilt, decision.texts) != decision.source_hash:
+    if not fold.reproduces(rebuilt):
         raise Untraceable(
             "the rewriter's reading of the expression does not reproduce the analyzer's "
             "source_hash; refusing to instrument a decision it cannot read identically"
         )
-    return Located(decision, node, leaves, tree, cond_of_pos, negate)
+    return Located(decision, node, leaves, tree, cond_of_pos, fold, negate)
 
 
 # --------------------------------------------------------------------------------------------

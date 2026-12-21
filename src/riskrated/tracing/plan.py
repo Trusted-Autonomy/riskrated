@@ -24,9 +24,34 @@ PosTree = list[Any]
 
 @dataclass(frozen=True, slots=True)
 class Leaf:
+    """One probed operand. A literal operand the scan folded out of the decision has no condition
+    (`cond` is empty) and carries its constant value in `const`; `default` marks the literal
+    default of a value-select (`a ?? ''`), which the scan modelled as "no operand was selected"."""
+
     pos: int
     cond: str
     text: str
+    const: bool | None = None
+    default: bool = False
+
+    def to_json(self) -> dict[str, Any]:
+        doc: dict[str, Any] = {"pos": self.pos, "cond": self.cond, "text": self.text}
+        if self.const is not None:
+            doc["const"] = self.const
+        if self.default:
+            doc["default"] = True
+        return doc
+
+    @staticmethod
+    def from_json(data: Mapping[str, Any]) -> Leaf:
+        const = data.get("const")
+        return Leaf(
+            int(data["pos"]),
+            str(data["cond"]),
+            str(data["text"]),
+            None if const is None else bool(const),
+            bool(data.get("default", False)),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +82,7 @@ class DecisionPlan:
             "line_end": self.line_end,
             "source_hash": self.source_hash,
             "context": self.context,
-            "leaves": [{"pos": x.pos, "cond": x.cond, "text": x.text} for x in self.leaves],
+            "leaves": [x.to_json() for x in self.leaves],
             "tree": self.tree,
         }
 
@@ -72,9 +97,7 @@ class DecisionPlan:
             line_end=int(data["line_end"]),
             source_hash=str(data["source_hash"]),
             context=str(data["context"]),
-            leaves=tuple(
-                Leaf(int(x["pos"]), str(x["cond"]), str(x["text"])) for x in data["leaves"]
-            ),
+            leaves=tuple(Leaf.from_json(x) for x in data["leaves"]),
             tree=list(data["tree"]),
         )
 

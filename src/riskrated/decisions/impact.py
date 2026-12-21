@@ -35,7 +35,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -190,7 +190,13 @@ class FileImpact:
         return bool(self.decisions_added or self.decisions_removed or self.decisions_changed)
 
 
-def analyze_file(repo: Path, revs: Revs, change: FileChange, scan_prefix: str = "") -> FileImpact:
+def analyze_file(
+    repo: Path,
+    revs: Revs,
+    change: FileChange,
+    scan_prefix: str = "",
+    scanned: Callable[[str], bool] | None = None,
+) -> FileImpact:
     fi = FileImpact(change.path, is_python=change.path.endswith(".py"))
     if not fi.is_python:
         return fi
@@ -220,6 +226,8 @@ def analyze_file(repo: Path, revs: Revs, change: FileChange, scan_prefix: str = 
     prefix = f"{scan_prefix.rstrip('/')}/" if scan_prefix else ""
     if change.path.startswith(prefix):
         rel = change.path[len(prefix) :]
+        if scanned is not None and not scanned(rel):
+            return fi  # outside what `rr scan` reads ([scan] include / exclude): no decision diff
         old_d = _decisions(old_src, rel)
         new_d = _decisions(new_src, rel)
         fi.decisions_added = sorted(set(new_d) - set(old_d))
@@ -334,12 +342,16 @@ def impact_report(
     rows: Sequence[Row],
     scan_prefix: str = "",
     narrow: bool = False,
+    scanned: Callable[[str], bool] | None = None,
 ) -> ImpactReport:
     """``scan_prefix`` is the scanned root relative to ``repo`` (so decision ids, which are
-    relative to the scan root, can be compared before/after)."""
+    relative to the scan root, can be compared before/after). ``scanned`` says whether a path
+    relative to the scan root is read by `rr scan` (the folder policy); a changed file it rejects
+    still stales the rows that cite it, but has no decision diff."""
     revs = resolve_revs(repo, ref)
     analyzed = {
-        ch.path: analyze_file(repo, revs, ch, scan_prefix) for ch in changed_files(repo, revs)
+        ch.path: analyze_file(repo, revs, ch, scan_prefix, scanned)
+        for ch in changed_files(repo, revs)
     }
     impacts: dict[str, RowImpact] = {}
     matched: set[str] = set()

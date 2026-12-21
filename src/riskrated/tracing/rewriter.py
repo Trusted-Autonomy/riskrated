@@ -81,9 +81,9 @@ from riskrated.decisions.ir import (
     Not,
     Or,
     Span,
-    expression_hash,
 )
-from riskrated.tracing.plan import DecisionPlan, Leaf, PosTree, RewriteResult, Untraceable
+from riskrated.tracing.folding import Folding
+from riskrated.tracing.plan import DecisionPlan, PosTree, RewriteResult, Untraceable
 
 RUNTIME_NAME = "__rr_rt__"
 PROBE_FUNCS = frozenset({"cb", "cv", "ob", "ov", "ovn"})
@@ -598,6 +598,7 @@ class _Located:
     context: str
     cond_of_pos: list[str]
     chains: list[_Chain]
+    fold: Folding
     negated: bool = False  # a merged boolean whose read is `not ok`: record the negated outcome
 
 
@@ -628,24 +629,25 @@ def _locate(
                 f"chained comparison {blocker}: its middle operand needs a temporary, so the "
                 "decision is not traceable"
             )
-    by_text = {c.normalized: c.id for c in decision.conditions}
+    fold = Folding(decision)
     cond_of_pos: list[str] = []
     for leaf in leaves:
         text = ast.unparse(leaf)
-        if text not in by_text:
-            raise Untraceable(f"condition `{text}` is not one of the lock's conditions")
-        cond_of_pos.append(by_text[text])
+        cond = fold.cond(text)
+        if cond is None:
+            raise fold.untraceable_text(text)
+        cond_of_pos.append(cond)
     rebuilt = _tree_to_expr(tree, cond_of_pos)
     if negated:
         # The read is `not ok`: the decision the lock holds is the negation of the right-hand side.
         tree, rebuilt = ["not", tree], Not(rebuilt)
-    if expression_hash(rebuilt, decision.texts) != decision.source_hash:
+    if not fold.reproduces(rebuilt):
         raise Untraceable(
             "the rewriter's reading of the expression does not reproduce the analyzer's "
             "source_hash; refusing to instrument a decision it cannot read identically"
         )
     context = _context_of(node, parents.get(node))
-    return _Located(decision, node, leaves, tree, context, cond_of_pos, chains, negated)
+    return _Located(decision, node, leaves, tree, context, cond_of_pos, chains, fold, negated)
 
 
 def _chain_wraps(
@@ -829,7 +831,7 @@ def rewrite_source(
                 source_hash=decision.source_hash,
                 context=loc.context,
                 leaves=tuple(
-                    Leaf(p, loc.cond_of_pos[p], ast.unparse(leaf))
+                    loc.fold.leaf(p, loc.cond_of_pos[p], ast.unparse(leaf))
                     for p, leaf in enumerate(loc.leaves)
                 ),
                 tree=loc.tree,

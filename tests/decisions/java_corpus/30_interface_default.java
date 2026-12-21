@@ -1,6 +1,6 @@
 // expect: Rule.both::1 ## return ## A and B ## test(a) ;; test(b) ## ok
 // expect: Rule.in::1 ## return ## A and B ## n >= lo ;; n <= hi ## ok
-// expect: Rule.<clinit>::1 ## assign ## A and B ## true ;; Boolean.getBoolean("x") ## unanalyzable: assigned to a field
+// expect: Rule.<clinit>::1 ## assign ## A ## Boolean.getBoolean("x") ## unanalyzable: assigned to a field
 interface Rule {
     boolean test(int n);
 

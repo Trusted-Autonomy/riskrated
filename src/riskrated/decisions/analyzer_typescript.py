@@ -73,10 +73,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from riskrated.decisions.coupling import classify
+from riskrated.decisions.fold import build as fold_build
+from riskrated.decisions.fold import constant_reason, facts_of
 from riskrated.decisions.ir import (
     And,
     Cond,
-    Condition,
     Decision,
     Expr,
     Not,
@@ -87,6 +88,8 @@ from riskrated.decisions.ir import (
     make_decision_id,
     normalize,
 )
+from riskrated.decisions.literals import ts_const
+from riskrated.decisions.reads import TypeScriptReader, tree_reads
 from riskrated.decisions.solver import DEFAULT_CONDITION_CAP, EvalModel
 from riskrated.errors import GrammarMissingError
 
@@ -271,6 +274,9 @@ def _parser(grammar: str) -> Any:
 # --------------------------------------------------------------------------------------------
 
 
+_READER = TypeScriptReader()
+
+
 @dataclass(slots=True)
 class _L:
     text: str
@@ -278,6 +284,9 @@ class _L:
     ident: str | None  # the name when the leaf is a bare identifier (a possible variable read)
     off: int  # byte offset of the leaf
     value: bool = False  # a literal value (string, array, JSX element, ...)
+    const: bool | None = None  # the condition's value when the operand is a true literal
+    reads: tuple[str, ...] | None = None  # variables the leaf reads (None: unreadable)
+    unread: str = ""  # why `reads` is None
 
 
 @dataclass(slots=True)
@@ -572,12 +581,16 @@ class _Extractor:
 
     def _leaf(self, node: Any, *, norm_suffix: str = "") -> _L:
         ident = self._text(node) if node.type == "identifier" else None
+        reads, unread = tree_reads(_READER, node)
         return _L(
             _collapse(self._text(node)),
             self._norm(node) + norm_suffix,
             ident,
             node.start_byte,
             self._is_value_literal(node),
+            ts_const(node, nullish=norm_suffix == " != null"),
+            reads,
+            unread,
         )
 
     # ---------------------------------------------------------------- operator classification
@@ -1395,11 +1408,14 @@ class _Extractor:
         first_text: dict[str, str] = {}
         counts: dict[str, int] = {}
 
+        first_leaf: dict[str, _L] = {}
+
         def conv(tree: _T) -> Expr:
             if isinstance(tree, _L):
                 if tree.norm not in ids:
                     ids[tree.norm] = condition_label(len(ids))
                     first_text[tree.norm] = tree.text
+                    first_leaf[tree.norm] = tree
                 counts[tree.norm] = counts.get(tree.norm, 0) + 1
                 return Cond(ids[tree.norm])
             if isinstance(tree, _N):
@@ -1408,9 +1424,13 @@ class _Extractor:
             return And(kids) if isinstance(tree, _A) else Or(kids)
 
         expr = normalize(conv(raw.tree))
-        conditions = tuple(Condition(ids[n], first_text[n], n, counts[n]) for n in ids)
+        leaves = {n: facts_of(first_leaf[n], first_text[n], counts[n]) for n in ids}
+        built = fold_build(expr, ids, leaves, value_select=raw.value_select)
+        expr, conditions = built.expression, built.conditions
         texts = {c.id: c.normalized for c in conditions}
         reason = raw.unanalyzable
+        if reason is None and built.constant is not None:
+            reason = constant_reason(built, leaves)
         if reason is None and len(conditions) > self.cap:
             reason = f"{len(conditions)} conditions exceed the configured cap of {self.cap}"
         notes: list[str] = []
@@ -1419,6 +1439,7 @@ class _Extractor:
         if raw.assign_op:
             notes.append(_ASSIGN_OP_NOTE)
         notes.extend(raw.notes)
+        notes.extend(built.notes)
         return Decision(
             id=make_decision_id(self.path, raw.scope, ordinal, raw.kind),
             language=LANGUAGE,
@@ -1433,10 +1454,11 @@ class _Extractor:
             coupling_class=classify(conditions).coupling_class,
             analyzable=reason is None,
             unanalyzable_reason=reason,
-            source_hash=expression_hash(expr, texts),
+            source_hash=expression_hash(expr, texts, built.folded),
             value_select=raw.value_select,
             merged_from=tuple(raw.merged_from),
             semantic_notes=tuple(notes),
+            folded=built.folded,
         )
 
 

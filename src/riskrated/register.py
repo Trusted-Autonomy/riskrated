@@ -13,6 +13,7 @@ Unlike the old loader this one is strict about structure and tells you the line:
 - `covering_tests` must be a list of non-empty strings.
 
 A row with `status: provisional` is a model-drafted row (`rr draft apply`). It may omit `score`
+(read as 0, which for a provisional row means "no score": see `has_own_score`)
 and it never lands in `Register.rows`: it goes to `Register.provisional`, so no gate, report or
 command that reads `rows` can count it. A register of only provisional rows loads with no rows.
 
@@ -86,12 +87,21 @@ class Row:
 
 @dataclass(frozen=True)
 class TrialInfo:
-    """Set on a register that `trial_register` converted (`rr --provisional ...`): the score the
-    model-drafted rows were given, where that score came from, and which rows they are."""
+    """Set on a register that `trial_register` converted (`rr --provisional ...`): the flat trial
+    score the unscored model-drafted rows were given, where that score came from, and which rows
+    were counted. `ids` is every counted row; `own_score_ids` are those that kept a score a
+    person had written; `overridden_ids` are rows whose own score `--provisional-override-scored`
+    replaced with the trial score."""
 
     score: int
     score_source: str
     ids: tuple[str, ...]
+    own_score_ids: tuple[str, ...] = ()
+    overridden_ids: tuple[str, ...] = ()
+
+    @property
+    def override_scored(self) -> bool:
+        return bool(self.overridden_ids)
 
 
 @dataclass(frozen=True)
@@ -104,17 +114,36 @@ class Register:
     trial: TrialInfo | None = None  # None unless `trial_register` converted the provisional rows
 
 
-def trial_register(register: Register, score: int, score_source: str) -> Register:
-    """The register as `rr --provisional` sees it: every provisional row joins `rows` with `score`,
-    in file order, so the gates and reports treat it as an ordinary row. Nothing is written; the
-    file and its hash are unchanged. A register with no provisional rows is returned as it is."""
+def has_own_score(row: Row) -> bool:
+    """Did a person write a score on this row? A missing score is read as 0, so 0 means none."""
+    return row.score > 0
+
+
+def trial_register(
+    register: Register, score: int, score_source: str, *, override_scored: bool = False
+) -> Register:
+    """The register as `rr --provisional` sees it: every provisional row joins `rows`, in file
+    order, so the gates and reports treat it as an ordinary row. A row with no score of its own
+    gets the one flat trial `score`; a row a person scored keeps that score, unless
+    `override_scored` (a what-if) gives it the trial score too. Nothing is written; the file and
+    its hash are unchanged. A register with no provisional rows is returned as it is."""
     if not register.provisional:
         return register
-    converted = tuple(replace(r, score=score) for r in register.provisional)
+    converted = tuple(
+        r if has_own_score(r) and not override_scored else replace(r, score=score)
+        for r in register.provisional
+    )
+    kept = tuple(r.id for r in register.provisional if has_own_score(r) and not override_scored)
+    overridden = tuple(
+        r.id for r in register.provisional if has_own_score(r) and override_scored
+    )
     rows = tuple(sorted((*register.rows, *converted), key=lambda r: r.line))
     return replace(
         register, rows=rows, provisional=(),
-        trial=TrialInfo(score, score_source, tuple(r.id for r in converted)),
+        trial=TrialInfo(
+            score, score_source, tuple(r.id for r in converted),
+            own_score_ids=kept, overridden_ids=overridden,
+        ),
     )
 
 

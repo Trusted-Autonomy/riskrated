@@ -22,6 +22,7 @@ from collections.abc import Iterable, Sequence
 
 from ..config import Config, Layer
 from ..errors import ResolverError
+from ..failed_tests import parse_failed_tests
 from .base import Dead, Resolved, RunResult, run_command
 
 _NODE_ID_RE = re.compile(r"^\S+\.py::\S+$")
@@ -122,13 +123,15 @@ class PytestResolver:
         )
         elapsed = time.monotonic() - start
         output = result.stdout + result.stderr
+        status = "passed" if result.returncode == 0 else "failed"
         return RunResult(
             layer=self.layer.name,
             kind=self.layer_kind,
             command=command,
-            status="passed" if result.returncode == 0 else "failed",
+            status=status,
             exit_code=result.returncode,
             summary=pytest_summary(output),
             elapsed_s=elapsed,
             output=output,
+            failed_tests=parse_failed_tests(command, output, status, result.returncode),
         )

@@ -184,11 +184,11 @@ def test_every_merged_boolean_shape_it_cannot_prove_is_refused_with_a_reason(
     [
         ("package x\nvar A, B = true, false\nvar R = A && B\n", "package level"),
         (
-            "package x\nfunc init() {\n\tif true && false {\n\t}\n}\n",
+            "package x\nvar P, Q bool\nfunc init() {\n\tif P && Q {\n\t}\n}\n",
             "inside an init function",
         ),
         (
-            "package x\nvar F = func(a, b bool) bool { return a && b }\nvar G = func() bool { return true && false }()\n",
+            "package x\nvar A, B = true, false\nvar F = func(a, b bool) bool { return a && b }\nvar G = func() bool { return A || B }()\n",
             "",
         ),
         (
@@ -210,7 +210,7 @@ def test_decisions_that_run_before_a_test_or_break_recover_are_untraceable(
 
 
 def test_testmain_is_untraceable_only_in_a_test_file() -> None:
-    src = 'package x\nimport "testing"\nfunc TestMain(m *testing.M) {\n\tif len(m.String()) > 1 && true {\n\t}\n}\n'
+    src = 'package x\nimport "testing"\nfunc TestMain(m *testing.M) {\n\tif len(m.String()) > 1 && m != nil {\n\t}\n}\n'
     in_test, _ = rewrite(src, "a_test.go")
     assert "inside TestMain" in next(iter(in_test.untraceable.values()))
     elsewhere, _ = rewrite(src, "a.go")

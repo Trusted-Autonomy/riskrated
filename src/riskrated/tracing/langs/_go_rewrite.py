@@ -61,7 +61,8 @@ from typing import Any
 from riskrated.decisions import analyzer_go as ag
 from riskrated.decisions.ir import Decision, Span
 from riskrated.decisions.solver import DEFAULT_CONDITION_CAP
-from riskrated.tracing.plan import DecisionPlan, Leaf, PosTree, RewriteResult, Untraceable
+from riskrated.tracing.folding import Folding
+from riskrated.tracing.plan import DecisionPlan, PosTree, RewriteResult, Untraceable
 
 PKG = "rr_trace_rt"
 FRAME = "rr_f"
@@ -260,6 +261,7 @@ class _Prepared:
     leaves: list[tuple[ag._L, int, int, bool]]
     tree: PosTree
     cond_of: dict[str, str]
+    fold: Folding
     negate: bool = False  # a merged boolean read as `!ok`: record the negated outcome
     commas: tuple[tuple[int, int], ...] = ()  # a case list: the comma tokens to replace by `||`
 
@@ -480,7 +482,10 @@ def _prepare(reader: _Reader, given: Decision, current: Decision, raw: ag._Raw) 
             )
     negate = _merged_negation(reader, current, raw) if current.merged_from else False
     leaves = ag._leaves(raw.tree)
-    by_norm = {c.normalized: c.id for c in given.conditions}
+    fold = Folding(given)
+    if not fold.consistent():
+        raise Untraceable("the folded-operand record does not match the lock's source_hash")
+    by_norm = fold.by_text
     out: list[tuple[ag._L, int, int, bool]] = []
     cond_of: dict[str, str] = {}
     cursor = start
@@ -497,7 +502,7 @@ def _prepare(reader: _Reader, given: Decision, current: Decision, raw: ag._Raw) 
         cond_of[leaf.norm] = by_norm[leaf.norm]
         out.append((leaf, ls, le, _tainted(reader.src, node)))
     return _Prepared(
-        given, start, end, out, _positions(raw.tree, [0]), by_norm, negate, commas or ()
+        given, start, end, out, _positions(raw.tree, [0]), by_norm, fold, negate, commas or ()
     )
 
 
@@ -844,7 +849,7 @@ def rewrite_source(
                 source_hash=d.source_hash,
                 context=d.form,
                 leaves=tuple(
-                    Leaf(pos, prep.cond_of[leaf.norm], leaf.text)
+                    prep.fold.leaf(pos, prep.cond_of[leaf.norm], leaf.text)
                     for pos, (leaf, _s, _e, _t) in enumerate(prep.leaves)
                 ),
                 tree=prep.tree,

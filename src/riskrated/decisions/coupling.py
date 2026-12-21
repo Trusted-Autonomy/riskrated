@@ -12,6 +12,13 @@ condition is "about". Classes (a decision gets the most severe one that applies)
                                  (``x > 0 or x <= 0``, ``x or not x``), or the same pair of operands
                                  compared twice (``a < b or a >= b``). Found by *same-operand
                                  comparison analysis* only.
+5. ``unknown``                  at least one condition could not be read by its language's reader
+                                 (`Condition.unread`, or text Python cannot parse when the
+                                 analyzer supplied no reads). Independence is then not
+                                 established. Only said for decisions with two or more conditions.
+
+"Mentions the same variable" uses `Condition.reads` (see ``reads.py``) when the analyzer supplied
+it, else the names in the Python parse of the condition text. Aliasing is not modelled.
 
 Feasibility per vector: only conditions that are *evaluated* in the vector (T or F) constrain it;
 unevaluated ones (U) impose nothing. Verdicts:
@@ -56,6 +63,7 @@ from riskrated.decisions.ir import (
     COUPLING_CLASSES,
     COUPLING_IDENTICAL,
     COUPLING_SHARED,
+    COUPLING_UNKNOWN,
     COUPLING_VALUE,
     Condition,
 )
@@ -142,6 +150,7 @@ class Atom:
     names: frozenset[str] = frozenset()
     derefs: frozenset[str] = frozenset()
     null_test: str = ""  # "is-none" | "not-none" | "" (only for term vs None)
+    parsed: bool = True  # False: the text is not Python, so `names` is empty because unread
 
 
 def _names(node: ast.AST) -> frozenset[str]:
@@ -177,7 +186,7 @@ def atom_of(normalized: str) -> Atom:
             warnings.simplefilter("ignore", SyntaxWarning)
             body = ast.parse(normalized, mode="eval").body
     except (SyntaxError, RecursionError, MemoryError, ValueError):
-        return Atom("opaque", False)
+        return Atom("opaque", False, parsed=False)
     negated = False
     while isinstance(body, ast.UnaryOp) and isinstance(body.op, ast.Not):
         negated = not negated
@@ -427,8 +436,20 @@ def _groups(
     return by_term, by_pair
 
 
+def condition_reads(cond: Condition, atom: Atom) -> tuple[frozenset[str] | None, str]:
+    """Variables `cond` reads, or (None, why) when nothing can say."""
+    if cond.unread:
+        return None, cond.unread
+    if cond.reads is not None:
+        return frozenset(cond.reads), ""
+    if not atom.parsed:
+        return None, "its text is not an expression the Python reader parses"
+    return atom.names, ""
+
+
 def classify(conditions: Sequence[Condition]) -> CouplingReport:
     atoms = [atom_of(c.normalized) for c in conditions]
+    reads = [condition_reads(c, a) for c, a in zip(conditions, atoms, strict=True)]
     details: list[CouplingDetail] = []
     severity = 0
 
@@ -488,7 +509,8 @@ def classify(conditions: Sequence[Condition]) -> CouplingReport:
     # shared variable / dereference guards
     for a in range(len(conditions)):
         for b in range(a + 1, len(conditions)):
-            shared = atoms[a].names & atoms[b].names
+            names_a, names_b = reads[a][0], reads[b][0]
+            shared = names_a & names_b if names_a is not None and names_b is not None else None
             if shared:
                 details.append(
                     CouplingDetail(
@@ -499,6 +521,19 @@ def classify(conditions: Sequence[Condition]) -> CouplingReport:
                     )
                 )
                 severity = max(severity, 2)
+
+    # a condition no reader could read: independence is not established (two or more conditions)
+    unread = [(c, why) for c, (names, why) in zip(conditions, reads, strict=True) if names is None]
+    if unread and len(conditions) >= 2:
+        details.append(
+            CouplingDetail(
+                COUPLING_UNKNOWN,
+                tuple(c.id for c, _ in unread),
+                "; ".join(f"{_label(c)} could not be read: {why}" for c, why in unread)
+                + ". Whether these conditions share a variable is not known",
+            )
+        )
+        severity = len(COUPLING_CLASSES) - 1
     return CouplingReport(COUPLING_CLASSES[severity], tuple(details))
 
 

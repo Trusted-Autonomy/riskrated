@@ -151,6 +151,8 @@ Written to `out_dir`. `ci-result.json` is always written.
 | `gl-code-quality-report.json` | GitLab Code Quality | GitLab merge request widget |
 | `logs/*.log` | full output of each step | people |
 
+A finding for a failed test layer also carries `detail`: the names of the failed tests (the first 20, then `and N more failed tests`), or `failing test names are not recorded (names_not_parseable)`. `detail` is not part of the fingerprint, so the same failed layer keeps its fingerprint when different tests fail. `summary.md` lists the details under the finding. Run once locally with `rr ci gate` on a scratch project with failing tests (not in a hosted pipeline `[UNVERIFIED]`).
+
 Each finding has a gate, a message, a fingerprint (stable across runs, so a platform can track it), and a best-effort location: the file it names, else its register row's line. SARIF and Code Quality need a location, so a finding with none points at the register file.
 
 The result schema is provisional v1.

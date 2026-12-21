@@ -33,6 +33,13 @@ class EventError(ValueError):
     """A raw observation is malformed or inconsistent with the decision's structure."""
 
 
+class FoldFault(Exception):
+    """An observation contradicts a literal operand the scan folded out of the decision, or the
+    folded expression cannot be evaluated from what was observed. The lock and the tracer then
+    disagree about the decision, which is an internal fault, not a bad test: it is never counted
+    as an ordinary rejected observation."""
+
+
 @dataclass(frozen=True, slots=True)
 class RawEvent:
     sequence: tuple[tuple[int, bool | None], ...]
@@ -83,10 +90,39 @@ def _replay(tree: PosTree, values: Mapping[int, bool], order: list[int]) -> bool
     return False
 
 
-def event_to_vector(plan: DecisionPlan, condition_ids: Sequence[str], event: RawEvent) -> Vector:
+def _folded_outcome(expr: Expr, seen: Mapping[str, bool]) -> bool:
+    """The folded expression's outcome under short-circuit rules from the conditions observed.
+    It never needs a condition the probes did not record: a literal operand cannot change which
+    other operands run. A needed condition that is missing is a `FoldFault`."""
+    if isinstance(expr, Cond):
+        if expr.id not in seen:
+            raise FoldFault(
+                f"condition {expr.id} is needed by the folded expression but was never recorded"
+            )
+        return seen[expr.id]
+    if isinstance(expr, Not):
+        return not _folded_outcome(expr.child, seen)
+    if isinstance(expr, And):
+        return all(_folded_outcome(c, seen) for c in expr.children)
+    return any(_folded_outcome(c, seen) for c in expr.children)
+
+
+def event_to_vector(
+    plan: DecisionPlan,
+    condition_ids: Sequence[str],
+    event: RawEvent,
+    expr: Expr | None = None,
+) -> Vector:
     """Replay `event` against `plan.tree` and return its vector over `condition_ids`.
 
-    Raises `EventError` with the reason when the observation is tainted or inconsistent."""
+    The tree is the source's own evaluation structure, literal operands included. When the scan
+    folded literals out of the decision (`Leaf.const`), the observation is projected onto the
+    remaining conditions: each recorded literal must equal its folded value, and the outcome is the
+    folded expression `expr` evaluated on the remaining conditions (for a literal default such as
+    `a ?? ''` that is "a real operand was selected", not the always-true value of the whole).
+
+    Raises `EventError` with the reason when the observation is tainted or inconsistent, and
+    `FoldFault` when it contradicts the fold."""
     if event.taints:
         raise EventError("tainted: " + ", ".join(event.taints))
     if event.outcome is None or any(v is None for _, v in event.sequence):
@@ -104,11 +140,18 @@ def event_to_vector(plan: DecisionPlan, condition_ids: Sequence[str], event: Raw
             "probes fired in a different order or set than the expression prescribes "
             f"(expected positions {order}, recorded {[p for p, _ in event.sequence]})"
         )
+    folded = [leaf for leaf in plan.leaves if leaf.const is not None]
+    for leaf in folded:
+        if leaf.pos in values and values[leaf.pos] != leaf.const:
+            raise FoldFault(
+                f"literal operand `{leaf.text}` was folded to {leaf.const} but the probe recorded "
+                f"{values[leaf.pos]}"
+            )
     if expected != event.outcome:
         raise EventError("recorded outcome differs from the outcome the recorded conditions imply")
     per_cond: dict[str, set[bool]] = {}
     for leaf in plan.leaves:
-        if leaf.pos in values:
+        if leaf.const is None and leaf.pos in values:
             per_cond.setdefault(leaf.cond, set()).add(values[leaf.pos])
     cells: list[str] = []
     for cid in condition_ids:
@@ -121,7 +164,17 @@ def event_to_vector(plan: DecisionPlan, condition_ids: Sequence[str], event: Raw
             )
         else:
             cells.append(T if True in seen else F)
-    return Vector(tuple(cells), event.outcome)
+    outcome = event.outcome
+    if folded:
+        if expr is None:
+            raise FoldFault("the plan has folded literal operands but no folded expression")
+        outcome = _folded_outcome(expr, {c: True in v for c, v in per_cond.items()})
+        if outcome != event.outcome and not any(leaf.default for leaf in folded):
+            raise FoldFault(
+                "the folded expression and the source expression disagree on the outcome "
+                f"(source {event.outcome}, folded {outcome}) and no literal default explains it"
+            )
+    return Vector(tuple(cells), outcome)
 
 
 # --------------------------------------------------------------------------------------------
@@ -214,6 +267,7 @@ class DecisionTrace:
     required: list[RequiredVector] = field(default_factory=list)
     conditions: list[ConditionVerdict] = field(default_factory=list)
     rejected: dict[str, int] = field(default_factory=dict)
+    faults: list[str] = field(default_factory=list)  # fold contradictions: internal, never ordinary
     fixture_time_evaluations: int = 0
     evaluations: int = 0
 
@@ -253,7 +307,10 @@ def analyze_decision(
                 trace.fixture_time_evaluations += count
                 continue
             try:
-                vector = event_to_vector(plan, condition_ids, parse_event(text))
+                vector = event_to_vector(plan, condition_ids, parse_event(text), expr)
+            except FoldFault as exc:
+                trace.faults.append(str(exc))
+                continue
             except EventError as exc:
                 key = str(exc).split(" (")[0]
                 trace.rejected[key] = trace.rejected.get(key, 0) + count

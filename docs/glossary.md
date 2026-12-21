@@ -32,7 +32,7 @@ A named group of tests that counts as one kind of evidence, such as unit tests (
 
 ## run record
 
-The file `.riskrated/run-record.json`, written by `rr run`. It stores which tests ran, their results, the commit and the tool version. The checks read it. Keep `.riskrated/` out of git.
+The file `.riskrated/run-record.json`, written by `rr run`. It stores which layers ran, their results (with the names of the failed tests when the runner's output allows it), the commit and the tool version. The checks read it. Keep `.riskrated/` out of git.
 
 ## ratchet
 

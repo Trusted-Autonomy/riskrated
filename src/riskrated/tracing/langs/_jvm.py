@@ -38,8 +38,9 @@ from riskrated.errors import ConfigError
 from riskrated.tracing import evidence as ev
 from riskrated.tracing import jsonl
 from riskrated.tracing.config import TraceSettings
+from riskrated.tracing.folding import Folding
 from riskrated.tracing.hookpin import RuntimeArtifact
-from riskrated.tracing.plan import DecisionPlan, Leaf, PosTree, RewriteResult, Untraceable
+from riskrated.tracing.plan import DecisionPlan, PosTree, RewriteResult, Untraceable
 from riskrated.tracing.proc import RunnerError, run_process
 from riskrated.tracing.seam import (
     MODE_PLAIN,
@@ -162,6 +163,7 @@ class Located:
     leaves: list[Any]
     tree: PosTree
     cond_of_pos: list[str]
+    fold: Folding
     negate: bool = False
 
 
@@ -255,7 +257,7 @@ def rewrite_with(
                 source_hash=decision.source_hash,
                 context=syntax.context,
                 leaves=tuple(
-                    Leaf(p, loc.cond_of_pos[p], " ".join(src.text(leaf).split()))
+                    loc.fold.leaf(p, loc.cond_of_pos[p], " ".join(src.text(leaf).split()))
                     for p, leaf in enumerate(loc.leaves)
                 ),
                 tree=loc.tree,

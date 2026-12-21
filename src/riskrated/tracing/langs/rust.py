@@ -365,7 +365,11 @@ def _prepare_traced(request: RunRequest) -> Path:
         if Path(rel).name == "build.rs":
             raise RunnerError(
                 f"{rel} is a build script: its decisions cannot be traced (a build script cannot "
-                "use the package's normal dependencies)"
+                "use the package's normal dependencies). Leave build scripts out of the scan: add "
+                'this to riskrated.toml (or add "**/build.rs" to your existing exclude list):\n'
+                '    [scan]\n    exclude = ["**/build.rs"]\n'
+                "then run `rr scan --update --reviewer NAME` so the lock no longer lists their "
+                f'decisions, and rerun the trace. To leave out only this one, use "{rel}".'
             )
         owners[_owning_manifest(request.sandbox, rel)] = None
     for manifest in owners:

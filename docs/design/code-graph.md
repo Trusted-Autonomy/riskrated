@@ -15,7 +15,7 @@ Feed only the first three into impact or scope scoring; show the rest as hints, 
 
 `rr graph build` reads the files `rr scan` reads ([folders](../folders.md)), parses them (Python:
 stdlib `ast`; TypeScript/JavaScript: tree-sitter, `pip install 'riskrated[typescript]'`) and writes
-`.riskrated/code-graph.json` (schema `rr-code-graph` v1). The file has no timestamps and no absolute
+`.riskrated/code-graph.json` (schema `rr-code-graph` v2; v2 added `dynamic_sites` and the `string-table` label, and an older v1 file is refused with "regenerate with `rr graph build`"). The file has no timestamps and no absolute
 paths, and a rebuild of the same tree is byte-identical (checked on click, requests, hono, zx).
 No network, no model.
 
@@ -23,6 +23,9 @@ No network, no model.
   module, callback), `in_test`, entry tags. Duplicate qualified names get `#N`. `path::<module>`
   holds module-level calls and is kept only if it has an edge or an entry tag.
 - **Edge**: caller id, callee id, label, call-site lines. One edge per (caller, callee, label).
+- **Dynamic site**: a call whose target is a string or a value the graph cannot see (`import_module(x)`,
+  `getattr(o, name)`, `obj[k]()`, `eval`). Not an edge. Listed in `dynamic_sites`:
+  [Dynamic calls](#dynamic-calls).
 - **Dropped calls** make no edge and are counted by reason in `stats.no_edge_by_reason`:
   `builtin`, `external-import`, `external-receiver`, `literal-receiver`, `shadowed-callable`,
   `import-unresolved`, `no-project-definition`, `class-without-constructor`, `external-base`,
@@ -36,6 +39,7 @@ No network, no model.
 | `exact-local` | bare name (or `Class.name`) bound in the same file or an enclosing scope |
 | `imported` | name bound by an import (relative, absolute, alias, star, re-export through `__init__` or `export *`) to a project definition |
 | `self-method` | `self.m()` / `this.m()` / `super().m()`, found on the class or its project bases |
+| `string-table` | target named by a string that comes from a table, a literal parameter or a constant the graph can read ([Dynamic calls](#dynamic-calls)); a hint, never trusted |
 | `function-by-name` | bare name, no binding, exactly one project function of that name |
 | `method-by-name` | `x.m()` with unknown `x`, exactly one project method named `m` |
 | `ambiguous:N` | `x.m()` with unknown `x` and N>1 candidates; one edge per candidate |
@@ -54,7 +58,9 @@ function becomes a callback definition), `route-convention` (Next-style `route.t
 distances the chain whose weakest edge is strongest wins. `reach TARGET`: the entry points among the
 callers (the target itself at depth 0 if it is one). Cycles and recursion terminate; the target is
 never its own caller. `--labels` keeps only edges of those base labels; `--no-tests` drops callers in
-test files. Exit 0 ok, 2 error (unknown or ambiguous target, no graph, bad label).
+test files. `--dynamic` lists the dynamic sites that could matter. When one could, both queries end with
+`WARNING: the answer may be incomplete: K dynamic call sites could reach this`.
+Exit 0 ok, 2 error (unknown or ambiguous target, no graph, bad label, old graph file).
 
 ## Measured precision and recall
 
@@ -133,6 +139,124 @@ have callers, so it cannot show wrong edges into functions with none, and it fav
 That is why `method-by-name` looks safe here (95-100%) but is 9-79% over all edges above. Trust the
 edge table for that label, not the sample.
 
+## Dynamic calls
+
+Plain version: some calls name their target in a string (`importlib.import_module(name)`,
+`getattr(obj, name)()`, `HANDLERS[kind]()`). Name-based resolution cannot see them, so a caller or an
+entry point can be missing. The graph now records each such call, follows it when the string comes
+from a table it can read, and warns when an unresolved one could change an answer. It does not
+guess: a string it cannot read stays unresolved.
+
+### What is recorded
+
+Every call with a non-literal target, as a `dynamic_sites` row: file, line, enclosing function
+(`path::<module>` at module level), kind, the expression text (cut at 120 characters), `resolution`,
+`candidates` (the strings found), `sources` (table file and line) and `targets` (definition ids).
+Calls with a literal name (`import_module("x")`, `getattr(m, "f")`, `globals()["f"]`, `import("./x")`,
+`H["a"]()`) are not sites; the first four still get a `string-table` edge. A TypeScript
+`require("./x")` is a static import and gets neither.
+
+| Language | Kinds |
+|---|---|
+| Python | `import-module` (`importlib.import_module`, `import_module`), `dunder-import`, `getattr` (called or not), `globals-subscript` (`globals()[n]`, `globals().get(n)`), `eval`, `exec`, `subscript-call` (`T[k](...)`, `T.get(k)(...)`) |
+| TypeScript/JS | `dynamic-import` (`import(x)`), `require`, `computed-call` (`obj[x](...)`, `this[x](...)`), `new-function`, `eval` |
+
+`resolution`: `resolved` (every string known, all of them followed), `partial` (some strings or
+targets found, something unknown), `unresolved` (nothing followed; `eval`, `exec` and `new Function`
+are always this). `rr graph build` prints "N unresolved dynamic call sites in M functions" with the
+split by resolution.
+
+### The string resolver (`graph/strings.py`)
+
+For a non-literal string argument it returns the candidate strings, where each came from (file, line,
+what) and `complete`: True only if every possible value was found. Python (`ast`) and TypeScript
+(tree-sitter) backends turn each file into one language-neutral description; one solver reads it.
+It follows:
+
+- (a) module- or class-level `dict`/`list`/`tuple`/`set` literals (also annotated, `{**a, **b}`,
+  tuples of tuples, `T[k]`, `T.get(k)`, `.keys()/.values()/.items()`); TS object literals, arrays,
+  `new Map/Set`, `as const`;
+- (b) a parameter, when every call the graph resolved with a trusted label passes a literal or a
+  readable table value (positional, keyword, default); one other call, `*args`, or no call at all
+  makes it incomplete;
+- (c) loop variables, comprehension variables and unpacking over such tables (`for k, v in T.items()`,
+  `for ... of`, `Object.entries`, `forEach`);
+- (d) `Enum` members and `.value`, class constants (`C.X`, `self.X`), `Literal[...]` and TS string
+  unions and enums, including through a type alias, `Optional`, `keyof typeof T`, `(typeof T)[number]`;
+- (e) assignment chains inside a function (`x = T[k]`, `m = FAMILIES.get(name)`, `y = x`). Every
+  assignment to a name counts, with no control flow.
+
+A key that is a known string picks one entry; an unknown key takes every entry of the table.
+
+**Limits (all make the result incomplete, never wrong-and-complete):** no string building
+(`"a." + n`, f-strings, `%`, `join`), no function return values, no data flow through objects,
+attributes of non-class values, containers filled by `append`/`update`/`x[k] = v`/`+=` (a table the file
+changes in place is incomplete), no cross-file mutation, no `**kwargs`, no relative import strings in
+Python, no aliasing of a table through a call. Callers the graph could not resolve are invisible to
+(b). Function bodies are not executed; there is no type inference beyond annotations of the kinds in (d).
+
+### Edges and relevance
+
+- Import kinds: edge from the enclosing function to `path::<module>` of every project module named.
+  A module outside the project makes no edge and does not make the site incomplete.
+- `getattr`/`globals`: the base is a module (name looked up in it, through re-exports) or a class
+  (method lookup); a name found on at least one base counts as found (modules and names come from
+  separate tables, so the pairs are over-approximated); a name found on none is unknown.
+- `T[k](...)` / `obj[k](...)`: edges to the functions, classes (constructor) or methods the table
+  holds. An unknown member name on a class (`this[Symbol.iterator]()`) is unresolved, not "every
+  member".
+- Attribute calls on a module bound to a local (`mod.main()` after `mod = import_module(x)`) are not
+  followed.
+- All of these are `string-table` edges. `string-table` ranks between `self-method` and
+  `function-by-name`, is not in the trusted set and was not measured against SCIP (SCIP does not
+  resolve string imports; there is no ground truth here). Use it as a hint.
+- A site is relevant to a query when it is not `resolved` and sits in a file that holds the target or
+  any caller on the chain, or is an import kind and the target is exported (module, public top-level
+  function or class, public method of a top-level class). `reach` with 0 entry points says whether the
+  graph has dynamic sites at all and how many could reach the target.
+
+### Measured
+
+Sites by kind and resolution. `graph build` of each tree, `[UNVERIFIED]` for anything not read.
+
+| Project | Sites | Kinds | Resolved / partial / unresolved | `string-table` edges |
+|---|---|---|---|---|
+| this repo (614 files) | 15 | subscript-call 4, getattr 4, import-module 3, exec 3, eval 1 | 5 / 1 / 9 | 58 |
+| click 8.2.2 | 10 | getattr 8, dunder-import 1, globals-subscript 1 | 0 / 0 / 10 | 0 |
+| requests 2.32.3 | 8 | getattr 5, exec 1, import-module 1, dunder-import 1 | 2 / 0 / 6 | 0 |
+| hono e85c476 | 20 | computed-call 17, dynamic-import 2, eval 1 | 0 / 0 / 20 | 3 (literal `import('./x')`) |
+| zx | 3 | computed-call 2, dynamic-import 1 | 0 / 0 / 3 | 1 (literal import) |
+
+The other label counts of click, requests and hono are unchanged from before (same numbers as the
+precision tables above). Two builds of this repo and of hono were byte-identical.
+
+- click and hono have almost nothing to resolve: click's sites are `getattr(self._stream, name)`
+  proxies, a `globals()[f'_{name}']` f-string and an f-string `__import__`; hono's are
+  `client.posts[':id'].comments[cmd]()` chains, `req[type]()` with a body type parameter, and
+  `eval` in a test. The two resolved sites in requests import external packages (no project edge).
+  So the string-table sample of project edges comes from this repo, not from click or hono.
+- This repo: `rr` routes `rr <family> ...` through `_FAMILIES` + `importlib.import_module` +
+  `getattr(module, entry)` (`src/riskrated/cli.py`). Without `string-table` no call edge reaches a
+  family's `main` from the router. `rr graph reach src/riskrated/graph/cli.py::main` with all labels
+  finds 3 entry points: `src/riskrated/cli.py::main` (console script),
+  its `<module>` (main-guard) and one script, each through `string-table -> exact-local ...`.
+  With `--labels exact-local,imported,self-method` it still finds 0 and prints the WARNING (the
+  trusted graph does not include hints, by design).
+- Sample read: all 58 `string-table` edges on this repo were compared with the tables in the source
+  (more than the 30 asked for; the tables are few). 10 `baseline.py:581` edges equal the 10 plain
+  functions in `_CLASSIFIERS` (the other 2 entries are closures from calls, hence `partial`); 12
+  module edges and 17 `getattr` edges at `cli.py:387/394` equal the 12 `_FAMILIES` modules, `main` on
+  each and `check_main` on the 5 `_CHECK_GATES` modules; 3 at `plan/cli.py:258` equal
+  `_SUBCOMMANDS`; 15 at `collectors.py:751` equal `COLLECTORS`; 1 literal `import_module` in the
+  trace plugin goes to the runtime module in the same folder. All 58 matched. The `getattr` pairs are a
+  cross product of module and name (the resolver keeps no pairs); here the product matched the real
+  pairs only because `check_main` exists only on the gate modules. A repo whose modules all define
+  both names would get extra edges `[UNVERIFIED]` on a larger project.
+- One wrong-edge bug was found by the zx run and fixed: a class `this[Symbol.iterator]()` was resolved
+  to every member of another class; there is a test for it.
+- Not measured: precision of `string-table` on other projects; the 4 unresolved `getattr` sites on
+  this repo are data-object field access (`getattr(obj, k)`), not dispatch.
+
 ## Failure patterns
 
 - **Same-name methods.** The main source of wrong edges. Contradicted `ambiguous` edges by method
@@ -147,12 +271,14 @@ edge table for that label, not the sample.
   variants. Same-name nested functions (click `Group.command.decorator` vs
   `result_callback.decorator`): by reading the source the graph was right and scip-python chose the
   other; the cause on the scip-python side is unknown.
-- **Dynamic dispatch.** Invisible to both the graph and SCIP. On this repository (`rr graph build
+- **Dynamic dispatch.** Invisible to SCIP and, by name, to the graph; the graph now records the sites
+  and follows string tables ([Dynamic calls](#dynamic-calls)). On this repository (`rr graph build
   --root .`, 601 files, 17,497 edges), `rr graph reach src/riskrated/draft/languages.py::is_test_path
   --depth 8 --labels exact-local,imported,self-method` finds 0 entry points: `rr` reaches its command
   families through `importlib.import_module` on a string. With all labels it finds one, via an
   `ambiguous:2` edge from a script. A caller or entry-point count of zero means "none found", not
-  "none".
+  "none". Since `string-table` the all-label query finds the entry points of `rr` for the family
+  modules; the trusted-label query still finds none and says so with the WARNING.
 - **Re-exports.** Handled for `from .x import y` through `__init__` chains, `import as`, star imports
   and TS `export { } from` / `export *`: hono `imported` was 262/262 with barrel files. Not handled:
   TS `paths` aliases and bare-package imports (counted as `import-unresolved`; 340 in hono's full
@@ -171,6 +297,7 @@ edge table for that label, not the sample.
 | Label | Use for impact or scope scoring? |
 |---|---|
 | `exact-local`, `imported`, `self-method` | **Yes.** 97-100% on judged edges in all three projects; no wrong edge in `self-method` anywhere. Together they find 82-97% of the calls SCIP sees (3-18% missed), so treat counts as a floor. |
+| `string-table` | **Hint only.** Never in a count or a score. Edges on this repo were all correct when read against the source tables (58/58); not measured against SCIP or on other projects. |
 | `function-by-name` | Not until measured `[UNVERIFIED]`. |
 | `method-by-name` | **No for counts.** 9-79% right. May be shown as "possible caller", marked as a guess. |
 | `ambiguous:N` | **No.** 6-15% right. Hints in a human-read list only, never in a score or a gate. |
@@ -183,8 +310,8 @@ gives the safe graph. Do not read "no entry point reaches X" as "X is unreachabl
 
 Python and TypeScript/JavaScript only (Rust and Go are not covered). No type inference beyond
 `self`/`this`/`super` and imports. No override or interface awareness (a `self.m()` goes to the
-class's own or inherited `m`, never to a subclass override). No `getattr`, `importlib`, callbacks
-stored in variables or attributes. TypeScript `.tsx`/`.jsx` support was not checked against SCIP
+class's own or inherited `m`, never to a subclass override). Dynamic calls are only followed through readable string tables (limits in
+[Dynamic calls](#dynamic-calls)); callbacks stored in variables or attributes are not. TypeScript `.tsx`/`.jsx` support was not checked against SCIP
 (hono's build config excludes `.tsx`) `[UNVERIFIED]`. Two projects per language class, 60-function
 samples and one SCIP version each: figures are measurements of those runs, not guarantees.
 A JavaScript project and a C/Java project were not measured.
@@ -225,5 +352,8 @@ Comparison (from the riskrated checkout; prints a summary, `--json-out` keeps ev
 # same for requests (python) and hono (typescript)
 ```
 
+Dynamic calls: `rr graph build --root . --dynamic`, then `rr graph reach
+src/riskrated/graph/cli.py::main`; same for the click and hono clones above.
+
 Tests: `.venv/bin/pytest tests/graph` (invented fixtures: each label, transitive callers, entry
-points, cycles, recursion, the CLI).
+points, cycles, recursion, each dynamic kind, each string source, the CLI).

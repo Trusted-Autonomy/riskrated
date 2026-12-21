@@ -53,10 +53,11 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from riskrated.decisions.coupling import classify
+from riskrated.decisions.fold import LeafFacts, constant_reason
+from riskrated.decisions.fold import build as fold_build
 from riskrated.decisions.ir import (
     And,
     Cond,
-    Condition,
     Decision,
     Expr,
     Not,
@@ -67,6 +68,8 @@ from riskrated.decisions.ir import (
     make_decision_id,
     normalize,
 )
+from riskrated.decisions.literals import python_const
+from riskrated.decisions.reads import python_reads
 from riskrated.decisions.solver import DEFAULT_CONDITION_CAP, EvalModel
 
 LANGUAGE = "python"
@@ -925,6 +928,7 @@ class _Extractor:
     def _to_decision(self, raw: _Raw, ordinal: int) -> Decision:
         ids: dict[str, str] = {}
         first_text: dict[str, str] = {}
+        first_node: dict[str, ast.expr] = {}
         counts: dict[str, int] = {}
 
         def conv(tree: _T) -> Expr:
@@ -933,6 +937,7 @@ class _Extractor:
                 if normalized not in ids:
                     ids[normalized] = condition_label(len(ids))
                     first_text[normalized] = tree.text
+                    first_node[normalized] = tree.node
                 counts[normalized] = counts.get(normalized, 0) + 1
                 return Cond(ids[normalized])
             if isinstance(tree, _N):
@@ -941,12 +946,21 @@ class _Extractor:
             return And(kids) if isinstance(tree, _A) else Or(kids)
 
         expr = normalize(conv(raw.tree))
-        conditions = tuple(
-            Condition(ids[n], first_text[n], n, counts[n])
+        leaves = {
+            n: LeafFacts(
+                first_text[n],
+                counts[n],
+                python_const(first_node[n]),
+                tuple(sorted(python_reads(first_node[n]))),
+            )
             for n in ids  # insertion order
-        )
+        }
+        built = fold_build(expr, ids, leaves, value_select=raw.value_select)
+        expr, conditions = built.expression, built.conditions
         texts = {c.id: c.normalized for c in conditions}
         reason = raw.unanalyzable
+        if reason is None and built.constant is not None:
+            reason = constant_reason(built, leaves)
         if reason is None and len(conditions) > self.cap:
             reason = f"{len(conditions)} conditions exceed the configured cap of {self.cap}"
         notes: list[str] = []
@@ -958,6 +972,7 @@ class _Extractor:
             notes.append(_SEQ_NOTE)
         if raw.bit:
             notes.append(_BIT_NOTE)
+        notes.extend(built.notes)
         return Decision(
             id=make_decision_id(self.path, raw.scope, ordinal, raw.kind),
             language=LANGUAGE,
@@ -972,10 +987,11 @@ class _Extractor:
             coupling_class=classify(conditions).coupling_class,
             analyzable=reason is None,
             unanalyzable_reason=reason,
-            source_hash=expression_hash(expr, texts),
+            source_hash=expression_hash(expr, texts, built.folded),
             value_select=raw.value_select,
             merged_from=tuple(raw.merged_from),
             semantic_notes=tuple(notes),
+            folded=built.folded,
         )
 
 

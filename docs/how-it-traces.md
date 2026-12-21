@@ -72,6 +72,7 @@ if __rr_rt__.ob(3, __rr_rt__.cb(3, 0, account is None) or __rr_rt__.cb(3, 1, acc
 * assigned booleans merged across two statements (except when the read is provably the next use: Python, Rust, TypeScript, Go, Java, Kotlin, C, C++);
 * multi-`if` comprehension filters;
 * decisions the analyzer marked unanalyzable;
+* a decision where a literal operand was folded away together with a non-literal operand it swallowed (`a and (b or True) and c`: `b` is in no condition of the lock). The reason says the condition is not one of the lock's conditions and mentions the folded literal. Plain literal operands (`a and True`, `a ?? ''`) are traced, see "Literal operands the scan folded away" in section 4;
 * files that already use the reserved name `__rr_rt__`.
 
 They show in the report as "not traceable" and the gate fails them. There is no waiver route.
@@ -137,6 +138,20 @@ Not enough:
 * executing a vector without the test passing;
 * a generated stub;
 * a disposition record: gap-disposition files only *annotate* a missing pair. A `waived` kind is rejected in this wave and a missing pair fails.
+
+### Literal operands the scan folded away
+
+`rr scan` removes literal operands from a decision (`a ?? ''`, `x or {}`, `cond && 'text'`; `docs/how-it-scans.md` section 4.1), so the lock's conditions and required vectors are over what is left. The probes still wrap every operand in the source, literals included, and the replay checks the source's own evaluation tree. The gate then **projects** each observation onto the remaining conditions before it matches vectors and independence pairs:
+
+* The literal is dropped from the vector. `a ?? ''` observed as `a` null, default taken, is the vector `A=F`.
+* A recorded literal must equal its folded value. `x or {}` folds `{}` to false; an observation that records it true (or `cond && 'text'` with `'text'` false) contradicts the scan. That is an **internal fault**: the decision fails, the reason and the gate findings start `INTERNAL FAULT` and name the decision id, and no observation of that decision is used as evidence. It is not counted as an ordinary rejected observation.
+* The projected outcome is the folded expression evaluated on the remaining conditions. For a literal default (`a ?? ''`) the source outcome is always true, so the gate uses the folded one: `A` true means a real operand was selected, `A` false means the default was used. Without a default the folded and the source outcome must agree, else it is an internal fault.
+* The projection comes from the record the scan stored: the `folded_operands` of the lock entry (part of `source_hash`) and the same folding code the scan ran. A lock whose hash no longer matches the code is refused as drift (`the decision in the source no longer matches the lock`, or the rewrite's `source_hash` check), never projected. Editing a folded literal in the code is that drift.
+* A missing vector is named over the remaining conditions only: `condition A: no independence pair`, required vector `A=F -> F`.
+
+Plan documents (`plan.json`) carry the literal as a leaf with an empty `cond`, a `const` value and, for a dropped default, `default: true`. Plans of decisions without folded literals are byte for byte what they were.
+
+Checked by `tests/tracing/test_folded_operands.py`: Python, TypeScript, Go, Rust and C end to end with real test runs (complete tests pass, a missing vector fails and is named, a forged contradicting observation fails loudly); every tracer's rewrite and the gate's projection on invented sources, including Java and Kotlin. A live Java or Kotlin run of a folded decision is `[UNVERIFIED]` (no JRE or Kotlin toolchain where this was written).
 
 The gate passes a decision only if **every** condition has a pair, no required observation is tainted,
 the decision is traceable, and (when mutation is mandatory for it) the mutation check ran and every
@@ -302,6 +317,8 @@ language instruments and runs its tests. Each language is a module behind a fixe
 * **Runtime.** A std-only crate (`riskrated/tracing/rust_runtime/`), pinned by SHA-256, referenced from the run directory by absolute path in the copy's `Cargo.toml`. Inert without the `RR_TRACE_*` variables; the plain run does not contain it at all.
 * **Early exits.** A guard's `Drop` closes the evaluation frame, so `?`, `return`, `break`, `continue` and panics inside a decision are safe. That evaluation is dropped (anomaly `interrupted-evaluation`, which does not fail the gate) instead of recording a partial vector.
 * **Fails closed:** `const` contexts, `let` chains, non-short-circuit `&`/`|`, `.await` inside the decision, macros other than the `assert` family and `matches!`.
+* **Build scripts.** A crate with a `build.rs` that holds decisions in the lock refuses the whole run. The message gives the fix: add `[scan] exclude = ["**/build.rs"]` to `riskrated.toml` and run `rr scan --update`. The trace reads the lock, so the exclude takes effect after the lock is regenerated. Exclude rules: [folders.md](folders.md).
+* **Struct-pattern attributes.** A file with an attribute on a struct-pattern field (`Ev::Job { id, #[cfg(windows)] handle, .. }`) is read by the scan with the attribute blanked (grammar gap, [how-it-scans.md](how-it-scans.md#7-what-it-cannot-see)); the tracer marks it untraceable instead of rewriting it, because the rewrite would lose the attribute.
 * **Cannot see** (beyond section 7): the shipped binary (debug build of the copy only), `#[cfg]` not evaluated, side effects guessed from syntax, doctests, `harness = false` targets, spawned threads, offline builds of dependencies [UNVERIFIED], Windows [UNVERIFIED].
 
 ### 9.2 TypeScript

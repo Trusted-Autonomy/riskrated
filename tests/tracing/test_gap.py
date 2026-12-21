@@ -18,7 +18,7 @@ from riskrated.tracing.gap import (
     pair_valid,
     parse_event,
 )
-from riskrated.tracing.rewriter import DecisionPlan, Leaf
+from riskrated.tracing.plan import DecisionPlan, Leaf
 from tests.decisions import mcdc_oracle as oracle
 
 

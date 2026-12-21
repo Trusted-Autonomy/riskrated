@@ -62,7 +62,8 @@ from typing import Any
 from riskrated.decisions import analyzer_rust as ar
 from riskrated.decisions.ir import Decision, Span
 from riskrated.decisions.solver import DEFAULT_CONDITION_CAP
-from riskrated.tracing.plan import DecisionPlan, Leaf, PosTree, RewriteResult, Untraceable
+from riskrated.tracing.folding import Folding
+from riskrated.tracing.plan import DecisionPlan, PosTree, RewriteResult, Untraceable
 
 CRATE = "rr_trace_rt"
 _PROBES = frozenset({"cond", "cond_t", "end"})
@@ -122,6 +123,16 @@ class _Reader(ar._Extractor):
 
     def __init__(self, source: str, path: str, condition_cap: int) -> None:
         super().__init__(source, path, condition_cap)
+        if self.stripped:
+            # The analyzer read this file with attributes blanked (a grammar gap). Rewriting
+            # would splice into the blanked text and drop them from the program under test.
+            first = self.stripped[0]
+            raise ar.ParseFailure(
+                f"{path}: line {first.line}: attribute {first.text} on a struct-pattern field "
+                "is not read by the Rust grammar (parser gap), so the file cannot be rewritten "
+                "faithfully for tracing; leave the file out of the traced scan or restructure "
+                "the pattern"
+            )
         self.leaf_info: dict[int, tuple[ar._L, Any, ar._Cx]] = {}
         self.raw_cx: dict[int, ar._Cx] = {}
 
@@ -262,6 +273,7 @@ class _Prepared:
     leaves: list[tuple[ar._L, int, int, bool]]
     tree: PosTree
     cond_of: dict[str, str]
+    fold: Folding
     negate: bool = False  # a merged boolean read as `!ok`: record the negated outcome
 
 
@@ -487,7 +499,10 @@ def _prepare(reader: _Reader, given: Decision, current: Decision, raw: Any) -> _
         )
     negate = _merged_negation(reader, current, raw, start, end) if current.merged_from else False
     leaves = ar._leaves(raw.tree)
-    by_norm = {c.normalized: c.id for c in given.conditions}
+    fold = Folding(given)
+    if not fold.consistent():
+        raise Untraceable("the folded-operand record does not match the lock's source_hash")
+    by_norm = fold.by_text
     out: list[tuple[ar._L, int, int, bool]] = []
     cond_of: dict[str, str] = {}
     cursor = start
@@ -504,7 +519,7 @@ def _prepare(reader: _Reader, given: Decision, current: Decision, raw: Any) -> _
             raise Untraceable("a condition of the decision is not in the lock")
         cond_of[leaf.norm] = by_norm[leaf.norm]
         out.append((leaf, ls, le, _tainted(lcx, node)))
-    return _Prepared(given, start, end, out, _positions(raw.tree, [0]), by_norm, negate)
+    return _Prepared(given, start, end, out, _positions(raw.tree, [0]), by_norm, fold, negate)
 
 
 def _load(source: str, path: str) -> tuple[_Reader, dict[str, tuple[Decision, Any]]]:
@@ -782,7 +797,7 @@ def rewrite_source(
                 source_hash=d.source_hash,
                 context=d.form,
                 leaves=tuple(
-                    Leaf(pos, prep.cond_of[leaf.norm], leaf.text)
+                    prep.fold.leaf(pos, prep.cond_of[leaf.norm], leaf.text)
                     for pos, (leaf, _s, _e, _t) in enumerate(prep.leaves)
                 ),
                 tree=prep.tree,

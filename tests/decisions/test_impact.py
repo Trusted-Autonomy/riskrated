@@ -136,6 +136,19 @@ def test_a_decision_edit_is_named_in_the_impact(repo: Path) -> None:
     assert not any("non-decision" in r for r in row["reasons"])
 
 
+def test_a_scan_exclude_hides_the_decision_diff_but_the_cited_file_still_stales_the_row(
+    repo: Path,
+) -> None:
+    (repo / "src" / "pkg" / "riskrated.toml").write_text(
+        '[scan]\nexclude = ["auth/*.py"]\n', encoding="utf-8"
+    )
+    edit(repo, "src/pkg/auth/gate.py", "is None or", "is not None or")
+    _, out = impact(repo, "HEAD", "--no-marker")
+    row = rows_of(report(out))["SEC-1"]
+    assert row["decision_changes"] == []  # `rr scan` does not read this file
+    assert row["stale"]
+
+
 def test_edit_elsewhere_in_the_file_is_stale_unless_narrow(repo: Path) -> None:
     edit(repo, "src/pkg/auth/gate.py", "return x", "return x + 1")
     code, out = impact(repo, "HEAD", "--no-marker")

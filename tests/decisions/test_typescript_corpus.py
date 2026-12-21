@@ -38,6 +38,7 @@ _NOTE_KEYS = {
     "nullish": "nullish:",
     "assign-op": "logical assignment",
     "test": "inside test code",
+    "folded": "constant folded:",
 }
 
 

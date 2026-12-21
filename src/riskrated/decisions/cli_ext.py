@@ -44,7 +44,7 @@ from riskrated.decisions.register_scope import (
 )
 from riskrated.decisions.scan import dump_json, scan_path
 from riskrated.decisions.scope import select_scope
-from riskrated.errors import RegisterError
+from riskrated.errors import ConfigError, RegisterError
 from riskrated.provisional import load_register_noticed
 from riskrated.register import LEGACY_V0, Register
 from riskrated.scan_settings import ScanSettings, load_scan_settings
@@ -61,6 +61,10 @@ def add_language_args(p: argparse.ArgumentParser) -> None:
         help="comma-separated source languages to read, for example python,rust,typescript,kotlin "
         f"(default: {','.join(langs.DEFAULT_LANGUAGES)}; overrides [scan] languages)",
     )
+    add_config_arg(p)
+
+
+def add_config_arg(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--config",
         help="riskrated.toml whose [scan] table is used (languages, include, exclude); "
@@ -89,6 +93,11 @@ def resolve_scan(ns: argparse.Namespace, root: Path) -> tuple[list[str] | None, 
     elif settings is not None and settings.languages is not None:
         chosen = list(settings.languages)
     return chosen, FolderPolicy.for_settings(root, settings)
+
+
+def resolve_scan_policy(ns: argparse.Namespace, root: Path) -> FolderPolicy:
+    """Only the folder policy: for the readers that are Python-only (`--sample`, `--census`)."""
+    return FolderPolicy.for_settings(root, _scan_settings(ns, root))
 
 
 def resolve_languages(ns: argparse.Namespace, root: Path) -> list[str] | None:
@@ -209,6 +218,7 @@ def cmd_impact(argv: list[str]) -> int:
     p.add_argument("--marker", help=f"stale-evidence marker (default: REPO/{STALE_MARKER_DEFAULT})")
     p.add_argument("--no-marker", action="store_true", help="report only; do not write a marker")
     add_register_args(p)
+    add_config_arg(p)
     ns = p.parse_args(argv)
     root = Path(ns.root).resolve()
     if not ns.register:
@@ -217,8 +227,11 @@ def cmd_impact(argv: list[str]) -> int:
         register = load_rows(ns)
         assert register is not None
         repo = repo_root_for(ns, root)
-        report = impact_report(repo, ns.impact, register.rows, scan_prefix(root, repo), ns.narrow)
-    except (RegisterError, ImpactError) as exc:
+        policy = resolve_scan_policy(ns, root)
+        report = impact_report(
+            repo, ns.impact, register.rows, scan_prefix(root, repo), ns.narrow, policy.keeps
+        )
+    except (RegisterError, ImpactError, ConfigError) as exc:
         return _fail(str(exc))
     if ns.format == "json":
         print(dump_json(report.to_json()), end="")

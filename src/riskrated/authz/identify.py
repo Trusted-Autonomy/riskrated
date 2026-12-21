@@ -18,6 +18,7 @@ from riskrated.decisions.ir import Decision
 from riskrated.decisions.scan import ScanResult, scan_path
 from riskrated.decisions.scope import glob_match
 from riskrated.errors import ConfigError
+from riskrated.scan_settings import policy_for_config
 
 MARKER_RE = re.compile(r"#\s*rr:\s*authz\b")
 
@@ -75,14 +76,21 @@ def marked_ranges(source: str) -> list[tuple[int, int]]:
     return found
 
 
-def identify(project: Path, settings: AuthzSettings, *, cap: int = 12) -> Identification:
+def identify(
+    project: Path,
+    settings: AuthzSettings,
+    *,
+    cap: int = 12,
+    config_path: Path | None = None,
+) -> Identification:
     root = (project / settings.source_root).resolve()
     if not root.is_dir():
         raise ConfigError(
             f"[authz].source_root {settings.source_root!r} is not a directory under {project}; "
             f"set it to the directory decision ids are relative to"
         )
-    scan = scan_path(root, root, cap)
+    policy = policy_for_config(config_path, root) if config_path is not None else None
+    scan = scan_path(root, root, cap, policy=policy)
     ident = Identification(root=root, scan=scan)
     regex = re.compile(settings.name_regex) if settings.name_regex else None
     prefix = "" if settings.source_root in (".", "") else settings.source_root.rstrip("/") + "/"

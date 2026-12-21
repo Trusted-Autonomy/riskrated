@@ -176,8 +176,8 @@ def test_the_corpus_is_mostly_traceable() -> None:
 
 def test_shapes_and_the_plan() -> None:
     source = (
-        "export const f = (a: number | null, b: boolean, c: boolean) =>\n"
-        "  b && c ? (a ?? 1) : !b || c;\n"
+        "export const f = (a: number | null, d: number, b: boolean, c: boolean) =>\n"
+        "  b && c ? (a ?? d) : !b || c;\n"
     )
     new, result = rewrite(source)
     assert result.untraceable == {}
@@ -186,7 +186,7 @@ def test_shapes_and_the_plan() -> None:
     for plan in result.plans:
         assert plan.line_start >= 2 - 1 and plan.line_end >= plan.line_start
     assert "__rr.s(" in new and "__rr.c(__rr_h, " in new
-    assert "(a ?? 1)" not in new  # the nullish leaf is wrapped, not left bare
+    assert "(a ?? d)" not in new  # the nullish leaf is wrapped, not left bare
 
 
 def test_await_conditions_use_the_boxed_async_thunk() -> None:

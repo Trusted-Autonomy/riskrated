@@ -34,6 +34,7 @@ from riskrated.mutation.check import MutationResult, evaluate
 from riskrated.mutation.render import render_text, to_json
 from riskrated.mutation.settings import MutationSettings, parse_mutation
 from riskrated.mutation.store import load_results
+from riskrated.scan_settings import policy_for_config
 from riskrated.tracing import evidence as ev
 from riskrated.tracing.cli import mutate_stored_run
 from riskrated.tracing.config import load_settings as load_trace_settings
@@ -101,7 +102,7 @@ def prepare(ns: argparse.Namespace) -> Prepared:
                 f"[authz].source_root {authz.source_root!r}; decision ids are relative to the "
                 f"source root, so set both to the lock root of your `rr trace run`"
             )
-        ident = identify(project, authz)
+        ident = identify(project, authz, config_path=config_path)
         scan = ident.scan
         skipped = 0
         for item in ident.items:
@@ -122,7 +123,7 @@ def prepare(ns: argparse.Namespace) -> Prepared:
                 f"{config_path}: [mutation].source_root {settings.source_root!r} is not a "
                 f"directory under {project}; fix the path"
             )
-        scan = scan_path(root, root, 12)
+        scan = scan_path(root, root, 12, policy=policy_for_config(config_path, root))
     for did in settings.decisions:
         required.setdefault(did, []).append("[mutation].decisions")
     if not required:

@@ -58,14 +58,15 @@ from __future__ import annotations
 import re
 from bisect import bisect_right
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from riskrated.decisions.coupling import classify
+from riskrated.decisions.fold import build as fold_build
+from riskrated.decisions.fold import constant_reason, facts_of
 from riskrated.decisions.ir import (
     And,
     Cond,
-    Condition,
     Decision,
     Expr,
     Not,
@@ -76,6 +77,8 @@ from riskrated.decisions.ir import (
     make_decision_id,
     normalize,
 )
+from riskrated.decisions.literals import c_const
+from riskrated.decisions.reads import CReader, tree_reads
 from riskrated.decisions.solver import DEFAULT_CONDITION_CAP
 
 _MAX_DEPTH = 250  # nesting of one expression tree; deeper is a per-file failure, not a traceback
@@ -207,12 +210,18 @@ class Dialect:
 # --------------------------------------------------------------------------------------------
 
 
+_READER = CReader()
+
+
 @dataclass(slots=True)
 class _L:
     text: str
     norm: str
     ident: str | None  # the name when the leaf is a bare identifier (a possible variable read)
     off: int  # byte offset of the leaf
+    const: bool | None = None  # the condition's value when the operand is a literal
+    reads: tuple[str, ...] | None = None  # variables the leaf reads (None: unreadable)
+    unread: str = ""  # why `reads` is None
 
 
 @dataclass(slots=True)
@@ -413,7 +422,16 @@ class _Extractor:
 
     def _leaf(self, node: Any) -> _L:
         ident = self._text(node) if node.type == "identifier" else None
-        return _L(_collapse(self._text(node)), self._norm(node), ident, node.start_byte)
+        reads, unread = tree_reads(_READER, node)
+        return _L(
+            _collapse(self._text(node)),
+            self._norm(node),
+            ident,
+            node.start_byte,
+            c_const(node),
+            reads,
+            unread,
+        )
 
     def _descendants(self, node: Any) -> Iterator[Any]:
         stack = [node]
@@ -1205,11 +1223,14 @@ class _Extractor:
         first_text: dict[str, str] = {}
         counts: dict[str, int] = {}
 
+        first_leaf: dict[str, _L] = {}
+
         def conv(tree: _T) -> Expr:
             if isinstance(tree, _L):
                 if tree.norm not in ids:
                     ids[tree.norm] = condition_label(len(ids))
                     first_text[tree.norm] = tree.text
+                    first_leaf[tree.norm] = tree
                 counts[tree.norm] = counts.get(tree.norm, 0) + 1
                 return Cond(ids[tree.norm])
             if isinstance(tree, _N):
@@ -1218,9 +1239,17 @@ class _Extractor:
             return And(kids) if isinstance(tree, _A) else Or(kids)
 
         expr = normalize(conv(raw.tree))
-        conditions = tuple(Condition(ids[n], first_text[n], n, counts[n]) for n in ids)
+        leaves = {n: facts_of(first_leaf[n], first_text[n], counts[n]) for n in ids}
+        if self.overloads_logic:
+            # a class type may overload `&&` / `||`: they then evaluate both operands and a
+            # literal operand does not decide the result, so nothing is folded in this file
+            leaves = {n: replace(f, const=None) for n, f in leaves.items()}
+        built = fold_build(expr, ids, leaves, value_select=False)
+        expr, conditions = built.expression, built.conditions
         texts = {c.id: c.normalized for c in conditions}
         reason = raw.unanalyzable
+        if reason is None and built.constant is not None:
+            reason = constant_reason(built, leaves)
         if reason is None and len(conditions) > self.cap:
             reason = f"{len(conditions)} conditions exceed the configured cap of {self.cap}"
         notes: list[str] = []
@@ -1241,9 +1270,10 @@ class _Extractor:
             coupling_class=classify(conditions).coupling_class,
             analyzable=reason is None,
             unanalyzable_reason=reason,
-            source_hash=expression_hash(expr, texts),
+            source_hash=expression_hash(expr, texts, built.folded),
             merged_from=tuple(raw.merged_from),
-            semantic_notes=tuple(notes),
+            semantic_notes=(*notes, *built.notes),
+            folded=built.folded,
         )
 
 

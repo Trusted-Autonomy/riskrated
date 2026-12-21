@@ -50,7 +50,12 @@ counter. Decisions outside any function (``const``, ``static``, item-level macro
 ``<module>``. ``#[cfg(test)]`` / ``#[test]`` context is recorded as a semantic note; nothing is
 special-cased by path.
 
-Parse policy: any ERROR or MISSING node makes the file a ``ParseFailure``.
+Parse policy: any ERROR or MISSING node makes the file a ``ParseFailure``, with one repair. Rust
+allows an attribute on a struct-pattern field (``Ev::Job { id, #[cfg(windows)] handle, .. }``) and
+the grammar does not, which used to fail the whole file. After a failed parse only, such attributes
+are blanked with spaces (same bytes, same lines), the file is parsed again, and each blanked
+attribute is reported (``parsegaps``). Anything else that fails still fails the file. See
+``_repair_field_attributes``.
 """
 
 from __future__ import annotations
@@ -61,11 +66,13 @@ from bisect import bisect_right
 from dataclasses import dataclass, field
 from typing import Any
 
+from riskrated.decisions import parsegaps
 from riskrated.decisions.coupling import classify
+from riskrated.decisions.fold import build as fold_build
+from riskrated.decisions.fold import constant_reason, facts_of
 from riskrated.decisions.ir import (
     And,
     Cond,
-    Condition,
     Decision,
     Expr,
     Not,
@@ -76,6 +83,8 @@ from riskrated.decisions.ir import (
     make_decision_id,
     normalize,
 )
+from riskrated.decisions.literals import bool_const
+from riskrated.decisions.reads import RustReader, tree_reads
 from riskrated.decisions.solver import DEFAULT_CONDITION_CAP, EvalModel
 from riskrated.errors import GrammarMissingError
 
@@ -106,6 +115,44 @@ _COMPARISON_OPS = frozenset({"==", "!=", "<", ">", "<=", ">="})
 _ASSERT_MACROS = frozenset({"assert", "debug_assert"})
 _ASSERT_EQ_MACROS = frozenset({"assert_eq", "assert_ne", "debug_assert_eq", "debug_assert_ne"})
 _PANIC_MACROS = frozenset({"panic", "unreachable", "todo", "unimplemented"})
+# Macros whose arguments are ordinary expressions (read by re-parsing the token tree); those that
+# read no variable; anything else is unknown to the coupling reader.
+_READ_MACROS = (
+    _ASSERT_MACROS
+    | _ASSERT_EQ_MACROS
+    | _PANIC_MACROS
+    | frozenset(
+        {
+            "dbg",
+            "vec",
+            "format",
+            "format_args",
+            "print",
+            "println",
+            "eprint",
+            "eprintln",
+            "write",
+            "writeln",
+        }
+    )
+)
+_NO_READ_MACROS = frozenset(
+    {
+        "cfg",
+        "line",
+        "column",
+        "file",
+        "module_path",
+        "stringify",
+        "concat",
+        "env",
+        "option_env",
+        "include_str",
+        "include_bytes",
+        "compile_error",
+    }
+)
+_INLINE_CAPTURE = re.compile(r"(?<!\{)\{[A-Za-z_]")
 _OPERAND_END = frozenset(
     {
         "identifier",
@@ -178,6 +225,9 @@ class _L:
     norm: str
     ident: str | None  # the name when the leaf is a bare identifier (a possible variable read)
     off: int  # original byte offset of the leaf
+    const: bool | None = None  # the condition's value when the operand is a boolean literal
+    reads: tuple[str, ...] | None = None  # variables the leaf reads (None: unreadable)
+    unread: str = ""  # why `reads` is None
 
 
 @dataclass(slots=True)
@@ -308,6 +358,170 @@ def _first_error(root: Any) -> Any:
     return found
 
 
+# --------------------------------------------------------------------------------------------
+# the one repair: an attribute on a struct-pattern field (grammar gap)
+# --------------------------------------------------------------------------------------------
+
+_TEXTUAL = frozenset(
+    {"line_comment", "block_comment", "string_literal", "raw_string_literal", "char_literal"}
+)
+_ATTR_OPEN = re.compile(rb"#[ \t\r\n]*\[")
+# What may follow the attribute: a field pattern (`name`, `ref mut name`, `name: pat`, `0: pat`).
+# Not `..`: rustc rejects an attribute there. Shapes that are not struct patterns (a struct
+# definition's field, an enum variant) also match here; the check on the repaired tree throws
+# those out.
+_FIELD_START = re.compile(
+    rb"(?:ref[ \t\r\n]+)?(?:mut[ \t\r\n]+)?[A-Za-z_][A-Za-z0-9_]*[ \t\r\n]*[:,}]"
+    rb"|[0-9]+[ \t\r\n]*:"
+)
+_MAX_REPAIR_ATTRIBUTES = 200  # a file with more than this is not a one-off gap: it fails as before
+_SPACE = b" \t\r\n"
+
+
+@dataclass(frozen=True, slots=True)
+class StrippedAttribute:
+    start: int  # byte offset of `#`
+    end: int  # byte offset after `]`
+    line: int
+    text: str
+
+
+def _textual_ranges(root: Any) -> list[tuple[int, int]]:
+    """Byte ranges of comments and literals in a (possibly broken) tree, sorted."""
+    out: list[tuple[int, int]] = []
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if node.type in _TEXTUAL:
+            out.append((node.start_byte, node.end_byte))
+            continue
+        stack.extend(node.children)
+    out.sort()
+    return out
+
+
+def _in_ranges(ranges: list[tuple[int, int]], pos: int) -> bool:
+    k = bisect_right(ranges, (pos, 1 << 62)) - 1
+    return k >= 0 and ranges[k][0] <= pos < ranges[k][1]
+
+
+def _attribute_end(data: bytes, open_at: int) -> int | None:
+    """Offset after the `]` that closes the `[` at `open_at`, skipping string literals."""
+    depth = 0
+    i = open_at
+    n = len(data)
+    while i < n:
+        ch = data[i]
+        if ch == 0x22:  # a string literal: `\"` does not end it
+            i += 1
+            while i < n and data[i] != 0x22:
+                i += 2 if data[i] == 0x5C else 1
+        elif ch == 0x5B:
+            depth += 1
+        elif ch == 0x5D:
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return None
+
+
+def _field_attribute_candidates(
+    data: bytes, line_starts: list[int], textual: list[tuple[int, int]]
+) -> list[StrippedAttribute]:
+    """Outer attributes `#[...]` written where a struct-pattern field could start: right after a
+    `,` or `{` (other attributes and comments in between are skipped) and right before a field
+    pattern. Text inside comments and literals is never a candidate."""
+    found: list[StrippedAttribute] = []
+    for m in _ATTR_OPEN.finditer(data):
+        if _in_ranges(textual, m.start()):
+            continue
+        end = _attribute_end(data, m.end() - 1)
+        if end is None:
+            continue
+        found.append(StrippedAttribute(m.start(), end, 0, ""))
+    spans = [(a.start, a.end) for a in found]
+    starts = {a.start for a in found}
+    ends = {a.end for a in found}
+    out: list[StrippedAttribute] = []
+    for a in found:
+        before = a.start
+        while before > 0:  # back over white space, comments, and attributes just before this one
+            p = before - 1
+            if data[p] in _SPACE:
+                before = p
+            elif _in_ranges(textual, p):
+                before = next(lo for lo, hi in textual if lo <= p < hi)
+            elif before in ends:
+                before = next(lo for lo, hi in spans if hi == before)
+            else:
+                break
+        if before == 0 or data[before - 1] not in b",{":
+            continue
+        after = a.end
+        while after < len(data):  # forward over white space, comments and attributes
+            if data[after] in _SPACE:
+                after += 1
+            elif _in_ranges(textual, after):
+                after = next(hi for lo, hi in textual if lo <= after < hi)
+            elif after in starts:
+                after = next(hi for lo, hi in spans if lo == after)
+            else:
+                break
+        if _FIELD_START.match(data, after) is None:
+            continue
+        line = bisect_right(line_starts, a.start)
+        raw = data[a.start : a.end].decode("utf-8", errors="replace")
+        out.append(StrippedAttribute(a.start, a.end, line, " ".join(raw.split())))
+    return out
+
+
+def _blank(data: bytes, attrs: list[StrippedAttribute]) -> bytes:
+    """`data` with each attribute replaced by spaces; line breaks stay, so every offset, line and
+    column outside the attributes is unchanged."""
+    out = bytearray(data)
+    for a in attrs:
+        for i in range(a.start, a.end):
+            if out[i] not in b"\r\n":
+                out[i] = 0x20
+    return bytes(out)
+
+
+def _only_in_struct_patterns(root: Any, attrs: list[StrippedAttribute]) -> list[StrippedAttribute]:
+    """The attributes whose blanked place is directly inside a `struct_pattern` of `root`."""
+    return [
+        a
+        for a in attrs
+        if (node := root.descendant_for_byte_range(a.start, a.end)) is not None
+        and node.type == "struct_pattern"
+    ]
+
+
+def _repair_field_attributes(
+    parser: Any, data: bytes, line_starts: list[int], failed_root: Any
+) -> tuple[bytes, Any, list[StrippedAttribute]] | None:
+    """The one repair, tried only on a file that failed to parse: blank every attribute that sits
+    on a struct-pattern field, parse again, and accept only if the file then has no error and each
+    blanked attribute lies directly inside a struct pattern. Two extra parses at most. None when
+    nothing qualifies or the file still fails (the caller reports the original error)."""
+    candidates = _field_attribute_candidates(data, line_starts, _textual_ranges(failed_root))
+    if not candidates or len(candidates) > _MAX_REPAIR_ATTRIBUTES:
+        return None
+    for _attempt in range(2):
+        blanked = _blank(data, candidates)
+        tree = parser.parse(blanked)
+        root = tree.root_node
+        if root.has_error or root.is_missing:
+            return None
+        kept = _only_in_struct_patterns(root, candidates)
+        if len(kept) == len(candidates):
+            return blanked, tree, candidates
+        if not kept:
+            return None
+        candidates = kept  # a look-alike that is valid code stays as written; parse once more
+    return None
+
+
 class _Extractor:
     def __init__(self, source: str, path: str, condition_cap: int) -> None:
         self.path = path
@@ -318,28 +532,35 @@ class _Extractor:
         parser = _parser()
         tree = parser.parse(data)
         root = tree.root_node
+        self.stripped: list[StrippedAttribute] = []
+        self.line_starts = [0]
+        for m in re.finditer(b"\n", data):
+            self.line_starts.append(m.end())
         if root.has_error or root.is_missing:
-            bad = _first_error(root)
-            line, col = bad.start_point
-            what = "missing token" if bad.is_missing else "syntax error"
-            raise ParseFailure(
-                f"{path}: {what} near line {line + 1}, column {col + 1} "
-                f"(tree-sitter-rust {grammar_version()}); the file was not analyzed"
-            )
+            repaired = _repair_field_attributes(parser, data, self.line_starts, root)
+            if repaired is None:
+                bad = _first_error(root)
+                line, col = bad.start_point
+                what = "missing token" if bad.is_missing else "syntax error"
+                raise ParseFailure(
+                    f"{path}: {what} near line {line + 1}, column {col + 1} "
+                    f"(tree-sitter-rust {grammar_version()}); the file was not analyzed"
+                )
+            data, tree, self.stripped = repaired
+            root = tree.root_node
         self.tree = tree  # keep the tree alive: nodes refer into it
         self.root = root
         parents, fields = _index(root)
         self.cx = _Cx(data, 0, parents, fields)
         self.main = self.cx
-        self.line_starts = [0]
-        for m in re.finditer(b"\n", data):
-            self.line_starts.append(m.end())
         self.all_raws: list[_Raw] = []
         self.fn_info: list[FunctionInfo] = []
         self.stack: list[str] = []
         self.closure_depth = 0
         self.cfg_test = 0
         self.test_fn = 0
+        self.keep: list[Any] = []
+        self.reader = RustReader(self._macro_roots)
         self.used_bit = False
         self.used_let = False
         self._idents: dict[int, dict[str, list[Any]]] = {}
@@ -399,8 +620,15 @@ class _Extractor:
 
     def _leaf(self, node: Any) -> _L:
         ident = self._text(node) if node.type == "identifier" else None
+        reads, unread = tree_reads(self.reader, node)
         return _L(
-            _collapse(self._text(node)), self._norm(node), ident, node.start_byte + self.cx.shift
+            _collapse(self._text(node)),
+            self._norm(node),
+            ident,
+            node.start_byte + self.cx.shift,
+            bool_const(node),
+            reads,
+            unread,
         )
 
     # ---------------------------------------------------------------- operator classification
@@ -829,6 +1057,38 @@ class _Extractor:
 
     # ---------------------------------------------------------------- macros
 
+    def _macro_roots(self, node: Any) -> list[Any] | None:
+        """Expression roots a macro invocation reads, re-parsed from its token tree; None when
+        the macro is not one whose arguments are known to be expressions (so its reads are
+        unknown), or a format string captures a variable inline (`{name}`)."""
+        name = self._macro_name(node)
+        tt = next((c for c in node.children if c.type == "token_tree"), None)
+        if tt is None:
+            return None
+        if name in _NO_READ_MACROS:
+            return []
+        args = self._split_args(tt)
+        if name == "matches":
+            groups = args[:1]
+            if len(args) >= 2:
+                kinds = [t.type for t in args[1]]
+                if "if" in kinds:
+                    groups.append(args[1][kinds.index("if") + 1 :])
+        elif name in _READ_MACROS:
+            groups = args
+            for group in args:
+                for tok in group:
+                    if tok.type == "string_literal" and _INLINE_CAPTURE.search(self._text(tok)):
+                        return None
+        else:
+            return None
+        parsed = [self._reparse(g) for g in groups if g]
+        if any(p is None for p in parsed):
+            return None
+        got = [p for p in parsed if p is not None]
+        self.keep.extend(got)  # the re-parsed trees must outlive the nodes read from them
+        return [node for node, _ in got]
+
     def _macro_name(self, node: Any) -> str:
         macro = node.child_by_field_name("macro")
         if macro is None:
@@ -1149,11 +1409,14 @@ class _Extractor:
         first_text: dict[str, str] = {}
         counts: dict[str, int] = {}
 
+        first_leaf: dict[str, _L] = {}
+
         def conv(tree: _T) -> Expr:
             if isinstance(tree, _L):
                 if tree.norm not in ids:
                     ids[tree.norm] = condition_label(len(ids))
                     first_text[tree.norm] = tree.text
+                    first_leaf[tree.norm] = tree
                 counts[tree.norm] = counts.get(tree.norm, 0) + 1
                 return Cond(ids[tree.norm])
             if isinstance(tree, _N):
@@ -1162,9 +1425,13 @@ class _Extractor:
             return And(kids) if isinstance(tree, _A) else Or(kids)
 
         expr = normalize(conv(raw.tree))
-        conditions = tuple(Condition(ids[n], first_text[n], n, counts[n]) for n in ids)
+        leaves = {n: facts_of(first_leaf[n], first_text[n], counts[n]) for n in ids}
+        built = fold_build(expr, ids, leaves, value_select=False)
+        expr, conditions = built.expression, built.conditions
         texts = {c.id: c.normalized for c in conditions}
         reason = raw.unanalyzable
+        if reason is None and built.constant is not None:
+            reason = constant_reason(built, leaves)
         if reason is None and len(conditions) > self.cap:
             reason = f"{len(conditions)} conditions exceed the configured cap of {self.cap}"
         notes: list[str] = []
@@ -1173,6 +1440,7 @@ class _Extractor:
         if raw.let:
             notes.append(_LET_NOTE)
         notes.extend(raw.notes)
+        notes.extend(built.notes)
         return Decision(
             id=make_decision_id(self.path, raw.scope, ordinal, raw.kind),
             language=LANGUAGE,
@@ -1187,9 +1455,10 @@ class _Extractor:
             coupling_class=classify(conditions).coupling_class,
             analyzable=reason is None,
             unanalyzable_reason=reason,
-            source_hash=expression_hash(expr, texts),
+            source_hash=expression_hash(expr, texts, built.folded),
             merged_from=tuple(raw.merged_from),
             semantic_notes=tuple(notes),
+            folded=built.folded,
         )
 
 
@@ -1202,7 +1471,11 @@ def extract(
     node; expression nesting beyond the guard; interpreter recursion exhausted) and
     `GrammarMissingError` when the ``rust`` extra is not installed."""
     try:
-        return _Extractor(source, path, condition_cap).run()
+        extractor = _Extractor(source, path, condition_cap)
+        found = extractor.run()
+        for attr in extractor.stripped:
+            parsegaps.report(parsegaps.ParserGap(path, attr.line, attr.text))
+        return found
     except RecursionError as exc:
         raise ParseFailure(
             f"{path}: nesting too deep to analyze (RecursionError); the file was not scanned"

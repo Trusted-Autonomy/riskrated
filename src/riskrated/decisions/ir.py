@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 HASH_SCHEMA_TAG = "rr-expr-v1"
@@ -27,7 +27,16 @@ COUPLING_UNCOUPLED = "uncoupled"
 COUPLING_IDENTICAL = "identical-condition-repeat"
 COUPLING_SHARED = "shared-variable"
 COUPLING_VALUE = "value-coupled"
-COUPLING_CLASSES = (COUPLING_UNCOUPLED, COUPLING_IDENTICAL, COUPLING_SHARED, COUPLING_VALUE)
+# Some condition's text could not be read by the language's own reader, so independence is not
+# established. Ranked above every other class: it says the analysis is incomplete.
+COUPLING_UNKNOWN = "unknown"
+COUPLING_CLASSES = (
+    COUPLING_UNCOUPLED,
+    COUPLING_IDENTICAL,
+    COUPLING_SHARED,
+    COUPLING_VALUE,
+    COUPLING_UNKNOWN,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,12 +144,13 @@ def canonical(expr: Expr, texts: Mapping[str, str]) -> object:
     return [op, [canonical(child, texts) for child in expr.children]]
 
 
-def expression_hash(expr: Expr, texts: Mapping[str, str]) -> str:
-    payload = json.dumps(
-        [HASH_SCHEMA_TAG, canonical(normalize(expr), texts)],
-        separators=(",", ":"),
-        ensure_ascii=True,
-    )
+def expression_hash(expr: Expr, texts: Mapping[str, str], folded: Sequence[str] = ()) -> str:
+    """SHA-256 over the canonical expression. Literal operands folded out of it (`folded`) are
+    appended, so editing one still changes the hash; with none the payload is unchanged."""
+    parts: list[object] = [HASH_SCHEMA_TAG, canonical(normalize(expr), texts)]
+    if folded:
+        parts.append(["folded", list(folded)])
+    payload = json.dumps(parts, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(payload.encode("ascii")).hexdigest()
 
 
@@ -199,10 +209,18 @@ class Span:
 
 @dataclass(frozen=True, slots=True)
 class Condition:
+    """One atomic condition. `reads` are the variable names the language's own reader found in
+    it (roots of attribute chains, never callees, literals or names a closure binds itself);
+    None means the analyzer supplied none and coupling reads `normalized` as Python text.
+    A non-empty `unread` says why the reader could not read the condition at all (coupling is
+    then `unknown`, never assumed independent)."""
+
     id: str
     text: str
     normalized: str
     occurrences: int = 1
+    reads: tuple[str, ...] | None = None
+    unread: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,6 +245,9 @@ class Decision:
     value_select: bool = False
     merged_from: tuple[Span, ...] = field(default=())
     semantic_notes: tuple[str, ...] = ()
+    # Literal operands removed from the expression (`"<normalized text> = true"`), in source order.
+    # They are part of the hash, so editing one is drift. Empty when nothing was folded.
+    folded: tuple[str, ...] = ()
 
     @property
     def condition_ids(self) -> list[str]:
