@@ -39,6 +39,7 @@ from riskrated.decisions.ir import (
     Condition,
     Expr,
     Not,
+    OperandTest,
     Or,
     condition_label,
     leaf_occurrences,
@@ -61,16 +62,19 @@ class LeafFacts:
     const: bool | None = None
     reads: tuple[str, ...] | None = None
     unread: str = ""
+    test: OperandTest | None = None
 
 
 def facts_of(leaf: object, text: str, count: int) -> LeafFacts:
-    """`LeafFacts` from an analyzer's raw leaf (its `const`, `reads` and `unread` attributes)."""
+    """`LeafFacts` from an analyzer's raw leaf (its `const`, `reads`, `unread` and `test`
+    attributes)."""
     return LeafFacts(
         text,
         count,
         getattr(leaf, "const", None),
         getattr(leaf, "reads", None),
         getattr(leaf, "unread", ""),
+        getattr(leaf, "test", None),
     )
 
 
@@ -152,7 +156,7 @@ def build(
     `leaves` has the facts per normalized text; `expr` is already normalized."""
     by_id = {ids[n]: n for n in leaves}
     all_conditions = tuple(
-        Condition(ids[n], f.text, n, f.count, f.reads, f.unread) for n, f in leaves.items()
+        Condition(ids[n], f.text, n, f.count, f.reads, f.unread, f.test) for n, f in leaves.items()
     )
     consts = {ids[n]: f.const for n, f in leaves.items() if f.const is not None}
     if not consts:
@@ -181,6 +185,7 @@ def build(
             occurrences[ids[n]],
             leaves[n].reads,
             leaves[n].unread,
+            leaves[n].test,
         )
         for n in survivors
     )

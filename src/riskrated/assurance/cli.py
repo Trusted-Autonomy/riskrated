@@ -26,6 +26,7 @@ from pathlib import Path
 from ..ci import detect_ci, git_info
 from ..config import Config, load_config
 from ..errors import ConfigError, RiskratedError
+from ..pipeline.cipolicy import baseline_changes as ci_policy_changes
 from ..provisional import load_register_noticed
 from ..register import load_register
 from ..resolvers import build_resolvers
@@ -37,6 +38,7 @@ from ..runrecord import (
     write_record,
 )
 from .baseline import (
+    CI_COMPONENT,
     BaselineFile,
     build_records_for,
     check_baseline,
@@ -340,14 +342,22 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
     if args.baseline_command == "diff":
         base, label = _load_base(args, config)
         changes = diff_components(base.components, live)
+        if args.base_ref:
+            changes += ci_policy_changes(config.config_path, args.base_ref)[0]
         print(f"rr baseline diff: base {label} -> live head")
         print(render_changes(changes))
         return EXIT_OK
     existing = _head_baseline(config)
     records = list(existing.records) if existing else []
+    record_live = live
     if args.base or args.base_ref:
         base, label = _load_base(args, config)
         changes = diff_components(base.components, live)
+        if args.base_ref:
+            ci_changes, ci_live = ci_policy_changes(config.config_path, args.base_ref)
+            if ci_changes:
+                changes += ci_changes
+                record_live = {**live, CI_COMPONENT: ci_live}
         if any(c.direction == "loosening" for c in changes):
             if not (args.approver and args.reason):
                 print(render_changes(changes), file=sys.stderr)
@@ -361,7 +371,7 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
             except ValueError as exc:
                 raise ConfigError(f"--date {on!r} is not an ISO date") from exc
             records = build_records_for(
-                changes, live, records, args.approver, args.reason, on,
+                changes, record_live, records, args.approver, args.reason, on,
                 base_records=base.records,
             )
         print(render_changes(changes))

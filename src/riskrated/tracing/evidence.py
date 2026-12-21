@@ -102,6 +102,42 @@ def process_binding(payload: Mapping[str, Any]) -> str:
     return canonical_digest(body)
 
 
+RECORD_BOUND = ("settings", "flake", "targets")
+
+
+def bind_record_parts(record: dict[str, Any]) -> None:
+    """Put a digest of the record's `settings`, `flake` and `targets` into its `binding`, so an
+    edit of either (`require_req_tag = false`, an emptied `flake`) no longer matches."""
+    for part in RECORD_BOUND:
+        record["binding"][f"{part}_sha256"] = canonical_digest(record[part])
+
+
+def record_binding_check(record: Mapping[str, Any]) -> tuple[list[str], list[str]]:
+    """(problems, notes). A part whose digest differs from the binding is a problem. A record
+    written before the digests existed (0.1.0a3) has none: it is accepted with a note, because
+    its `settings`, `flake` and `targets` cannot be checked."""
+    bound = record.get("binding")
+    problems: list[str] = []
+    missing: list[str] = []
+    if not isinstance(bound, Mapping):
+        return ["the run record has no binding"], []
+    for part in RECORD_BOUND:
+        digest = bound.get(f"{part}_sha256")
+        if digest is None:
+            missing.append(part)
+        elif part not in record or canonical_digest(record[part]) != digest:
+            problems.append(
+                f"the run record's `{part}` does not match its binding (edited after the run)"
+            )
+    notes = []
+    if missing:
+        notes.append(
+            f"legacy-record: the run record predates the bindings for {', '.join(missing)}; "
+            "they cannot be verified (re-run `rr trace run`)"
+        )
+    return problems, notes
+
+
 def git_sha(project_root: Path) -> str | None:
     try:
         done = subprocess.run(

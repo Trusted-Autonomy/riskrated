@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
+from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from .model import CiReport, Finding
@@ -52,6 +54,15 @@ def _esc(text: str) -> str:
     return _esc_lines(text).translate(_MD_TABLE)
 
 
+_XML_ILLEGAL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _xml(text: str) -> str:
+    """Text for JUnit: the C0 control characters XML 1.0 cannot carry are dropped (JSON and SARIF
+    keep the text as it is)."""
+    return _XML_ILLEGAL.sub("", text)
+
+
 def render_markdown(r: CiReport) -> str:
     title = {"pr": "pull request", "gate": "publish gate"}[r.mode]
     lines = [MARKER, f"## riskrated {title}: {r.verdict}", ""]
@@ -72,17 +83,17 @@ def render_markdown(r: CiReport) -> str:
     for s in r.steps:
         state = "tool error" if s.errored else ("findings" if any(
             not f.accepted for f in s.findings) else "ok")
-        lines.append(f"| {s.name} | {state} | {len(s.findings)} | {s.seconds} |")
+        lines.append(f"| {_esc(s.name)} | {state} | {len(s.findings)} | {s.seconds} |")
     for s in r.steps:
         for n in s.notes:
             if n.startswith("tool error"):
-                lines += ["", f"**{s.name}**: {_esc(n)}"]
+                lines += ["", f"**{_esc(s.name)}**: {_esc(n)}"]
     blocking = r.blocking
     if blocking:
         lines += ["", f"### Blocking ({len(blocking)})", ""]
         for f in blocking[:_MAX_LISTED]:
             where = f" {_loc(f)}" if f.file else ""
-            lines.append(f"- **{f.gate}**{where}: {_esc(f.message)}")
+            lines.append(f"- **{_esc(f.gate)}**{where}: {_esc(f.message)}")
             lines += [f"  - {_esc(d)}" for d in f.detail]
         if len(blocking) > _MAX_LISTED:
             lines.append(f"- ... and {len(blocking) - _MAX_LISTED} more in `ci-result.json`")
@@ -91,7 +102,7 @@ def render_markdown(r: CiReport) -> str:
         lines += ["", "<details>", f"<summary>Not blocking ({len(rest)})</summary>", ""]
         for f in rest[:_MAX_LISTED]:
             tag = "accepted" if f.accepted else "existing, not touched by this change"
-            lines.append(f"- {f.gate} ({tag}): {_esc(f.message)}")
+            lines.append(f"- {_esc(f.gate)} ({tag}): {_esc(f.message)}")
             lines += [f"  - {_esc(d)}" for d in f.detail]
         if len(rest) > _MAX_LISTED:
             lines.append(f"- ... and {len(rest) - _MAX_LISTED} more in `ci-result.json`")
@@ -104,23 +115,24 @@ def render_junit(r: CiReport) -> str:
     root = ET.Element("testsuites", name="riskrated")
     for s in r.steps:
         suite = ET.SubElement(
-            root, "testsuite", name=f"riskrated.{s.name}", time=str(s.seconds),
+            root, "testsuite", name=_xml(f"riskrated.{s.name}"), time=str(s.seconds),
             tests=str(max(len(s.findings), 1)),
             failures=str(sum(1 for f in s.findings if f.blocking)),
             errors=str(1 if s.errored else 0),
         )
+        classname = _xml(f"riskrated.{s.name}")
         if s.errored:
-            case = ET.SubElement(suite, "testcase", classname=f"riskrated.{s.name}", name="step")
-            note = next((n for n in s.notes if n.startswith("tool error")), "tool error")
+            case = ET.SubElement(suite, "testcase", classname=classname, name="step")
+            note = _xml(next((n for n in s.notes if n.startswith("tool error")), "tool error"))
             ET.SubElement(case, "error", message=note).text = note
             continue
         if not s.findings:
-            ET.SubElement(suite, "testcase", classname=f"riskrated.{s.name}", name="no findings")
+            ET.SubElement(suite, "testcase", classname=classname, name="no findings")
         for f in s.findings:
-            case = ET.SubElement(suite, "testcase", classname=f"riskrated.{f.gate}",
-                                 name=f.message[:200])
+            case = ET.SubElement(suite, "testcase", classname=_xml(f"riskrated.{f.gate}"),
+                                 name=_xml(f.message[:200]))
             if f.blocking:
-                ET.SubElement(case, "failure", message=f.message[:200]).text = (
+                ET.SubElement(case, "failure", message=_xml(f.message[:200])).text = _xml(
                     f"{f.key}\n{f.file or ''}{':' + str(f.line) if f.line else ''}"
                 )
             elif f.accepted:
@@ -138,8 +150,8 @@ def render_sarif(r: CiReport, fallback_file: str) -> str:
             "level": f.level,
             "message": {"text": f.message},
             "locations": [{"physicalLocation": {
-                "artifactLocation": {"uri": f.file or fallback_file},
-                "region": {"startLine": f.line or 1},
+                "artifactLocation": {"uri": quote(f.file or fallback_file, safe="/")},
+                "region": {"startLine": max(f.line or 1, 1)},
             }}],
             "partialFingerprints": {"riskratedKey/v1": f.fingerprint},
             "properties": {"step": f.step, "row": f.row, "accepted": f.accepted,

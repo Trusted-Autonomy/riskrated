@@ -68,15 +68,6 @@ def keys_from_raw(raw: Mapping[str, Any], fallback: GateKeys) -> GateKeys:
     )
 
 
-def parse_base_keys(text: str, fallback: GateKeys) -> GateKeys | None:
-    """None when the base file is not valid TOML (the caller then keeps the head values)."""
-    try:
-        raw = tomllib.loads(text)
-    except tomllib.TOMLDecodeError:
-        return None
-    return keys_from_raw(raw, fallback)
-
-
 def stricter(base: GateKeys, head: GateKeys) -> tuple[GateKeys, list[Loosened]]:
     """The effective keys (the stricter of each) and what the head loosened against the base."""
     loosened: list[Loosened] = []

@@ -22,6 +22,7 @@ or a construct whose arguments the grammar does not parse (a Rust user macro).
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
@@ -506,8 +507,11 @@ class JavaReader(Reader):
 class KotlinReader(Reader):
     names = frozenset({"identifier", "this"})
     literals = frozenset({"null", "true", "false"})
-    skip = frozenset({"string_content", "type_arguments", "type_projection", "type_modifiers"})
-    skip_suffix = ("_type", "_literal")
+    skip = frozenset({"type_arguments", "type_projection", "type_modifiers"})
+    # Not `_literal`: that would swallow `lambda_literal` (its handler below) and a string
+    # literal with `${...}` interpolations. Literals without identifier children read nothing.
+    skip_suffix = ("_type",)
+    _TEMPLATE = re.compile(r"\$([A-Za-z_]\w*)")
 
     def __init__(self) -> None:
         super().__init__()
@@ -517,8 +521,24 @@ class KotlinReader(Reader):
                 "call_expression": self._call,
                 "lambda_literal": self._lambda,
                 "value_argument": self._argument,
+                "string_literal": self._string,
             }
         )
+
+    def _string(self, node: Any, bound: frozenset[str], out: set[str], push: Push) -> None:
+        # The grammar gives `"$name"` as the text `$` followed by the text `name`, so the names
+        # are read from each run of text; `${expr}` is an ordinary subtree. An escape (`\$`)
+        # ends a run, so `"\$a"` reads nothing.
+        run = ""
+        for child in node.children:
+            if child.type == "string_content":
+                run += _text(child)
+                continue
+            out.update(n for n in self._TEMPLATE.findall(run) if n not in bound)
+            run = ""
+            if child.type not in ("escape_sequence", '"', '"""'):
+                push((child, bound))
+        out.update(n for n in self._TEMPLATE.findall(run) if n not in bound)
 
     def _navigation(self, node: Any, bound: frozenset[str], out: set[str], push: Push) -> None:
         # `a?.b.c`: only the first child is read; the identifiers after `.` / `?.` name members

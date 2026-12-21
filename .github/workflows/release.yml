@@ -110,7 +110,9 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           python3 scripts/release_notes.py "$version" > notes.md
           flags=""
-          if echo "$version" | grep -Eq '(a|b|rc)[0-9]+$'; then flags="--prerelease"; fi
+          # PEP 440: a, b, rc and dev releases are pre-releases; `.postN` and a `+local` label are not
+          public="${version%%+*}"
+          if echo "$public" | grep -Eq '([0-9](a|b|rc)[0-9]*|[.-]?dev[0-9]*)([.-]?(post|dev)[0-9]*)*$'; then flags="--prerelease"; fi
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release edit "$GITHUB_REF_NAME" --title "riskrated $version" --notes-file notes.md $flags
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber

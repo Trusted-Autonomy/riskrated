@@ -53,3 +53,20 @@ def test_collapsing_stacked_stars_keeps_the_meaning(
     path: str, pattern: str, expected: bool
 ) -> None:
     assert pathglob.matches(path, pattern) is expected
+
+
+@pytest.mark.parametrize("pattern", ["src/[z-a].py", "[^]\\ [^a]"])
+def test_a_malformed_pattern_is_a_config_error_in_both_entry_points(pattern: str) -> None:
+    from riskrated.errors import ConfigError
+
+    reason = pathglob.validate(pattern)
+    assert reason  # configuration validation rejects it ...
+    with pytest.raises(ConfigError, match="invalid glob pattern") as caught:
+        pathglob.matches("src/a.py", pattern)  # ... and a direct call says the same, not re.error
+    assert reason in str(caught.value)
+    with pytest.raises(ConfigError):
+        pathglob.matches_any("src/a.py", (pattern,))
+
+
+def test_a_pattern_that_compiles_has_no_validation_problem() -> None:
+    assert pathglob.validate("src/[a-z]*.py") is None

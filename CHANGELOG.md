@@ -6,6 +6,27 @@ One section per release, newest first. The section for a version is the text of 
 Every release so far is an alpha. **Reviewed by AI only; no human practitioner has reviewed it.** It reports evidence
 against checks you state; it is not a compliance or certification tool.
 
+## 0.1.0a4 (2026-12-22)
+
+Changes since 0.1.0a3. **A pull request could loosen the gate through its own config change and still pass `rr ci pr`; this release closes that (first Fixed item). If you use `rr ci pr`, upgrade.**
+
+### Changed (regenerate your lock once: `rr scan --update`)
+- TypeScript and JavaScript decisions now get `value-coupled` with JavaScript's own comparison rules (`===`, `==`, `<`, `typeof`, `null` and `undefined`, truthiness), as Python and Rust already had. Before, only conditions that happened to read as Python (`x > 5 && x < 3`) were checked, and with Python's meaning of `==` and `in`; `===`, `typeof`, `?.` and `null` made a decision `shared-variable`. A vector no JavaScript value can produce (`n >= 1 && n !== 0` with `n !== 0` false) is no longer required of the tests. Rules, assumptions and what is not modelled: docs/how-it-scans.md, section 4.
+- A decision on one operand with more than 8 conditions is now classed `value-coupled` when any pair of them contradicts (TypeScript and JavaScript only), so the class always agrees with the vectors dropped.
+
+### Fixed
+- A pull request could loosen the gate through its own config change and pass `rr ci pr`: drop a step from `[ci] steps` (or select only `gates`), remove `[ci.scan]`, `[authz]` or an `extra_steps` entry, set `run_suites = false`, exclude a file from the scan, or delete `riskrated.baseline.json`. `rr ci pr` now takes the stricter of the base and the head for those settings, still runs a step the head dropped, and blocks the removal with `ci-config-loosened` unless a change record from `rr baseline update --base-ref BASE --approver NAME --reason TEXT` approves it. Deleting a baseline file that the base had always blocks. A pull request that changes a file that configures the gate (config, baseline, ratchet, lock, dispositions, CI definitions) no longer has any finding demoted to "not touched". What a pull request may change: docs/ci/rr-ci.md.
+- Kotlin: a variable read inside a lambda body or a string template (`xs.any { it > a } && a > 3`, `"$a"`) was not seen, so decisions that share it were labelled `uncoupled`. They are now `shared-variable`. Regenerate the lock if you have Kotlin decisions (`rr scan --update`).
+- The Markdown summary escapes a step name and gate taken from the config. JUnit output drops control characters that XML cannot carry, so a test name with one no longer makes `junit.xml` unparseable. SARIF percent-encodes file paths and never writes a line number below 1.
+- `rr trace` run records now bind their `settings`, `flake` and `targets` with digests, so editing `require_req_tag` or the flake data in `run-record.json` is reported instead of changing the verdict. A record from 0.1.0a3 has no such digests: it is still accepted, with a printed, non-blocking `legacy-record` note; re-run `rr trace run` to clear it.
+- `[tracing] copy_git = true` refuses a `.git` that points at another repository (a linked worktree or submodule `.git` file, `core.worktree`, `objects/info/alternates`) instead of copying a sandbox whose git commands act on the original.
+- A glob with a malformed character class (`[z-a]`) given directly to `pathglob.matches` raised a bare `re.error`; it is now the same config error that configuration validation reports.
+- Release automation: a date-less `## VERSION` heading no longer loses its first note line, a `## ` line inside a fenced code block no longer ends the notes, and the workflow marks `dev` releases (and `a1.dev2`) as pre-releases but not `.postN` or a `+local` version.
+
+### Known limits (documented, not changed)
+- A stateful call repeated in one decision (`r.Next() == 1 && r.Next() == 2`) reads as two equal calls, so the vector that makes both true is dropped from the required set (docs/how-it-scans.md, section 7).
+- GitHub autolinks (a bare URL or `#123`) in repository text still render as links in the Markdown summary (docs/ci/rr-ci.md).
+
 ## 0.1.0a3 (2026-12-22)
 
 Changes since 0.1.0a2.

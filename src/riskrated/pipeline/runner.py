@@ -7,6 +7,7 @@ answer. A step that exits 2 (tool or configuration error) is never turned into a
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -17,13 +18,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .. import __version__
+from ..assurance import baseline as assurance_baseline
 from ..assurance.ratchet import finding_key  # noqa: F401  (documents the key format used below)
 from ..ci import git_info
 from ..config import MIN_SCORE_CAP_ENV, Config
+from ..decisions.lockfile import LOCK_FILENAME
+from ..decisions.reviews import REVIEWS_DIRNAME
 from ..errors import ConfigError
 from ..failed_tests import FAILING_MARKER, RUN_LINE_PREFIX, RUN_MORE, RUN_UNKNOWN_PREFIX
 from ..register import Register, Row
-from . import baseconfig
+from . import baseconfig, cipolicy
 from .model import CiReport, Finding, StepResult
 from .settings import STEP_NAMES, CiSettings
 
@@ -67,9 +71,14 @@ def plan_steps(
     *,
     run_suites: bool,
     only: tuple[str, ...] = (),
+    policy: PrPolicy | None = None,
 ) -> list[Step]:
     """The steps to run, in order. `run` first and `drift` after the gates: the scope log the drift
-    check writes lives in the output directory so it cannot make the run record stale."""
+    check writes lives in the output directory so it cannot make the run record stale.
+
+    With a pull-request `policy`, a step the base ref runs is planned even when the head's `[ci]`
+    table dropped it, unless a change record approves dropping it."""
+    required = policy if policy is not None and not only else None
     cfg = str(config.config_path)
     tables = _tables(config)
     gates = Step("gates", ("check", "all", "--config", cfg, "--ci"), "gates")
@@ -98,7 +107,9 @@ def plan_steps(
             argv += ["--dispositions", str(config.resolve(d.dispositions))]
         available["drift"] = Step("drift", tuple(argv))
     baseline_file = config.resolve(config.assurance.baseline_path)
-    if mode == "pr" and base and baseline_file.is_file():
+    if mode == "pr" and base and (
+        baseline_file.is_file() or (required is not None and required.baseline_required)
+    ):
         available["baseline"] = Step(
             "baseline", ("check", "baseline", "--base-ref", base, "--config", cfg)
         )
@@ -106,8 +117,16 @@ def plan_steps(
         available["vv"] = Step("vv", ("check", "vv", "--config", cfg))
 
     wanted = list(only or settings.steps or [n for n in STEP_NAMES if n in available])
+    forced_extra: tuple[tuple[str, ...], ...] = ()
+    force_run = False
+    if required is not None:
+        wanted += [n for n in required.required_steps if n in available and n not in wanted]
+        if "baseline" in available and "baseline" not in wanted and required.baseline_required:
+            wanted.append("baseline")
+        forced_extra = tuple(w for w in required.required_extra if w not in settings.extra_steps)
+        force_run = required.force_run
     steps: list[Step] = []
-    if run_suites and settings.run_suites:
+    if run_suites and (settings.run_suites or force_run):
         steps.append(Step("run", ("run", "--config", cfg, "--ci"), "run"))
     for name in wanted:
         if name not in available:
@@ -122,7 +141,7 @@ def plan_steps(
                 f"{needs.get(name, 'more setup')}"
             )
         steps.append(available[name])
-    steps += [Step(" ".join(w[:2]), w) for w in settings.extra_steps]
+    steps += [Step(" ".join(w[:2]), w) for w in (*settings.extra_steps, *forced_extra)]
     return steps
 
 
@@ -166,6 +185,10 @@ class Diff:
     files: frozenset[str]
     # file -> changed line ranges on the new side (only recorded for files asked for)
     ranges: Mapping[str, tuple[tuple[int, int], ...]]
+    # every changed file of the repository, relative to its top level (CI files may live above
+    # the project root), and the project root's own prefix inside that tree ("" or "sub/dir/")
+    repo_files: frozenset[str] = frozenset()
+    prefix: str = ""
 
 
 def diff_against(root: Path, base: str, hunk_files: tuple[str, ...] = ()) -> Diff:
@@ -184,7 +207,10 @@ def diff_against(root: Path, base: str, hunk_files: tuple[str, ...] = ()) -> Dif
             start, count = int(m.group(1)), int(m.group(2) or 1)
             spans.append((start, start + max(count, 1) - 1))
         ranges[f] = tuple(spans)
-    return Diff(files, ranges)
+    _, top = _git(root, "-c", "diff.relative=false", "diff", "--name-only", f"{base}...HEAD")
+    _, prefix = _git(root, "rev-parse", "--show-prefix")
+    return Diff(files, ranges, frozenset(x.strip() for x in top.splitlines() if x.strip()),
+                prefix.strip())
 
 
 # ---------------------------------------------------------------------------------- parsing
@@ -290,8 +316,14 @@ def classify(
     mode: str,
     fail_on: str,
     diff: Diff | None,
+    gate_control_changed: bool = False,
 ) -> None:
-    """Set row, file, line, touched and blocking on each finding, in place."""
+    """Set row, file, line, touched and blocking on each finding, in place.
+
+    A finding is never reported as "not touched by this change" when the change edits the gate's
+    own configuration (`gate_control_changed`), or when it comes from the baseline comparison or
+    reports a changed scope: those findings are caused by the pull request itself, whatever
+    path their message names."""
     rows = {r.id: r for r in register.rows}
     ordered = sorted(register.rows, key=lambda r: r.line)
     spans: dict[str, tuple[int, int]] = {}
@@ -320,8 +352,61 @@ def classify(
             if tokens and (touched is not True):
                 hit = any(t in diff.files for t, _ in tokens)
                 touched = True if hit else (touched if touched is not None else False)
+            if touched is False and (gate_control_changed or _caused_by_policy_change(f)):
+                touched = True
             f.touched = touched
         f.blocking = _is_blocking(f, mode, fail_on)
+
+
+_POLICY_KIND = re.compile(r"^\[(config-changed|removed-decision|loosening)\]")
+
+
+def _caused_by_policy_change(f: Finding) -> bool:
+    return (f.step in ("baseline", "config") or f.gate == "ci-config-loosened"
+            or bool(_POLICY_KIND.match(f.message)) or "[loosening]" in f.message)
+
+
+# Files that decide what the gate requires, besides the project's own `riskrated.toml`, baseline,
+# ratchet, decision lock and dispositions (named by the config).
+_CI_DIRS = (".github/", ".circleci/", ".buildkite/", ".gitlab/")
+_CI_FILES = frozenset({
+    ".gitlab-ci.yml", "Jenkinsfile", "azure-pipelines.yml", "bitbucket-pipelines.yml",
+    "buildspec.yml", ".travis.yml", "cloudbuild.yaml", "cloudbuild.yml",
+})
+
+
+def gate_control_files(config: Config, settings: CiSettings) -> frozenset[str]:
+    """Project-relative paths of the files that configure the gate. The register is not one of
+    them: a row edit is already judged row by row (a finding is touched when its row's lines in
+    the register changed), and a removed or downgraded row is a baseline finding."""
+    paths = [config.assurance.baseline_path, config.assurance.ratchet_path,
+             config.assurance.lock_path, LOCK_FILENAME]
+    if config.assurance.requirements_path:
+        paths.append(config.assurance.requirements_path)
+    if settings.drift is not None:
+        d = settings.drift
+        paths += [f"{d.root}/{LOCK_FILENAME}", *(x for x in (d.register, d.dispositions) if x)]
+    out = {posixpath.normpath(p) for p in paths}
+    try:
+        out.add(config.config_path.resolve().relative_to(config.root).as_posix())
+    except ValueError:
+        out.add(config.config_path.name)
+    return frozenset(out)
+
+
+def gate_control_changed(diff: Diff, config: Config, settings: CiSettings) -> list[str]:
+    """The changed files that configure the gate: its config, baseline, lock (and review
+    records), ratchet, dispositions, requirements file, and the repository's CI files."""
+    control = gate_control_files(config, settings)
+    hits = {
+        f for f in diff.files
+        if f in control or f.startswith(f"{REVIEWS_DIRNAME}/") or f.endswith(f"/{LOCK_FILENAME}")
+    }
+    for f in diff.repo_files:
+        for rel in {f, f.removeprefix(diff.prefix)}:
+            if rel.startswith(_CI_DIRS) or rel in _CI_FILES:
+                hits.add(f)
+    return sorted(hits)
 
 
 def _is_blocking(f: Finding, mode: str, fail_on: str) -> bool:
@@ -399,22 +484,83 @@ class PrPolicy:
     keys: baseconfig.GateKeys
     loosened: tuple[baseconfig.Loosened, ...] = ()
     note: str = ""
+    # What the head drops or narrows against the base's `[ci]` table and check sections. When a
+    # change record approves it (`ci_approved`) nothing is reported or forced.
+    ci_loosened: tuple[baseconfig.Loosened, ...] = ()
+    ci_approved: bool = False
+    required_steps: tuple[str, ...] = ()
+    required_extra: tuple[tuple[str, ...], ...] = ()
+    force_run: bool = False
+    baseline_required: bool = False  # the base ref has a baseline file: the head must keep it
+
+
+def _ci_approved(
+    config: Config, base: str, base_baseline: str, head_value: dict[str, object]
+) -> bool:
+    """Does the head baseline carry a change record, new in this change, that approves the head's
+    pull-request policy? The same records `rr check baseline` reads."""
+    head_file = config.resolve(config.assurance.baseline_path)
+    if not head_file.is_file():
+        return False
+    try:
+        head = assurance_baseline.read_baseline(head_file)
+        records, _ = assurance_baseline.validate_records(head.records)
+        code, text = _git(config.root, "show", f"{base}:./{base_baseline}")
+        base_records = (
+            assurance_baseline.parse_baseline(Path(base_baseline), text.encode()).records
+            if code == 0
+            else ()
+        )
+    except ConfigError:
+        return False
+    wanted = cipolicy.sha256_of_value(head_value)
+    return any(
+        r.component == assurance_baseline.CI_COMPONENT and r.to_sha256 == wanted
+        for r in assurance_baseline.new_records(base_records, records)
+    )
 
 
 def pr_policy(config: Config, settings: CiSettings, base: str) -> PrPolicy:
     """The stricter of the base ref's and the head's `[mode] stage`, `[gate] min_score` and
-    `[ci.pr] fail_on`. The base config is `git show BASE:<config file>`; a base without one (an
-    adoption pull request) or with invalid TOML leaves the head values in force."""
+    `[ci.pr] fail_on`, and the base ref's `[ci]` steps and check sections that the head dropped.
+    The base config is `git show BASE:<config file>`; a base without one (an adoption pull
+    request) or with invalid TOML leaves the head values in force."""
     head = baseconfig.GateKeys(config.assurance.stage, config.min_score, settings.pr_fail_on)
     name = config.config_path.name
     code, text = _git(config.config_dir, "show", f"{base}:./{name}")
     if code != 0:
         return PrPolicy(head, note=f"base ref {base} has no {name}: head config used")
-    parsed = baseconfig.parse_base_keys(text, head)
-    if parsed is None:
+    try:
+        raw = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
         return PrPolicy(head, note=f"{name} at {base} is not valid TOML: head config used")
-    keys, loosened = baseconfig.stricter(parsed, head)
-    return PrPolicy(keys, tuple(loosened))
+    keys, loosened = baseconfig.stricter(baseconfig.keys_from_raw(raw, head), head)
+    try:
+        base_value = cipolicy.policy_value(raw)
+    except ConfigError as exc:
+        return PrPolicy(keys, tuple(loosened),
+                        note=f"{name} at {base} has an invalid [ci] table ({exc}): head used")
+    head_value = cipolicy.policy_value(cipolicy.head_raw(config.config_path))
+    baseline_required = _git(
+        config.root, "cat-file", "-e", f"{base}:./{base_value['baseline_path']}"
+    )[0] == 0
+    items = cipolicy.loosened(base_value, head_value)
+    if not items:
+        return PrPolicy(keys, tuple(loosened), baseline_required=baseline_required)
+    if _ci_approved(config, base, str(base_value["baseline_path"]), head_value):
+        return PrPolicy(
+            keys, tuple(loosened), ci_loosened=tuple(items), ci_approved=True,
+            baseline_required=baseline_required,
+            note="the pull-request policy was loosened with an approved change record "
+                 "(component ci)",
+        )
+    return PrPolicy(
+        keys, tuple(loosened), ci_loosened=tuple(items),
+        required_steps=cipolicy.removed_steps(base_value, head_value),
+        required_extra=cipolicy.removed_extra(base_value, head_value),
+        force_run=bool(base_value["run_suites"]) and not head_value["run_suites"],
+        baseline_required=baseline_required,
+    )
 
 
 def execute(
@@ -451,9 +597,11 @@ def execute(
             )
         diff = diff_against(config.root, base, (config.register_path,))
         report.changed_files = len(diff.files)
-    steps = plan_steps(config, settings, mode, base, out_dir, run_suites=run_suites, only=only)
+    steps = plan_steps(config, settings, mode, base, out_dir, run_suites=run_suites, only=only,
+                       policy=policy)
+    control = gate_control_changed(diff, config, settings) if diff is not None else []
     if policy is not None:
-        report.steps.append(_config_step(config, base or "", policy, progress))
+        report.steps.append(_config_step(config, base or "", policy, control, progress))
     for step in steps:
         progress(f"rr ci: running {step.name} ...")
         # The baseline step compares the live policy with the base baseline, so it sees the
@@ -462,19 +610,29 @@ def execute(
         if policy is not None and step.name != "baseline":
             env = {MIN_SCORE_CAP_ENV: str(policy.keys.min_score)}
         result, _out, _err = run_step(step, config, out_dir, env)
-        classify(result.findings, register, config.register_path, config.root, mode, fail_on, diff)
+        classify(result.findings, register, config.register_path, config.root, mode, fail_on, diff,
+                 bool(control))
         report.steps.append(result)
         progress(f"rr ci: {step.name}: exit {result.exit_code}, "
                  f"{len(result.findings)} finding(s)")
     return report
 
 
-def _config_step(config: Config, base: str, policy: PrPolicy, progress: Progress) -> StepResult:
-    """A step that records the base-config comparison: one blocking finding per loosened key."""
+def _config_step(config: Config, base: str, policy: PrPolicy, control: list[str],
+                 progress: Progress) -> StepResult:
+    """A step that records the base-config comparison: one blocking finding per loosened key and
+    per step or section the pull request removed or narrowed without an approving record."""
     name = config.config_path.name
     result = StepResult("config", ["git", "show", f"{base}:./{name}"], 0, 0.0)
     if policy.note:
         result.notes.append(policy.note)
+    if control:
+        more = f" and {len(control) - 5} more" if len(control) > 5 else ""
+        shown = ", ".join(control[:5]) + more
+        result.notes.append(
+            f"this pull request changes files that configure the gate ({shown}): no finding is "
+            "treated as not touched by it"
+        )
     for item in policy.loosened:
         line = (f"{item.line()}. This pull request loosens {name} against {base}; the stricter "
                 f"base value is used.")
@@ -483,4 +641,12 @@ def _config_step(config: Config, base: str, policy: PrPolicy, progress: Progress
         finding = Finding("config", "ci-config-loosened", item.line(), file=name, touched=True,
                           blocking=True)
         result.findings.append(finding)
+    for item in () if policy.ci_approved else policy.ci_loosened:
+        line = (f"{item.line()}. This pull request removes or narrows a check that {base} runs; "
+                f"it is still run, and a change record for component ci approves it "
+                f"(`rr baseline update --base-ref {base} --approver NAME --reason TEXT`).")
+        progress(f"rr ci: {line}")
+        result.notes.append(line)
+        result.findings.append(Finding("config", "ci-config-loosened", item.line(), file=name,
+                                       touched=True, blocking=True))
     return result

@@ -71,6 +71,8 @@ def _emit(run_dir: Path, ctx: GateContext, gate: GateResult) -> None:
 def _print_verdict(run_dir: Path, gate: GateResult) -> int:
     for finding in gate.findings:
         print(f"FINDING: {finding}")
+    for note in gate.notes:
+        print(f"NOTE: {note}")
     for d in gate.decisions:
         print(f"{d.status}  {d.decision_id}")
         for reason in d.reasons:

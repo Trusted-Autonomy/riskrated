@@ -21,7 +21,7 @@ Technical detail below.
 rr ci template github --out .github/workflows/riskrated.yml
 ```
 
-Set the repository variable `RISKRATED_INSTALL` to the command that installs riskrated, for example `pip install "riskrated==0.1.0a3"` (an organisation may use a mirror or a pinned git URL instead). Commit, open a pull request, and read the comment and the job summary.
+Set the repository variable `RISKRATED_INSTALL` to the command that installs riskrated, for example `pip install "riskrated==0.1.0a4"` (an organisation may use a mirror or a pinned git URL instead). Commit, open a pull request, and read the comment and the job summary.
 
 To use another platform, list the files with `rr ci template` and print one with `rr ci template NAME`. Names: `github`, `gitlab`, `circleci`, `buildkite`, `azure`, `bitbucket`, `jenkins`, `codebuild`, `generic`.
 
@@ -37,7 +37,7 @@ Before you rely on the GitHub template, know what it does not do:
 
 ### Commit the baseline
 
-Run `rr baseline update --approver NAME --reason TEXT` and commit `riskrated.baseline.json`. Without it, the `baseline` step does not run, and a pull request that deletes a gated risk row can pass (reported as PASS, exit 0, in a test of a deleted row). With it, `rr ci pr` flags row removals and loosened settings against the base branch.
+Run `rr baseline update --approver NAME --reason TEXT` and commit `riskrated.baseline.json`. Without it, the `baseline` step does not run, and a pull request that deletes a gated risk row can pass (reported as PASS, exit 0, in a test of a deleted row). With it, `rr ci pr` flags row removals and loosened settings against the base branch. Once the base branch has the file, the `baseline` step runs whatever `[ci] steps` says, and a pull request that deletes the file is blocked.
 
 ## Commands
 
@@ -66,7 +66,7 @@ Each step is an `rr` command you can also run by hand.
 | `mutation` | `rr check mutation` | `[mutation]` is configured |
 | `data-map` | `rr check data-map` | `[data]` is configured |
 | `drift` | `rr scan --check ROOT ...` | `[ci.scan]` is configured |
-| `baseline` | `rr check baseline --base-ref BASE` | `pr` mode, a base ref is found and the baseline file exists |
+| `baseline` | `rr check baseline --base-ref BASE` | `pr` mode, a base ref is found and the baseline file exists on the base ref or at the head (a base that has one forces it, even when `[ci] steps` omits it) |
 | `vv` | `rr check vv` | `[vv]` is configured |
 
 `[ci].steps` picks a subset. Selecting a step that cannot run is an error (exit 2), not a skip. `[ci].extra_steps` adds any other `rr` command line, for example `"check standard --standard NAME"`.
@@ -104,7 +104,26 @@ In `rr ci pr`, plain code (no model) reads `[mode] stage`, `[gate] min_score` an
 
 If the base ref has no `riskrated.toml` (an adoption pull request) or it is not valid TOML, the head values are used and a note says so. `rr ci gate` has no base and reads the checked-out file.
 
-This covers those three keys only. Other policy (layers, the register path, the ratchet file) is covered by the baseline step when `riskrated.baseline.json` is committed. Keep `riskrated.toml`, the baseline and the ratchet file under CODEOWNERS as well: the check is a gate, not access control. The checks run by `rr ci pr` receive the stricter `min_score` through the environment variable `RR_CI_MIN_SCORE_CAP`.
+Other policy (layers, the register path, the ratchet file) is covered by the baseline step when `riskrated.baseline.json` is committed. Keep `riskrated.toml`, the baseline and the ratchet file under CODEOWNERS as well: the check is a gate, not access control. The checks run by `rr ci pr` receive the stricter `min_score` through the environment variable `RR_CI_MIN_SCORE_CAP`.
+
+#### What a pull request may and may not change
+
+For the keys below `rr ci pr` takes the stricter of the base ref and the head, and a removal is a blocking `[ci-config-loosened]` finding that names the item:
+
+| Setting | Stricter means | Loosened (blocks) |
+|---|---|---|
+| `[ci] steps` | every step the base runs | a step the base runs that the head does not select |
+| `[ci] extra_steps` | every extra command of the base | an extra command the head dropped |
+| `[ci] run_suites` | `true` | `true` on the base, `false` at the head |
+| `[ci.scan]` | the base's roots, tests, register and dispositions | a root, tests path, register or dispositions removed or changed |
+| `[authz]` | the base's functions | a function removed |
+| the baseline file | present | deleted when the base had one |
+
+A removed step, an extra command the head dropped, and a suite run the head switched off still run, so the other findings of the same run are judged as if the change had not been made. `--step NAME` runs only what you name and is the one way to run fewer steps; use it by hand, not in the pipeline.
+
+An intended removal needs an approved change record: `rr baseline update --base-ref BASE --approver NAME --reason TEXT`. Beside the baseline's own components it records a component `ci`, the digest of the head's `[ci]`, `[ci.scan]` and `[authz]` policy; `rr baseline diff --base-ref BASE` lists it. The record covers the removal only when it is new in the head's baseline (it is not already in the base's) and its digest equals the head policy, so an earlier approval cannot be reused and any later edit needs a new one. The approver is self-declared; CODEOWNERS on `riskrated.baseline.json` is the control.
+
+When a pull request changes any file that decides what the gate requires (`riskrated.toml`, the baseline, the ratchet, the decision lock or its review records, the dispositions file, the requirements file, and CI definition files such as `.github/`, `.circleci/`, `.gitlab-ci.yml` and `Jenkinsfile`), no finding is treated as untouched: every unaccepted finding blocks, including those that name a path the change does not edit, and the findings that a changed gate file causes (`config-changed`, `removed-decision`, `[loosening]`, baseline and `ci-config-loosened` findings) are never demoted. The risk register is not one of those files: a register edit is judged row by row, as above. A project whose main branch has unaccepted findings should run `rr ratchet init` first, or the first pull request that edits a gate file fails on them.
 
 ## Configuration
 
@@ -178,7 +197,7 @@ JSON schema `riskrated-ci-goal/1` (field `schema_version`; provisional, like the
 {
   "schema_version": "riskrated-ci-goal/1",
   "source": {"run_schema": "riskrated-ci/1", "mode": "pr", "base": "main", "commit": "...",
-             "verdict": "FAIL", "complete": true, "riskrated": "0.1.0a3"},
+             "verdict": "FAIL", "complete": true, "riskrated": "0.1.0a4"},
   "selection": "touched",
   "skipped": {"accepted": 0, "not_touched": 19},
   "acceptance": "rr ci pr --base main --config riskrated.toml",
@@ -245,4 +264,5 @@ A platform needs four things, all in the template: install riskrated (`RISKRATED
 - Findings are read from the text each `rr` command prints. A command that changes its text without keeping the `- item` lines is reported as a single finding that points at its log, not dropped.
 - `rr ci` runs the project's test suites through `rr run`. It does not provision services such as databases. Do that in the pipeline before it.
 - `touched` is a path and line comparison against the diff. It is not an analysis of what the change does.
+- The Markdown summary neutralises links, images, HTML, entities, table breaks and `@mentions` in text taken from the repository, but not GitHub's autolinks: a bare `https://...` URL or an issue reference such as `#123` in a test name or message still renders as a link. Known, low severity (a reviewer can click it; nothing is fetched or sent). JSON, JUnit and SARIF keep the raw text.
 - Pipeline files other than GitHub's are untested `[UNVERIFIED]`. The GitHub workflow has not run on GitHub `[UNVERIFIED]`.

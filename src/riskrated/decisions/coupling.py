@@ -1,7 +1,8 @@
 """Coupling classification and vector feasibility (plan 02 section 4, task T7).
 
-The IR stores each condition's *normalized Python text*; this module re-parses it to see what each
-condition is "about". Classes (a decision gets the most severe one that applies):
+For Python and Rust the IR stores each condition's *normalized Python text*; this module re-parses
+it to see what each condition is "about". Classes (a decision gets the most severe one that
+applies):
 
 1. ``uncoupled``                 nothing shared between conditions
 2. ``identical-condition-repeat`` the same normalized condition occurs more than once
@@ -48,6 +49,17 @@ contradictory, ``a is not b and a == b`` is not: equal lists are distinct object
 against other constants are opaque. ``==`` is assumed well behaved (reflexive, ``!=`` its
 complement);
 a custom ``__eq__`` / ``__ne__`` / ``__bool__`` is invisible here.
+
+TypeScript / JavaScript. The analyzer supplies each condition's structural reading
+(`Condition.test`, an `OperandTest`) instead of text, because JavaScript's ``==``, ``<`` and
+``typeof`` are not Python's. Feasibility is then decided by ``jsvalues``: a finite pool of
+candidate values covering every equivalence class of the ECMAScript operators involved (numbers,
+NaN, +-0, strings that do and do not convert, bigints, symbols, ``undefined``, ``null``, objects
+and functions with primitive conversions), evaluated with the spec's exact comparison algorithms.
+A vector is ``infeasible-by-coupling`` only when no candidate satisfies it. Reading the same
+operand twice is assumed to give the same value (no side-effecting getters, ``valueOf`` or
+proxies), and a condition that calls, awaits, assigns, or updates ends the stretch in which
+operand names are the same value. A TypeScript condition never falls back to the Python reading.
 """
 
 from __future__ import annotations
@@ -57,7 +69,7 @@ import math
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from itertools import product
+from itertools import combinations, product
 
 from riskrated.decisions.ir import (
     COUPLING_CLASSES,
@@ -66,7 +78,9 @@ from riskrated.decisions.ir import (
     COUPLING_UNKNOWN,
     COUPLING_VALUE,
     Condition,
+    OperandTest,
 )
+from riskrated.decisions.jsvalues import term_feasible as js_term_feasible
 from riskrated.decisions.solver import Feasibility, FeasibilityFn, Vector
 
 _NOT_CONST = object()
@@ -151,6 +165,7 @@ class Atom:
     derefs: frozenset[str] = frozenset()
     null_test: str = ""  # "is-none" | "not-none" | "" (only for term vs None)
     parsed: bool = True  # False: the text is not Python, so `names` is empty because unread
+    test: OperandTest | None = None  # the analyzer's own reading (JS semantics), not Python text
 
 
 def _names(node: ast.AST) -> frozenset[str]:
@@ -254,6 +269,47 @@ def atom_of(normalized: str) -> Atom:
     return Atom("truthy", negated, ast.unparse(body), names=names, derefs=derefs)
 
 
+# Term-vs-term operators of an analyzer-supplied test, as the relation model below knows them:
+# ordering stays ordering; strict equality is its own family (`is`); loose equality another, because
+# JavaScript's `==` coerces and does not line up with `<=` (`null >= 0` but `null != 0`).
+_JS_RELATION_OP = {
+    "<": "<",
+    "<=": "<=",
+    ">": ">",
+    ">=": ">=",
+    "===": "is",
+    "!==": "is not",
+    "==": "js==",
+    "!=": "js!=",
+}
+
+
+def _test_atom(test: OperandTest) -> Atom:
+    if test.kind in ("const", "typeof"):
+        return Atom("const", False, test.term, test.op, test.const, test=test)
+    if test.kind == "truthy":
+        return Atom("truthy", False, test.term, test=test)
+    if test.kind == "relation":
+        return Atom(
+            "relation",
+            False,
+            op=_JS_RELATION_OP[test.op],
+            left=test.left,
+            right=test.right,
+            test=test,
+        )
+    return Atom("opaque", False, test=test)
+
+
+def atom_for(cond: Condition) -> Atom:
+    """What `cond` is about: the analyzer's own structural reading when it supplied one (it is
+    never second-guessed by parsing text under another language's rules), else the Python parse
+    of its normalized text."""
+    if cond.test is not None:
+        return _test_atom(cond.test)
+    return atom_of(cond.normalized)
+
+
 # --------------------------------------------------------------------------------------------
 # Constraint satisfaction over one term
 # --------------------------------------------------------------------------------------------
@@ -328,6 +384,10 @@ def _term_feasible(
     """`items`: (condition label, atom, required value of the condition)."""
     if len(items) < 2:
         return Feasibility.FEASIBLE, ""
+    if all(a.test is not None for _, a, _ in items):
+        return js_term_feasible(
+            [(label, a.test, v != a.negated) for label, a, v in items if a.test is not None]
+        )
     atoms = [a for _, a, _ in items]
     wants = [(v != a.negated) for _, a, v in items]  # required truth of the un-negated test
     witnesses = [
@@ -371,14 +431,16 @@ def _relation_feasible(items: Sequence[tuple[str, Atom, bool]]) -> tuple[Feasibi
         return Feasibility.FEASIBLE, ""
     parts = " and ".join(f"{label}{'' if v else ' (negated)'}" for (label, _, v) in items)
     identity = [it for it in items if it[1].op in ("is", "is not")]
-    ordering = [it for it in items if it[1].op not in ("is", "is not")]
-    if len(identity) >= 2:
-        wanted = {(a.op == "is") == (v != a.negated) for _, a, v in identity}
-        if len(wanted) > 1:
-            return (
-                Feasibility.INFEASIBLE,
-                f"conditions testing identity of the same operands contradict: {parts}",
-            )
+    loose = [it for it in items if it[1].op in ("js==", "js!=")]
+    ordering = [it for it in items if it[1].op not in ("is", "is not", "js==", "js!=")]
+    for family, positive, what in ((identity, "is", "identity"), (loose, "js==", "equality")):
+        if len(family) >= 2:
+            wanted = {(a.op == positive) == (v != a.negated) for _, a, v in family}
+            if len(wanted) > 1:
+                return (
+                    Feasibility.INFEASIBLE,
+                    f"conditions testing {what} of the same operands contradict: {parts}",
+                )
     if len(ordering) < 2:
         return Feasibility.FEASIBLE, ""
     allowed = _STATES
@@ -448,7 +510,7 @@ def condition_reads(cond: Condition, atom: Atom) -> tuple[frozenset[str] | None,
 
 
 def classify(conditions: Sequence[Condition]) -> CouplingReport:
-    atoms = [atom_of(c.normalized) for c in conditions]
+    atoms = [atom_for(c) for c in conditions]
     reads = [condition_reads(c, a) for c, a in zip(conditions, atoms, strict=True)]
     details: list[CouplingDetail] = []
     severity = 0
@@ -467,25 +529,38 @@ def classify(conditions: Sequence[Condition]) -> CouplingReport:
 
     by_term, by_pair = _groups(conditions, atoms)
     for term, members in sorted(by_term.items()):
-        if len(members) < 2 or len(members) > 8:
+        if len(members) < 2:
             continue
-        broken: list[str] = []
-        for values in product((True, False), repeat=len(members)):
-            items = [(conditions[k].id, atoms[k], v) for k, v in zip(members, values, strict=True)]
-            verdict, _ = _term_feasible(items)
-            if verdict is Feasibility.INFEASIBLE:
-                broken.append("".join("T" if v else "F" for v in values))
-        if broken:
-            ids = tuple(conditions[k].id for k in members)
-            details.append(
-                CouplingDetail(
-                    COUPLING_VALUE,
-                    ids,
-                    f"conditions {', '.join(ids)} test the same operand `{term}`; assignments "
-                    f"{', '.join(broken)} (in that order) are contradictory",
+        # every joint assignment is tried up to 8 conditions on one operand. Beyond that, a
+        # JavaScript operand is checked pair by pair (2**n assignments is not affordable), so a
+        # decision whose feasibility prunes vectors is never classed below value-coupled; Python's
+        # and Rust's larger groups are left as they were.
+        if len(members) <= 8:
+            groups = [members]
+        elif all(atoms[k].test is not None for k in members):
+            groups = [list(pair) for pair in combinations(members, 2)]
+        else:
+            continue
+        for group in groups:
+            broken: list[str] = []
+            for values in product((True, False), repeat=len(group)):
+                items = [
+                    (conditions[k].id, atoms[k], v) for k, v in zip(group, values, strict=True)
+                ]
+                verdict, _ = _term_feasible(items)
+                if verdict is Feasibility.INFEASIBLE:
+                    broken.append("".join("T" if v else "F" for v in values))
+            if broken:
+                ids = tuple(conditions[k].id for k in group)
+                details.append(
+                    CouplingDetail(
+                        COUPLING_VALUE,
+                        ids,
+                        f"conditions {', '.join(ids)} test the same operand `{term}`; "
+                        f"assignments {', '.join(broken)} (in that order) are contradictory",
+                    )
                 )
-            )
-            severity = max(severity, 3)
+                severity = max(severity, 3)
     for (left, right), members in sorted(by_pair.items()):
         if len(members) < 2:
             continue
@@ -539,7 +614,7 @@ def classify(conditions: Sequence[Condition]) -> CouplingReport:
 
 def make_feasibility(conditions: Sequence[Condition]) -> FeasibilityFn:
     """Feasibility callback for `solver.solve`, closed over the decision's conditions."""
-    atoms = [atom_of(c.normalized) for c in conditions]
+    atoms = [atom_for(c) for c in conditions]
     by_term, by_pair = _groups(conditions, atoms)
 
     def feasibility(vector: Vector) -> tuple[Feasibility, str]:
@@ -642,6 +717,7 @@ __all__ = [
     "Atom",
     "CouplingDetail",
     "CouplingReport",
+    "atom_for",
     "atom_of",
     "classify",
     "make_feasibility",

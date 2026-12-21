@@ -96,7 +96,7 @@ def load_context(
     record = ev.load_record(run_dir)
     tracer = tracers.for_record(record)
     settings = TraceSettings.from_json(record["settings"])
-    problems: list[str] = []
+    problems, notes = ev.record_binding_check(record)
     staleness: list[str] = []
 
     lock_copy = run_dir / ev.LOCK_COPY
@@ -168,4 +168,5 @@ def load_context(
         mutation=mutation,
         dispositions=dispositions,
         staleness=staleness,
+        notes=notes,
     )

@@ -69,7 +69,7 @@ from __future__ import annotations
 import importlib
 import re
 from bisect import bisect_right
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from riskrated.decisions.coupling import classify
@@ -81,6 +81,7 @@ from riskrated.decisions.ir import (
     Decision,
     Expr,
     Not,
+    OperandTest,
     Or,
     Span,
     condition_label,
@@ -91,6 +92,7 @@ from riskrated.decisions.ir import (
 from riskrated.decisions.literals import ts_const
 from riskrated.decisions.reads import TypeScriptReader, tree_reads
 from riskrated.decisions.solver import DEFAULT_CONDITION_CAP, EvalModel
+from riskrated.decisions.ts_operands import OPAQUE, has_effect, in_segment, operand_test
 from riskrated.errors import GrammarMissingError
 
 LANGUAGE = "typescript"
@@ -106,11 +108,11 @@ _MAX_DEPTH = 250  # nesting of one expression tree; deeper is a per-file failure
 _VALUE_NOTE = (
     "value semantics: JavaScript && and || return one of their operands, not a boolean. This "
     "decision selects a value; a condition counts as true when its operand is truthy (not false, "
-    "0, -0, 0n, \"\", null, undefined or NaN). A literal last operand ([] {} \"d\" a JSX element) "
+    '0, -0, 0n, "", null, undefined or NaN). A literal last operand ([] {} "d" a JSX element) '
     "is always truthy, so its F value cannot occur"
 )
 _NULLISH_NOTE = (
-    "nullish: ?? tests null and undefined, not falsiness (0, \"\" and false are non-nullish). A "
+    'nullish: ?? tests null and undefined, not falsiness (0, "" and false are non-nullish). A '
     "condition here is true when its operand is neither null nor undefined. It is never merged "
     "into && / || truth tables; its normalized text is `<operand> != null`. The decision selects "
     "a value"
@@ -287,6 +289,8 @@ class _L:
     const: bool | None = None  # the condition's value when the operand is a true literal
     reads: tuple[str, ...] | None = None  # variables the leaf reads (None: unreadable)
     unread: str = ""  # why `reads` is None
+    test: OperandTest | None = None  # what the leaf tests, for value-coupling (None: opaque)
+    effect: bool = False  # the leaf calls, assigns, awaits or yields
 
 
 @dataclass(slots=True)
@@ -582,6 +586,8 @@ class _Extractor:
     def _leaf(self, node: Any, *, norm_suffix: str = "") -> _L:
         ident = self._text(node) if node.type == "identifier" else None
         reads, unread = tree_reads(_READER, node)
+        # a `!= null` / logical-assignment leaf tests something other than its text says
+        test = None if norm_suffix else operand_test(node, self._peel, self._text)
         return _L(
             _collapse(self._text(node)),
             self._norm(node) + norm_suffix,
@@ -591,6 +597,8 @@ class _Extractor:
             ts_const(node, nullish=norm_suffix == " != null"),
             reads,
             unread,
+            test,
+            has_effect(node),
         )
 
     # ---------------------------------------------------------------- operator classification
@@ -1405,6 +1413,26 @@ class _Extractor:
             decisions.append(self._to_decision(raw, ordinal))
         return decisions
 
+    @staticmethod
+    def _value_tests(
+        raw: _Raw, ids: dict[str, str], first_leaf: dict[str, _L]
+    ) -> dict[str, OperandTest]:
+        """What each condition tests, for value-coupling. A condition that calls, assigns, awaits
+        or yields starts a new stretch of the decision: operands read after it are not the ones
+        read before. A decision assembled from several assigned booleans (`merged_from`) reads
+        operands at different times, so it keeps no operand tests at all."""
+        tests: dict[str, OperandTest] = {}
+        stretch = 0
+        for n in ids:
+            leaf = first_leaf[n]
+            if leaf.effect:
+                stretch += 1
+            if leaf.effect or leaf.test is None or raw.merged_from:
+                tests[n] = OPAQUE
+            else:
+                tests[n] = in_segment(leaf.test, stretch)
+        return tests
+
     def _to_decision(self, raw: _Raw, ordinal: int) -> Decision:
         ids: dict[str, str] = {}
         first_text: dict[str, str] = {}
@@ -1426,7 +1454,11 @@ class _Extractor:
             return And(kids) if isinstance(tree, _A) else Or(kids)
 
         expr = normalize(conv(raw.tree))
-        leaves = {n: facts_of(first_leaf[n], first_text[n], counts[n]) for n in ids}
+        tests = self._value_tests(raw, ids, first_leaf)
+        leaves = {
+            n: replace(facts_of(first_leaf[n], first_text[n], counts[n]), test=tests[n])
+            for n in ids
+        }
         built = fold_build(expr, ids, leaves, value_select=raw.value_select)
         expr, conditions = built.expression, built.conditions
         texts = {c.id: c.normalized for c in conditions}
