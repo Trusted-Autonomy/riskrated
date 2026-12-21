@@ -54,6 +54,11 @@ def one(source: str):  # type: ignore[no-untyped-def]
             "p(x) and q(x)",
         ),
         (
+            "def f(t):\n    return [str(f) for f in t.get('features') or []]\n",
+            "other",
+            "t.get('features')",
+        ),
+        (
             "def f(x, a, b):\n    match x:\n        case 1 if a and b:\n            pass\n",
             "match-guard",
             "a and b",

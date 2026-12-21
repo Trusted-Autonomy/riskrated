@@ -11,6 +11,7 @@ settings are hashed into the run record, so changing one after a run makes the r
     python = ".venv/bin/python"              # interpreter that runs the target's tests
     pythonpath = ["src"]                     # sandbox-relative entries put on PYTHONPATH
     copy_exclude = ["docs"]                  # extra directory names not copied to the sandbox
+    copy_git = false                         # true: copy `.git` into the sandbox
     flake_reruns = 3
     require_req_tag = true                   # pair tests must carry @pytest.mark.req(<requirement>)
     mutation = "off"                         # "off" | "all" | "listed"
@@ -24,9 +25,9 @@ settings are hashed into the run record, so changing one after a run makes the r
     cargo = "cargo"
 
 `python`, `pythonpath` and `allowed_sitecustomize` belong to the Python tracer; `test_args` is
-passed to whichever tracer runs. `language` and `options` are written to the run record only when
-they differ from the defaults, so a Python run's record is the same bytes it always was (a record
-without them is a Python record).
+passed to whichever tracer runs. `language`, `options` and `copy_git` are written to the run record
+only when they differ from the defaults, so a Python run's record is the same bytes it always was
+(a record without them is a Python record).
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ _KEYS = {
     "python",
     "pythonpath",
     "copy_exclude",
+    "copy_git",
     "flake_reruns",
     "require_req_tag",
     "mutation",
@@ -71,6 +73,7 @@ class TraceSettings:
     python: str = ""
     pythonpath: tuple[str, ...] = ()
     copy_exclude: tuple[str, ...] = ()
+    copy_git: bool = False
     flake_reruns: int = 3
     require_req_tag: bool = True
     mutation: str = "off"
@@ -96,6 +99,8 @@ class TraceSettings:
             "allowed_sitecustomize": list(self.allowed_sitecustomize),
             "evidence_dir": self.evidence_dir,
         }
+        if self.copy_git:
+            out["copy_git"] = True
         if self.language != DEFAULT_LANGUAGE:
             out["language"] = self.language
         if self.options:
@@ -170,6 +175,9 @@ def load_settings(config_path: Path | None) -> TraceSettings:
     require = table.get("require_req_tag", True)
     if not isinstance(require, bool):
         raise ConfigError("[tracing].require_req_tag must be true or false")
+    copy_git = table.get("copy_git", False)
+    if not isinstance(copy_git, bool):
+        raise ConfigError("[tracing].copy_git must be true or false")
     options_raw = table.get("options", {})
     if not isinstance(options_raw, dict) or not all(
         isinstance(k, str) and isinstance(v, dict) for k, v in options_raw.items()
@@ -183,6 +191,7 @@ def load_settings(config_path: Path | None) -> TraceSettings:
         python=text("python", ""),
         pythonpath=_strs(table, "pythonpath"),
         copy_exclude=_strs(table, "copy_exclude"),
+        copy_git=copy_git,
         flake_reruns=integer("flake_reruns", 3),
         require_req_tag=require,
         mutation=text("mutation", "off"),

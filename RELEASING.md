@@ -19,6 +19,10 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
 4. **PyPI and the two environments** (next section).
 5. Tag and release (section "Each release").
 
+## Recommended tag ruleset
+
+Any pushed tag matching `v*` starts `release.yml`. Its last job (`github-release`) holds a `contents: write` token, so limit who can push such a tag: add a **tag ruleset** for `v*` (*Settings → Rules → Rulesets → New tag ruleset*, target `v*`, *Restrict creations*, *Restrict deletions*, *Block force pushes*, bypass only *Repository admin*). The exact steps and the `gh api` form are in [repository-settings.md](docs/repository-settings.md), section 3. The workflow itself keeps the token out of the checkout (`persist-credentials: false`) and gives it only to the `gh release` step. `[UNVERIFIED]`: whether the ruleset is set on `Trusted-Autonomy/riskrated` cannot be read from the repository; treat the setting as missing until someone has checked *Settings → Rules*.
+
 ## One-time PyPI and environment setup
 
 **Why two environments.** PyPI allows only one pending publisher per combination of owner, repository, workflow file and environment, so a second new project cannot reuse the first one's settings: PyPI refuses it with an error page or "A pending trusted publisher matching this configuration has already been registered for a different project name" (pypi/warehouse issues 16920, 20006, 20112). The repository and workflow file are the same for both projects here, so the two projects differ by **environment name**.

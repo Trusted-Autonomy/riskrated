@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "riskrated"
-version = "0.1.0a2"
+version = "0.1.0a3"
 description = "Risk-rated assurance for any codebase: risk register, coverage and traceability gates, MC/DC gap analysis, assurance-case report."
 readme = "README.md"
 license = "Apache-2.0"

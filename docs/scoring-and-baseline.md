@@ -94,6 +94,7 @@ Loosening is:
 * a layer removed or its definition changed;
 * a requirement or requirement link removed;
 * a decision leaving the lock scope or losing a requirement link;
+* a `[scan]` `exclude` entry added, an `include` entry removed, or an `include` list introduced, as the decisions lock records them (`decision_lock`: they decide which files `rr scan` reads);
 * a weaker MC/DC criterion;
 * an entry added to the ratchet;
 * a moved register or run-record path.

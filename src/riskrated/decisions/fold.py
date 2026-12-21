@@ -19,6 +19,10 @@ Rules (`x` any other operand):
   outcome True, and the decision is modelled on whether a real operand was selected.
 * The remaining conditions are re-lettered A, B, ... in source order. A decision left with one
   condition stays a decision (2 vectors, 1 pair).
+* An operand that a deciding literal swallows (``b`` in ``a and (b or True)``) leaves no condition,
+  so its text is recorded in `Built.folded` as ``"<text> = swallowed"``: it is part of the hash, and
+  editing the dead operand (``token`` to ``is_admin(user)``) changes it. A tracer never maps an
+  observed operand to it (the operand is in no condition of the lock, so it is untraceable).
 * If the literals decide the whole expression, nothing is folded: the caller reports the decision
   unanalyzable with `Built.constant` as the reason (the outcome never varies), keeping the
   original expression, conditions and hash.
@@ -40,6 +44,12 @@ from riskrated.decisions.ir import (
     leaf_occurrences,
     normalize,
 )
+
+SWALLOWED = "swallowed"  # the verdict word of a `Built.folded` descriptor for a dead operand
+
+
+def is_swallowed(descriptor: str) -> bool:
+    return descriptor.endswith(f" = {SWALLOWED}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,7 +167,10 @@ def build(
     survivors = [n for n in leaves if ids[n] in occurrences]
     # everything removed, in source order: literal operands (and the default, if any)
     gone = [n for n in leaves if ids[n] in consts]
-    descriptors = tuple(f"{n} = {_verdict(bool(consts[ids[n]]))}" for n in gone)
+    const_descriptors = tuple(f"{n} = {_verdict(bool(consts[ids[n]]))}" for n in gone)
+    # operands that neither survive nor are literals: a deciding literal removed them with it
+    swallowed = [n for n in leaves if ids[n] not in occurrences and ids[n] not in consts]
+    descriptors = (*const_descriptors, *(f"{n} = {SWALLOWED}" for n in swallowed))
     rename = {ids[n]: condition_label(k) for k, n in enumerate(survivors)}
     relabeled = _relabel(folded_expr, rename)
     conditions = tuple(
@@ -178,13 +191,19 @@ def build(
             "value when no other operand is selected, so T means a real operand was selected and "
             "F means the default was used"
         )
-    others = [d for n, d in zip(gone, descriptors, strict=True) if n != default]
+    others = [d for n, d in zip(gone, const_descriptors, strict=True) if n != default]
     if others:
         notes.append(
             "constant folded: literal operand(s) removed from the expression: "
             + ", ".join(f"`{d}`" for d in others)
             + ". A literal is read with the language's own truth rules; vectors that needed it to "
             "change are not listed"
+        )
+    if swallowed:
+        notes.append(
+            "constant folded: operand(s) removed together with the literal that decides their "
+            "branch: " + ", ".join(f"`{n}`" for n in swallowed) + ". They never affect the "
+            "outcome, but their text is part of the hash"
         )
     return Built(relabeled, conditions, descriptors, tuple(notes), None)
 

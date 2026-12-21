@@ -23,22 +23,44 @@ FILENAMES = {
 _MAX_LISTED = 30
 
 
+def _code(text: str) -> str:
+    """`text` inside a code span: a backtick cannot be escaped there, so it is swapped for `'`."""
+    return "`" + _esc_lines(text).replace("`", "'") + "`"
+
+
 def _loc(f: Finding) -> str:
     if f.file is None:
         return ""
-    return f"`{f.file}:{f.line}`" if f.line else f"`{f.file}`"
+    return _code(f"{f.file}:{f.line}" if f.line else f.file)
+
+
+def _esc_lines(text: str) -> str:
+    return " ".join(text.splitlines()) if text else text
+
+
+_MD_SPECIAL = {c: "\\" + c for c in "\\|`[]<>&"}
+# A backslash before `@` is not known to stop GitHub's mention filter, so a zero-width space
+# follows it: `@name` no longer parses as a mention and still reads the same. [UNVERIFIED]
+_MD_SPECIAL["@"] = "\\@\u200b"
+_MD_TABLE = str.maketrans(_MD_SPECIAL)
 
 
 def _esc(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ")
+    """Text a check took from the repository (a failing test's name, a message, a path) shown as
+    plain Markdown: no code span, link, image, HTML tag, entity, table cell break or @mention can
+    be made from it. Only the Markdown rendering uses this; JSON, JUnit and SARIF stay raw."""
+    return _esc_lines(text).translate(_MD_TABLE)
 
 
 def render_markdown(r: CiReport) -> str:
     title = {"pr": "pull request", "gate": "publish gate"}[r.mode]
     lines = [MARKER, f"## riskrated {title}: {r.verdict}", ""]
     counts = r.to_dict()["counts"]
-    scope = (f"{r.changed_files} file(s) changed against `{r.base}`; " if r.mode == "pr" else
-             "whole repository; ")
+    scope = (
+        f"{r.changed_files} file(s) changed against {_code(r.base or '')}; "
+        if r.mode == "pr"
+        else "whole repository; "
+    )
     lines.append(
         f"{scope}{counts['blocking']} blocking, {counts['other']} other, "
         f"{counts['accepted']} accepted by the ratchet. Commit `{r.sha[:12]}`, "
@@ -54,13 +76,13 @@ def render_markdown(r: CiReport) -> str:
     for s in r.steps:
         for n in s.notes:
             if n.startswith("tool error"):
-                lines += ["", f"**{s.name}**: {n}"]
+                lines += ["", f"**{s.name}**: {_esc(n)}"]
     blocking = r.blocking
     if blocking:
         lines += ["", f"### Blocking ({len(blocking)})", ""]
         for f in blocking[:_MAX_LISTED]:
             where = f" {_loc(f)}" if f.file else ""
-            lines.append(f"- **{f.gate}**{where}: {f.message}")
+            lines.append(f"- **{f.gate}**{where}: {_esc(f.message)}")
             lines += [f"  - {_esc(d)}" for d in f.detail]
         if len(blocking) > _MAX_LISTED:
             lines.append(f"- ... and {len(blocking) - _MAX_LISTED} more in `ci-result.json`")

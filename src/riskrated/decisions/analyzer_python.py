@@ -657,7 +657,8 @@ class _Extractor:
         if isinstance(parent, ast.Assert):
             return "assert" if parent.test is node else "other"
         if isinstance(parent, ast.comprehension):
-            return "comprehension-filter"
+            # Only an `if` clause is a filter; `for x in a or []` is a value (the iterable).
+            return "comprehension-filter" if any(i is node for i in parent.ifs) else "other"
         if isinstance(parent, ast.match_case):
             return "match-guard" if parent.guard is node else "other"
         if isinstance(parent, ast.Return):

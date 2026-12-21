@@ -49,7 +49,7 @@ A decision is a boolean expression with at least one `and`/`or` or a chained com
 | `if` / `while` | `if a and b:` (`elif` too) |
 | `ternary` | `y = 1 if a and b else 2` |
 | `assert` | `assert a and b` |
-| `comprehension-filter` | `[x for x in xs if p(x) and q(x)]`; several `if`s on one `for` count as an implicit AND |
+| `comprehension-filter` | `[x for x in xs if p(x) and q(x)]`; several `if`s on one `for` count as an implicit AND. Only the `if` clauses: `[x for x in xs or []]` has the form `other` |
 | `match-guard` | `case 1 if a and b:` |
 | `return`, `assign`, `argument`, `expression-statement`, `other` | `return a and b`, `ok = a and b`, `f(a or b)`, `a and run()`; lambda bodies too |
 | `sql-where` | `select(T).where(T.a == 1, or_(T.b.is_(None), T.b > now))`; `.where(a).where(b)` merge into one decision |
@@ -247,6 +247,7 @@ fallback; `a ?? null` and `a ?? undefined` do not.
 * If the literals decide the whole outcome (`a or True`, `a and 0`, `a && null`), the decision is **unanalyzable** with the reason `constant after folding literal operand(s) ...`. Its original conditions and hash are kept so a reviewer sees what was written. It can be dispositioned like other dead-or-deactivated code (5.4).
 * Each folded decision carries a note starting `constant folded:` and a `folded` list in its JSON.
 * The `source_hash` includes the folded literals, so editing `a or 'd'` to `a or 'e'` is `changed-hash`.
+* **A swallowed operand is hashed too.** In `a and (b or True)` the literal decides the inner `or`, so `b` can never matter and is in no condition. Its normalized text is recorded as `b = swallowed` in `folded_operands` (and in the note) and is part of the hash, so replacing `(token or True)` with `(is_admin(user) or True)` is `changed-hash`. It is not counted as a folded literal in the footer. What the hash does not see: the swallowed operand's text equal to the text of a condition that survives elsewhere in the decision.
 * Footer of `rr scan decisions`, `--check`, `--update`: `N constant operands folded in M decisions`. `--verbose` lists each folded decision id with the literals.
 * Lock: `folded_operands` per entry (only when non-empty).
 * **Tracing**: a folded decision is traced in every language that has a tracer. The probes still wrap every source operand; the gate drops the literal from each observation, checks it still has its folded value (a contradiction is an `INTERNAL FAULT` that fails the decision and names its id), and matches vectors over the remaining conditions. The projection is derived from the stored `folded_operands` and the same folding code, so a stale lock is drift, not projected. One case stays untraceable: a non-literal operand folded away with a decided sub-expression (`a and (b or True) and c` drops `b`), because `b` is in no condition of the lock. See `docs/how-it-traces.md` (section 4).
@@ -258,7 +259,8 @@ needed a literal to take a value the language forbids. The assumptions that can 
 
 | risk | when |
 |---|---|
-| a shadowed name | `undefined` (sloppy-mode JavaScript can bind it), `NaN`-like names are not folded, but a C `true` redefined by a macro, or a parameter called `undefined`, is folded as the literal it normally is. The grammar gives no scope. Each such decision lists the literal in its note and `folded_operands`, so a reviewer can find them |
+| a shadowed name | `undefined` (sloppy-mode JavaScript can bind it), `NaN`-like names are not folded, but a C `true` redefined by a macro (`#define true 0`), a Go `true` or `false` that the file rebinds (`true := false`, a parameter named `true`), or a parameter called `undefined`, is folded as the literal it normally is: the real value can differ, and the decision is then modelled on the wrong conditions. The grammar gives no scope and the scan does not look for such a binding. Each such decision lists the literal in its note and `folded_operands`, so a reviewer can find them. Java, Kotlin and Rust treat `true` and `false` as keywords, so they cannot be rebound. Not fixed [UNVERIFIED: no scan-side check exists] |
+| a swallowed operand is changed | its text is hashed (above), so a change is `changed-hash`; but the tracer treats the decision as untraceable when a test observes that operand, because it is in no condition of the lock |
 | a type that overloads the operator | a C++ class with `operator&&`/`||` (only detected within the same file) or a JavaScript object with exotic coercion. `[]` and `{}` truthiness is the language default |
 | a default is a real behaviour | dropping `a ?? ''` keeps A's pair (A true: a value was supplied; A false: the default was used), so a test set that never takes the default still fails to cover `A` false. What the scan no longer asks is a test where the *default itself* is false, which cannot happen |
 | the tracer and the scan disagree about a literal | the probe records a folded literal with a value other than the scan's. The gate reports an `INTERNAL FAULT` naming the decision and fails it; it never reads a vector from that observation |
@@ -298,7 +300,7 @@ scope from the register instead of `--include`. Every `implementation[]` entry
 | `removed-decision` | a locked decision no longer exists (removed, renamed, or its ordinal shifted) |
 | `orphaned-tag` | a test carries `mcdc: <id> vK` for a decision that no longer exists or is out of scope, or a vector number the decision no longer has |
 | `stale-lock` | the lock entry differs from a fresh derivation although the hash is unchanged |
-| `config-changed` | criterion, cap or analyzer version differs from the lock |
+| `config-changed` | criterion, cap, analyzer or grammar version, language set, or the `[scan]` `include` / `exclude` lists differ from the lock (5.3 explains the last) |
 | `scope-changed` | the scope the register now implies differs from the scope in the lock |
 | `unanalyzable-in-scope` | an in-scope decision the analyzer could not analyze |
 | `parse-failure` | a file did not parse |
@@ -326,6 +328,8 @@ and removed decisions, with reasons). When the lock bytes change it requires `--
 reviewer, time, scope, lock SHA-256 and the previous one, the re-review list, and an attestation. The
 reviewer name is self-declared and not authenticated. `--dry-run` writes nothing. `--update` never edits a test.
 
+**`[scan] include` and `exclude` are part of the lock.** The lock's `config.scan` records both lists (entries as the scan reads them, sorted; written only when either is set). `--check` reports `config-changed` when this run's lists differ from the lock's, with both lists in the message, so adding an `exclude` entry (or dropping an `include` entry) in a pull request cannot hide a file's decisions silently. A lock written before the lists were recorded has no `scan` key and is read as having none: a project with no `include` / `exclude` stays clean, one that has any gets one `config-changed` until `rr scan --update --reviewer NAME` records them. **Limit:** that same command re-records the new lists and the reviewer name is self-declared, so a person who runs it clears the finding; the lock check alone does not stop a deliberate widening of the excludes. What does: `rr baseline` (a committed, enforced baseline), which classifies an added `exclude` entry, a removed `include` entry, or a new `include` list as a loosening that needs a change record ([scoring-and-baseline.md](scoring-and-baseline.md); component `decision_lock`). Without an enforced baseline, review `riskrated.toml` and the lock diff together.
+
 ### 5.4 Gap dispositions
 
 `rr scan gaps ROOT --template` prints one record to fill in per static gap in the lock (an uncovered
@@ -344,7 +348,8 @@ condition, a pair that depends on an `unknown` vector, an infeasible vector, an 
 ### 5.5 Lock schema v2
 
 The lock's `schema_version` is 2. What changed from 1: the `unknown` coupling class; `coupling_unread`
-and `folded_operands` per entry (each only when non-empty); and decisions with literal operands get new
+and `folded_operands` per entry (each only when non-empty); `config.scan` with the `[scan]` `include` and
+`exclude` lists (only when either is set; a lock without it reads as having none, 5.3); and decisions with literal operands get new
 hashes and condition lists (4.1), and variables are read from the parse tree, so coupling classes can
 differ, mostly for TypeScript, Rust and the other non-Python languages. Because of that the whole lock
 is regenerated once.

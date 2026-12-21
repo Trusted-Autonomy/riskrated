@@ -77,7 +77,13 @@ FOLDED = [
     ("py", PY_IF.format("a and -1"), "A", ("a",), ("-1 = true",)),
     ("py", PY_IF.format("a and f'plain'"), "A", ("a",), ("f'plain' = true",)),
     ("py", PY_IF.format("a and 'x' and b"), "A and B", ("a", "b"), ("'x' = true",)),
-    ("py", PY_IF.format("a and (b or True) and c"), "A and B", ("a", "c"), ("True = true",)),
+    (
+        "py",
+        PY_IF.format("a and (b or True) and c"),
+        "A and B",
+        ("a", "c"),
+        ("True = true", "b = swallowed"),
+    ),
     # Python value-select: a literal default is always the value when nothing else is selected
     ("py", PY_VAL.format("a or 'd'"), "A", ("a",), ("'d' = true",)),
     ("py", PY_VAL.format("a or b or 'd'"), "A or B", ("a", "b"), ("'d' = true",)),
@@ -494,3 +500,40 @@ def test_decisions_listing_prints_folded_and_unknown_counts_and_ids_with_verbose
     assert summary["decisions_with_folded_operands"] == 1
     assert summary["folded_operand_decision_ids"] == ["m.py::f::1"]
     assert summary["unknown_coupling_decisions"] == 0
+
+
+# ---------------------------------------------------------------- swallowed operands (red team L1)
+
+
+@pytest.mark.parametrize("lang, code", [
+    ("py", PY_IF.format("a and (@ or True)")),
+    ("ts", TS_IF % "a && (@ || true)"),
+    ("rust", RUST % "if a && (@ || true) { return true; } false"),
+])
+def test_editing_an_operand_a_literal_swallows_changes_the_hash(lang: str, code: str) -> None:
+    """`a and (b or True)` is modelled as `a`: `b` is in no condition. Its text is still hashed,
+    so a pull request cannot swap it for another expression without drift being reported."""
+    first = only(lang, code.replace("@", "token"))
+    second = only(lang, code.replace("@", "is_admin(user)"))
+    assert first.folded[-1] == "token = swallowed" and len(first.folded) == 2
+    assert [c.text for c in first.conditions] == [c.text for c in second.conditions] == ["a"]
+    assert first.source_hash != second.source_hash
+    assert only(lang, code.replace("@", "token")).source_hash == first.source_hash
+
+
+def test_a_swallowed_operand_is_recorded_in_the_lock_but_is_not_a_folded_literal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "m.py").write_text(PY_IF.format("a and (token or True)"), encoding="utf-8")
+    assert rr_main(["scan", "--update", str(tmp_path), "--reviewer", "Ada"]) == 0
+    lock = loads((tmp_path / LOCK_FILENAME).read_text(encoding="utf-8"))
+    (entry,) = lock.decisions
+    assert entry["folded_operands"] == ["True = true", "token = swallowed"]
+    assert any("token" in note and "removed together" in note for note in entry["notes"])
+    capsys.readouterr()
+    assert rr_main(["scan", "--check", str(tmp_path)]) == 0
+
+    (tmp_path / "m.py").write_text(PY_IF.format("a and (is_admin(user) or True)"), encoding="utf-8")
+    capsys.readouterr()
+    assert rr_main(["scan", "--check", str(tmp_path)]) == 1
+    assert "[changed-hash]" in capsys.readouterr().out

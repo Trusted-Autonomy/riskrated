@@ -31,6 +31,7 @@ UNASSIGNED = "UNASSIGNED"
 
 def check_requirement_links(lock: Lock, known_requirements: Collection[str] | None) -> GateResult:
     problems: list[str] = []
+    unlinked = 0
     for entry in lock.decisions:
         decision_id = entry["id"]
         raw_ids = entry.get("requirement_ids") or []
@@ -40,6 +41,7 @@ def check_requirement_links(lock: Lock, known_requirements: Collection[str] | No
         ids = [i for i in ids if i]
         cited = [i for i in ids if i != UNASSIGNED]
         if not cited:
+            unlinked += 1
             problems.append(
                 f"{decision_id}: MC/DC-scoped decision cites no requirement "
                 f"(add `requirement_ids` to its scan scope entry; the test tag is `req: <id>`)"
@@ -53,4 +55,11 @@ def check_requirement_links(lock: Lock, known_requirements: Collection[str] | No
                         f"file does not define"
                     )
     scoped = len(lock.decisions)
-    return GateResult("req-links", tuple(problems), (f"{scoped} scoped decision(s) checked",))
+    notes = [f"{scoped} scoped decision(s) checked"]
+    if unlinked:
+        notes.append(
+            f"{unlinked} decision(s) cite no requirement: put `requirement_ids` on the scan scope "
+            "and tag tests `req: <id>` (docs/vv-tags.md); `rr trace run --allow-untagged-tests` "
+            "traces without tags"
+        )
+    return GateResult("req-links", tuple(problems), tuple(notes))

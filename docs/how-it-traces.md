@@ -210,6 +210,13 @@ directory outside the project, or looping onto it, is refused). Every write into
 non-symlink path under the sandbox, so instrumenting or mutating never writes through to the target tree.
 Lock entry paths must be relative POSIX paths without `..`; the lock is rejected otherwise.
 
+**`.git` is not copied.** The sandbox copy leaves out `.git` (and `.venv`, `node_modules`, caches), so a test that
+runs `git` (a build stamp from `git rev-parse`, a `git diff` check) fails in the copy and the plain run fails
+with `the suite does not pass uninstrumented`. `[tracing] copy_git = true` copies `.git` into both sandboxes
+(default `false`). The copy is a plain copy of the directory: tests that write to the repository write to the
+copy, never to yours. `.git` stays out of the tree digests, so a new commit does not make a record stale.
+A `.git` that is a file (a linked worktree) is copied as that file and still points at the original repository `[UNVERIFIED]`. The setting is written to the run record only when `true`.
+
 **Portable evidence.** `run-record.json`, `plan.json` and `traces/process-*.json` do not record local
 absolute paths (project root, interpreter, sandbox and junit locations are tokens or names).
 
@@ -240,7 +247,7 @@ rr trace mutate --decision ID   # run the mutation check on a stored run
 | 2 | error (missing record, bad config, unusable evidence) |
 
 Configuration is the `[tracing]` table of `riskrated.toml`: `lock`, `test_args`, `python`, `pythonpath`,
-`copy_exclude`, `flake_reruns`, `require_req_tag`, `mutation`, `mutation_decisions`, `timeout_seconds`,
+`copy_exclude`, `copy_git`, `flake_reruns`, `require_req_tag`, `mutation`, `mutation_decisions`, `timeout_seconds`,
 `dispositions`, `allowed_sitecustomize`, `evidence_dir`. Every key can be overridden on the command line.
 The effective settings are stored in the run record, so a loosened run stays visibly loosened in its
 report. The criterion comes from the lock, not from `[tracing]`.
@@ -279,7 +286,8 @@ the `python` Docker image (`[tracing] python = "PATH"` or `--python PATH`).
 | merged assigned booleans whose read is not the next statement (any language), multi-`if` comprehension filters, chained comparisons in a few Python positions | not traceable; no waiver, so the gate stays red until the source is rewritten |
 | statement or branch coverage | not measured at all: only condition combinations of compound decisions |
 | mutation report for a decision no test executed | the mutation section says no test exercised it, but the "why this decision fails" text can say "executed but not asserted"; for such a decision read "not executed" (reviewer, not re-run) |
-| reruns run a test alone | a test that depends on running after another can fail its flake rerun and be excluded (a false negative, never a false positive). Rerun commands pass only node ids, so options in `test_args` such as `-c` or `-o` are not repeated |
+| reruns run a test alone | a test that depends on running after another can fail its flake rerun and be excluded (a false negative, never a false positive). Rerun commands pass only node ids, so options in `test_args` such as `-c` or `-o` are not repeated. Python: the ids are made relative to the sandbox root and `--rootdir` pins pytest's rootdir to the one the full run used (a project root above the directory with `pytest.ini` works) |
+| a rerun that did not run | a rerun whose runner could not run the tests (pytest exit 2, 3, 4 or 5: usage error, collection error, nothing collected) is `rerun-not-run`, never "flaky". The gate fails with a finding that names the rerun, the exit status and the first line of its log, and the witness tests count as unchecked. Other languages treat any exit status as "ran" |
 | CPython only (Python tracer) | the runtime uses `sys._getframe` |
 | executed is not asserted | unless the mutation check is on; it is a single small operator with no equivalent-mutant detection |
 | hash bindings are not signatures | section 5 |

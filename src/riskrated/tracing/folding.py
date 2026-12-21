@@ -13,7 +13,7 @@ is never projected.
 
 from __future__ import annotations
 
-from riskrated.decisions.fold import fold_expression
+from riskrated.decisions.fold import SWALLOWED, fold_expression
 from riskrated.decisions.ir import Decision, Expr, expression_hash, normalize
 from riskrated.tracing.plan import Leaf, Untraceable
 
@@ -21,10 +21,13 @@ CONST_PREFIX = "="  # an id no condition can have: marks a folded literal in a r
 
 
 def parse_folded(descriptors: tuple[str, ...]) -> dict[str, bool]:
-    """`"<normalized text> = true"` per literal -> {text: value}."""
+    """`"<normalized text> = true"` per literal -> {text: value}. A swallowed operand
+    (`"<text> = swallowed"`) is in the hash but is not a literal: it is left out."""
     out: dict[str, bool] = {}
     for item in descriptors:
         text, sep, verdict = item.rpartition(" = ")
+        if sep and verdict == SWALLOWED:
+            continue
         if not sep or verdict not in ("true", "false"):
             raise Untraceable(f"unreadable folded-operand record {item!r} in the lock")
         out[text] = verdict == "true"

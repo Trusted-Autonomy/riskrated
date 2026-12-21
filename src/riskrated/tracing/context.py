@@ -21,6 +21,18 @@ from riskrated.tracing.plan import DecisionPlan
 from riskrated.tracing.seam import TracerSupport
 
 
+def _first_line(log: Path) -> str:
+    """First non-empty line of a runner log, trimmed; empty text when the log is unreadable."""
+    try:
+        with log.open(encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if line.strip():
+                    return line.strip()[:300]
+    except OSError:
+        pass
+    return "(no output)"
+
+
 def compute_flake(
     record: dict[str, Any], run_dir: Path, traced: ev.RunData, tracer: TracerSupport
 ) -> tuple[FlakeData, list[str]]:
@@ -30,17 +42,31 @@ def compute_flake(
     problems: list[str] = []
     for batch in flake_info["batches"]:
         reruns: list[ev.RunData | None] = []
+        ran: list[bool] = []
         for role in batch["roles"]:
             data, probs = tracer.collect(run_dir, record, role)
             problems.extend(probs)
             reruns.append(data)
+            exit_code = int(record["runs"][role]["exit_code"])
+            ran.append(tracer.rerun_executed(exit_code))
+            if not ran[-1] and not any(n["role"] == role for n in flake.not_run):
+                flake.not_run.append(
+                    {
+                        "role": role,
+                        "exit_code": exit_code,
+                        "first_line": _first_line(run_dir / ev.LOGS_DIR / f"{role}.log"),
+                    }
+                )
         for nodeid in batch["tests"]:
             base = traced.results.get(nodeid)
             outcomes = ["passed" if base is not None and base.passed else "failed"]
             reproduced: dict[int, set[str]] = {
                 k: set(events) for k, events in traced.trace.get(nodeid, {}).items()
             }
-            for data in reruns:
+            for data, executed in zip(reruns, ran, strict=True):
+                if not executed:
+                    outcomes.append("rerun-not-run")
+                    continue
                 result = data.results.get(nodeid) if data is not None else None
                 if result is None:
                     outcomes.append("missing")
@@ -52,7 +78,8 @@ def compute_flake(
                     reproduced[k] &= set(rerun_events.get(k, {}))
             flake.checked[nodeid] = {
                 "outcomes": outcomes,
-                "mixed": "passed" in outcomes and any(o != "passed" for o in outcomes),
+                "mixed": "passed" in outcomes
+                and any(o not in ("passed", "rerun-not-run") for o in outcomes),
                 "reproduced": {str(k): sorted(v) for k, v in sorted(reproduced.items())},
             }
     return flake, problems
