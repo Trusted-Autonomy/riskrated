@@ -27,12 +27,15 @@ import json
 import os
 import sys
 from collections import Counter
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from riskrated.decisions import languages as langs
+from riskrated.decisions import parsegaps
 from riskrated.decisions.cli_ext import (
+    add_config_arg,
     add_language_args,
     add_register_args,
     cmd_gaps,
@@ -43,6 +46,7 @@ from riskrated.decisions.cli_ext import (
     register_scope,
     repo_root_for,
     resolve_scan,
+    resolve_scan_policy,
     scan_prefix,
     tier_requested,
 )
@@ -53,7 +57,16 @@ from riskrated.decisions.dispositions import (
 )
 from riskrated.decisions.drift import DriftContext, check_drift, scan_tags
 from riskrated.decisions.engine import Config, DecisionAnalysis, analyze_decision
-from riskrated.decisions.lockfile import LOCK_FILENAME, LockError, build_lock, dumps, loads
+from riskrated.decisions.ir import Decision
+from riskrated.decisions.lockfile import (
+    LOCK_FILENAME,
+    SCHEMA_VERSION,
+    LockError,
+    OldSchemaError,
+    build_lock,
+    dumps,
+    loads,
+)
 from riskrated.decisions.register_scope import RegisterScopeError, build_scope_log, render_scope_log
 from riskrated.decisions.reviews import build_record, find_record, write_record
 from riskrated.decisions.scaffold import ScaffoldError, generate_scaffold
@@ -68,6 +81,7 @@ from riskrated.decisions.scan import (
     not_analysed_json,
     render_decision_text,
     render_not_analysed,
+    scan_notes,
     scan_path,
     score_sample,
     summarize,
@@ -107,11 +121,33 @@ def _print_failures(scan: ScanResult) -> None:
         print(f"NOTE: {note}", file=sys.stderr)
 
 
+def _print_scan_notes(decisions: Sequence[Decision], verbose: bool) -> None:
+    for line in scan_notes(decisions, verbose):
+        print(line)
+
+
 def _print_not_analysed(scan: ScanResult) -> None:
     if scan.skipped_folders:
         print(scan.skipped_folders)
+    for note in scan.exclude_notes:
+        print(note)
+    for gap in scan.parser_gaps:
+        print(gap.render())
+    summary = parsegaps.summary_line(scan.parser_gaps)
+    if summary:
+        print(summary)
     for line in render_not_analysed(scan):
         print(line)
+
+
+def _parser_gaps_json(scan: ScanResult) -> dict[str, Any]:
+    return {
+        "summary": parsegaps.summary_line(scan.parser_gaps),
+        "attributes": [
+            {"path": g.path, "line": g.line, "attribute": g.text, "message": g.render()}
+            for g in scan.parser_gaps
+        ],
+    }
 
 
 def _cmd_decisions(argv: list[str]) -> int:
@@ -121,6 +157,12 @@ def _cmd_decisions(argv: list[str]) -> int:
     p.add_argument("--format", choices=["text", "json"], default="text")
     p.add_argument("--vectors", action="store_true", help="show vector tables and pairs")
     p.add_argument("--summary", action="store_true", help="print counts only")
+    p.add_argument(
+        "--verbose",
+        action="store_true",
+        help="also list the ids of decisions with unknown coupling and of decisions with "
+        "folded literal operands",
+    )
     p.add_argument("--profile", help="validation profile JSON (authorization modules, hand tables)")
     _add_engine_args(p)
     add_language_args(p)
@@ -137,12 +179,16 @@ def _cmd_decisions(argv: list[str]) -> int:
     if ns.profile:
         profile = json.loads(Path(ns.profile).read_text(encoding="utf-8"))
     if ns.summary:
-        summary = summarize(scan, analyses, profile)
+        summary = summarize(scan, analyses, profile, verbose=ns.verbose)
         summary["parse_failures"] = [{"path": p_, "message": m} for p_, m in scan.failures]
         if scan.notes:
             summary["scope_notes"] = list(scan.notes)
         if scan.skipped_folders:
             summary["skipped_folders"] = scan.skipped_folders
+        if scan.exclude_notes:
+            summary["exclude_notes"] = list(scan.exclude_notes)
+        if scan.parser_gaps:
+            summary["parser_gaps"] = _parser_gaps_json(scan)
         if scan.skipped or scan.unsupported:
             summary["files_not_analysed"] = not_analysed_json(scan)
         print(dump_json(summary), end="")
@@ -155,6 +201,10 @@ def _cmd_decisions(argv: list[str]) -> int:
             payload["scope_notes"] = list(scan.notes)
         if scan.skipped_folders:
             payload["skipped_folders"] = scan.skipped_folders
+        if scan.exclude_notes:
+            payload["exclude_notes"] = list(scan.exclude_notes)
+        if scan.parser_gaps:
+            payload["parser_gaps"] = _parser_gaps_json(scan)
         if scan.skipped or scan.unsupported:
             payload["files_not_analysed"] = not_analysed_json(scan)
         print(dump_json(payload), end="")
@@ -167,6 +217,7 @@ def _cmd_decisions(argv: list[str]) -> int:
             f"({sum(1 for a in analyses if a.result is None)} unanalyzable, "
             f"{len(scan.failures)} files failed to parse)"
         )
+        _print_scan_notes(scan.decisions, ns.verbose)
         _print_not_analysed(scan)
     _print_failures(scan)
     return EXIT_GATE_FAILURE if scan.failures else EXIT_OK
@@ -229,6 +280,11 @@ def _cmd_lock(mode: str, argv: list[str]) -> int:
         help="directory to read `mcdc:` test tags from (repeatable; default: ROOT)",
     )
     p.add_argument("--exclusion-log", help="write the scope-exclusion log (markdown) to FILE")
+    p.add_argument(
+        "--verbose",
+        action="store_true",
+        help="list the ids of decisions with unknown coupling or folded literal operands",
+    )
     if mode == "update":
         p.add_argument("--reviewer", help="who reviewed this lock change (or env RR_REVIEWER)")
         p.add_argument("--dry-run", action="store_true", help="list the re-review items only")
@@ -251,10 +307,16 @@ def _cmd_lock(mode: str, argv: list[str]) -> int:
 
     previous = None
     previous_text: str | None = None
+    old_schema: str | None = None
     if lock_path.exists():
         try:
             previous_text = lock_path.read_text(encoding="utf-8")
             previous = loads(previous_text)
+        except OldSchemaError as exc:
+            if mode != "update":
+                print(f"rr scan: {exc}", file=sys.stderr)
+                return EXIT_CONFIG_ERROR
+            old_schema = str(exc)  # --update is the way to regenerate it: nothing to compare to
         except LockError as exc:
             print(f"rr scan: {exc}", file=sys.stderr)
             return EXIT_CONFIG_ERROR
@@ -331,6 +393,7 @@ def _cmd_lock(mode: str, argv: list[str]) -> int:
             findings += disposition_findings
         findings += _language_not_enabled_findings(scan)
         _print_findings(findings)
+        _print_scan_notes(selection.in_scope, ns.verbose)
         _print_not_analysed(scan)
         write_exclusion_log(selection)
         print(
@@ -359,6 +422,7 @@ def _cmd_lock(mode: str, argv: list[str]) -> int:
     write_exclusion_log(selection)
     _print_failures(scan)
     failed = EXIT_GATE_FAILURE if scan.failures else EXIT_OK
+    _print_scan_notes(selection.in_scope, ns.verbose)
     _print_not_analysed(scan)
     if new_text == previous_text:
         print(f"lock unchanged ({len(analyses)} decisions); no review record needed")
@@ -366,7 +430,13 @@ def _cmd_lock(mode: str, argv: list[str]) -> int:
         return failed
     if findings or previous is None:
         print("A human must re-review before this lock change merges:")
-        if previous is None:
+        if old_schema is not None:
+            print(
+                f"  [lock-schema-upgrade] -: {old_schema.split('; ')[0]}; it was regenerated and "
+                f"its {len(analyses)} decision(s) are listed as new (hashes of decisions with "
+                "literal operands, and coupling classes, can differ from the old lock)"
+            )
+        elif previous is None:
             print(f"  [initial-lock] -: first lock; all {len(analyses)} decision(s) are new")
         _print_findings(findings, "  ")
     if ns.dry_run:
@@ -395,7 +465,7 @@ def _cmd_lock(mode: str, argv: list[str]) -> int:
     record_path = write_record(lock_path, record)
     print(
         f"wrote {lock_path} ({len(analyses)} decisions; {len(selection.exclusions)} excluded by "
-        f"scope; schema provisional v1) and review record {record_path} "
+        f"scope; schema v{SCHEMA_VERSION}, provisional) and review record {record_path} "
         f"(reviewer {reviewer!r}, self-declared)"
     )
     return failed
@@ -406,9 +476,10 @@ def _cmd_sample(argv: list[str]) -> int:
     p.add_argument("root", nargs="?", default=".")
     p.add_argument("--sample", type=int, required=True)
     p.add_argument("--seed", type=int, default=0)
+    add_config_arg(p)
     ns = p.parse_args(argv)
     root = Path(ns.root).resolve()
-    scan = scan_path(root, root)
+    scan = scan_path(root, root, policy=resolve_scan_policy(ns, root))
     print(dump_json(draw_sample(root, scan, ns.sample, ns.seed)), end="")
     _print_failures(scan)
     return EXIT_OK
@@ -418,9 +489,11 @@ def _cmd_census(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="rr scan --census")
     p.add_argument("root", nargs="?", default=".")
     p.add_argument("--census", action="store_true", required=True)
+    add_config_arg(p)
     ns = p.parse_args(argv)
     root = Path(ns.root).resolve()
-    print(dump_json(census(root, scan_path(root, root))), end="")
+    scan = scan_path(root, root, policy=resolve_scan_policy(ns, root))
+    print(dump_json(census(root, scan)), end="")
     return EXIT_OK
 
 

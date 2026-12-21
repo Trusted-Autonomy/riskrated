@@ -78,7 +78,7 @@ def test_changed_expression_changes_the_lock() -> None:
 
 def test_lock_records_schema_status_requirements_hash_and_vectors() -> None:
     data = json.loads(lock_text())
-    assert data["schema_version"] == 1 and data["schema_status"] == "provisional"
+    assert data["schema_version"] == 2 and data["schema_status"] == "provisional"
     first = data["decisions"][0]
     assert first["id"] == "auth/gate.py::gate::1"
     assert first["requirement_ids"] == ["REQ-1"]
@@ -97,7 +97,7 @@ def test_lock_roundtrips_through_the_reader() -> None:
 @pytest.mark.parametrize(
     "mutate",
     [
-        lambda d: d.update(schema_version=2),
+        lambda d: d.update(schema_version=3),
         lambda d: d.pop("decisions"),
         lambda d: d["decisions"][0].pop("source_hash"),
         lambda d: d["decisions"].append(d["decisions"][0]),

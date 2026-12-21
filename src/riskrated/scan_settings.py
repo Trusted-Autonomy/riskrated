@@ -3,12 +3,14 @@
     [scan]
     languages = ["python", "rust"]     # source languages the decision scan may read
     include = ["src", "crates/*/src"]  # read only these folders (paths or globs from the root)
-    exclude = ["generated", "docs/api"]  # folders to skip on top of the built-in list
+    exclude = ["generated", "docs/api", "**/build.rs"]  # folders and files to skip as well
 
 Every key is optional. Without `languages` a scan reads Python only; `--languages` on the command
-line overrides it. `include` and `exclude` are honoured by `rr scan`, `rr plan` and `rr draft`
-(`skipdirs.py`, `docs/folders.md`). Strict like the rest of the config: unknown keys, wrong types,
-empty lists, absolute paths, `..` and unknown language names are errors (exit 2), never ignored.
+line overrides it. `include` and `exclude` are honoured by every reader of the project's files
+(`rr scan`, `rr plan`, `rr draft`, `rr graph`; `skipdirs.py`, `docs/folders.md`). An `exclude` entry
+without a `/` names folders; one with a `/` is a path glob that matches folders and files. Strict
+like the rest of the config: unknown keys, wrong types, empty lists, absolute paths, `..` and
+unknown language names are errors (exit 2), never ignored.
 """
 
 from __future__ import annotations
@@ -16,11 +18,14 @@ from __future__ import annotations
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import pathglob
 from .errors import ConfigError
 from .settings_util import str_list
+
+if TYPE_CHECKING:
+    from .skipdirs import FolderPolicy
 
 _KEYS = {"languages", "include", "exclude"}
 
@@ -61,12 +66,12 @@ def parse_scan_settings(raw: dict[str, Any]) -> ScanSettings | None:
             langs.get(name)  # unknown name -> ConfigError naming the known languages
     return ScanSettings(
         languages=None if names is None else tuple(sorted(names)),
-        include=_folders(table, "include"),
-        exclude=_folders(table, "exclude"),
+        include=_entries(table, "include"),
+        exclude=_entries(table, "exclude"),
     )
 
 
-def _folders(table: dict[str, Any], key: str) -> tuple[str, ...]:
+def _entries(table: dict[str, Any], key: str) -> tuple[str, ...]:
     if key not in table:
         return ()
     where = f"[scan].{key}"
@@ -75,13 +80,15 @@ def _folders(table: dict[str, Any], key: str) -> tuple[str, ...]:
     for entry in entries:
         text = pathglob.normalize(entry).rstrip("/")
         if text in ("", "."):
-            raise ConfigError(f"{where} entry {entry!r} names the whole root; list a folder")
+            raise ConfigError(
+                f"{where} entry {entry!r} names the whole root; list a folder or a glob"
+            )
         problem = pathglob.validate(text)
         if problem is not None:
             raise ConfigError(f"{where} entry {entry!r} is not a valid glob: {problem}")
         out.append(text)
     if len(set(out)) != len(out):
-        raise ConfigError(f"{where} lists a folder twice: {list(entries)!r}")
+        raise ConfigError(f"{where} lists an entry twice: {list(entries)!r}")
     return tuple(out)
 
 
@@ -105,3 +112,10 @@ def load_scan_settings(config_path: Path) -> ScanSettings | None:
             f"(allowed: {', '.join(sorted(_TOP_KEYS))})"
         )
     return parse_scan_settings(raw)
+
+
+def policy_for_config(config_path: Path, root: Path) -> FolderPolicy:
+    """The folder policy for a scan of `root` under the `[scan]` table of `config_path`."""
+    from .skipdirs import FolderPolicy
+
+    return FolderPolicy.for_settings(root, load_scan_settings(config_path))

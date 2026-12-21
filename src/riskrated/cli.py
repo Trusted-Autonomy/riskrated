@@ -5,7 +5,8 @@
     rr matrix --report-version X.Y.Z
     rr report --report-version X.Y.Z [--domains A,B] [--title T | --legacy-title] [--scope-note S]
                      [--slug S]
-    rr register render
+    rr register render | provisional-report [--format text|json]
+    rr [--provisional [--provisional-score N] [--provisional-override-scored]] CMD
     rr init   (a minimal riskrated.toml and register; every group: `rr --help`)
     rr score|baseline|ratchet|assurance, rr check scoring|profile|requirements|req-links|
        baseline|ratchet|all|report   (phase 1b, see riskrated.assurance.cli)
@@ -30,18 +31,22 @@ from . import __version__
 from .ci import detect_ci, git_info
 from .config import Config, load_config
 from .errors import ConfigError, RiskratedError
+from .failed_tests import run_lines
 from .gates import check_coverage, check_trace, render_coverage, render_trace
 from .provisional import (
     MIN_SCORE_SOURCE,
+    OVERRIDE_FLAG,
     SCORE_FLAG,
     activate_trial,
     active_banner,
     clear_trial,
     load_register_noticed,
     trial_banner,
+    trial_settings,
     vacuous_pass_note,
 )
-from .register import Register
+from .provisional_report import build_report, render_json, render_text
+from .register import Register, load_register
 from .render import render_markdown, render_provisional
 from .reports import generate_matrix, generate_report, output_path
 from .resolvers import build_resolvers
@@ -80,17 +85,26 @@ def _parser() -> argparse.ArgumentParser:
         prog="rr", description="Risk-rated assurance gates: coverage, traceability, reports."
     )
     parser.add_argument("--version", action="version", version=f"riskrated {__version__}")
-    # `_dispatch` takes these two off the front of the arguments before argparse runs; they are
+    # `_dispatch` takes these three off the front of the arguments before argparse runs; they are
     # declared here so `rr --help` shows them.
     parser.add_argument(
         "--provisional", action="store_true",
         help="try the gates with model-drafted (provisional) rows counted as rows, without "
              "editing the register; every output is marked PROVISIONAL RUN, not a verdict. "
-             "Works with run, check, report, matrix, register render; refused in CI",
+             "A row with a score a person wrote keeps it; a row with no score gets the trial "
+             "score. Works with run, check, report, matrix, register render, register "
+             "provisional-report; refused in CI",
     )
     parser.add_argument(
         SCORE_FLAG, type=int, default=None, metavar="N",
-        help="the score those rows get under --provisional (default: [gate].min_score)",
+        help="the trial score under --provisional (default: [gate].min_score). It is one flat "
+             "number given to provisional rows that have no score, not a rating of them; it "
+             "only makes unreviewed rows show up at the gate instead of vanishing",
+    )
+    parser.add_argument(
+        OVERRIDE_FLAG, action="store_true",
+        help="what-if only, under --provisional: give the trial score to every provisional row, "
+             "also to rows that have a score of their own",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -140,6 +154,12 @@ def _parser() -> argparse.ArgumentParser:
     reg = sub.add_parser("register", help="register tools")
     reg_sub = reg.add_subparsers(dest="register_command", required=True)
     reg_sub.add_parser("render", parents=[common], help="render the register as markdown tables")
+    prov = reg_sub.add_parser(
+        "provisional-report", parents=[common],
+        help="every provisional row: own score, trial score applied, and where they disagree "
+             "with the gate (read-only)",
+    )
+    prov.add_argument("--format", choices=("text", "json"), default="text")
     # The remaining groups are routed to their own packages by `_dispatch_command` before argparse
     # runs; they are declared here so `rr --help` lists every group (docs/commands.md).
     for name, text in ROUTED_GROUP_HELP.items():
@@ -260,6 +280,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
     )
     for result in results:
         print(f"{result.layer}: {result.status} -- {result.summary}")
+        if result.status == "failed":
+            for line in run_lines(result.failed_tests):
+                print(line)
     print(f"Wrote {path}")
     return EXIT_GATE_FAILURE if any(r.status == "failed" for r in results) else EXIT_OK
 
@@ -332,6 +355,22 @@ def _cmd_matrix(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_register_provisional_report(args: argparse.Namespace) -> int:
+    """Read the register as the file has it (never converted), whether or not `--provisional`
+    was given; the flag only sets which trial score and override the table assumes."""
+    root = Path(args.root) if args.root else None
+    config = load_config(Path(args.config), root)
+    register = load_register(config.resolve(config.register_path), config.register_format)
+    settings = trial_settings()
+    score, source, override = settings if settings else (config.min_score, MIN_SCORE_SOURCE, False)
+    report = build_report(register, config.layers, config.min_score, score, source, override)
+    if args.format == "json":
+        sys.stdout.write(render_json(report, register))
+    else:
+        print(render_text(report, register))
+    return EXIT_OK
+
+
 def _cmd_register_render(args: argparse.Namespace) -> int:
     ctx = _context(args)
     banner = trial_banner(ctx.register.trial)
@@ -398,18 +437,25 @@ def _route_new_family(args_in: list[str]) -> int | None:
 # a verdict, a trial run record or a clearly marked document. Anything else (baseline, ratchet,
 # scores, assurance, drafts, plans, findings, ...) would persist a result built on rows nobody
 # has reviewed, so it refuses the flag.
-_TRIAL_COMMANDS = ("run", "check", "report", "matrix", "register render")
+_TRIAL_COMMANDS = (
+    "run", "check", "report", "matrix", "register render", "register provisional-report",
+)
 
 
-def _split_trial_flags(args_in: list[str]) -> tuple[list[str], bool, int | None]:
-    """Take the leading `--provisional` and `--provisional-score N` off the arguments."""
+def _split_trial_flags(args_in: list[str]) -> tuple[list[str], bool, int | None, bool]:
+    """Take the leading `--provisional`, `--provisional-score N` and
+    `--provisional-override-scored` off the arguments."""
     rest = list(args_in)
     trial = False
+    override = False
     score: int | None = None
     while rest:
         token = rest[0]
         if token == "--provisional":
             trial = True
+            del rest[:1]
+        elif token == OVERRIDE_FLAG:
+            override = True
             del rest[:1]
         elif token == SCORE_FLAG or token.startswith(SCORE_FLAG + "="):
             if token == SCORE_FLAG:
@@ -429,16 +475,18 @@ def _split_trial_flags(args_in: list[str]) -> tuple[list[str], bool, int | None]
             break
     if score is not None and not trial:
         raise ConfigError(f"{SCORE_FLAG} only works together with --provisional")
+    if override and not trial:
+        raise ConfigError(f"{OVERRIDE_FLAG} only works together with --provisional")
     for token in rest:
-        if token == "--provisional" or token.split("=")[0] == SCORE_FLAG:
+        if token in ("--provisional", OVERRIDE_FLAG) or token.split("=")[0] == SCORE_FLAG:
             raise ConfigError(
                 f"{token.split('=')[0]} goes before the command, as in "
                 f"`rr --provisional check coverage` (it is an option of `rr`, not of the command)"
             )
-    return rest, trial, score
+    return rest, trial, score, override
 
 
-def _start_trial(rest: list[str], score: int | None) -> None:
+def _start_trial(rest: list[str], score: int | None, override: bool = False) -> None:
     """Check the command may run as a trial, settle the score, and switch trial mode on."""
     words = [w for w in rest if not w.startswith("-")][:2]
     allowed = any(
@@ -460,16 +508,22 @@ def _start_trial(rest: list[str], score: int | None) -> None:
         known, _ = probe.parse_known_args(rest)
         config = load_config(Path(known.config), Path(known.root) if known.root else None)
         score, source = config.min_score, MIN_SCORE_SOURCE
-    activate_trial(score, source)
+    activate_trial(score, source, override)
+    if override:
+        print(
+            f"rr: {OVERRIDE_FLAG}: what-if only; the trial score replaces the score a person "
+            f"wrote on any provisional row",
+            file=sys.stderr,
+        )
 
 
 def _dispatch(argv: list[str] | None = None) -> int:
     """Handle the `rr`-level `--provisional` options, run the command, close trial mode."""
     args_in = sys.argv[1:] if argv is None else argv
     try:
-        rest, trial, score = _split_trial_flags(args_in)
+        rest, trial, score, override = _split_trial_flags(args_in)
         if trial:
-            _start_trial(rest, score)
+            _start_trial(rest, score, override)
         code = _dispatch_command(rest)
         banner = active_banner()
         # a document written to stdout carries the banner as its own header line instead
@@ -562,6 +616,8 @@ def _dispatch_command(args_in: list[str]) -> int:
             return _cmd_report(args)
         if args.command == "matrix":
             return _cmd_matrix(args)
+        if args.register_command == "provisional-report":
+            return _cmd_register_provisional_report(args)
         return _cmd_register_render(args)
     except RiskratedError as exc:
         print(f"rr: error: {exc}", file=sys.stderr)

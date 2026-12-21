@@ -11,6 +11,7 @@ from collections.abc import Iterable, Sequence
 
 from ..config import Config, Layer
 from ..errors import ConfigError
+from ..failed_tests import LAYER_NOT_RUN
 from ..scans.model import load_records, record_file
 from ..scans.settings import SCAN_PREFIX, valid_scan_name
 from .base import Dead, Resolved, RunResult
@@ -74,5 +75,5 @@ class ScanResolver:
             exit_code=None,
             summary="scan evidence is produced by the scanner and imported with "
                     "`rr scans record`; riskrated never runs a scanner",
-            elapsed_s=0.0, output="",
+            elapsed_s=0.0, output="", failed_tests=LAYER_NOT_RUN,
         )

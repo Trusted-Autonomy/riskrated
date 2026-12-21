@@ -1,4 +1,4 @@
-// expect: konst::1 ## if ## A and B ## true ;; DEBUG ## ok
+// expect: konst::1 ## if ## A ## DEBUG ## ok
 const val DEBUG = false
 
 fun konst(): Int {

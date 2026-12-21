@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from riskrated.decisions.coupling import CouplingReport, classify, make_feasibility
-from riskrated.decisions.ir import COUPLING_UNCOUPLED, Decision
+from riskrated.decisions.ir import COUPLING_UNCOUPLED, COUPLING_UNKNOWN, Decision
 from riskrated.decisions.solver import (
     DEFAULT_CONDITION_CAP,
     ConditionCapExceeded,
@@ -43,6 +43,13 @@ def analyze_decision(decision: Decision, config: Config | None = None) -> Decisi
         notes.append(
             f"unique-cause requested but the decision is {coupling.coupling_class}; "
             "masking MC/DC applied (plan 02 section 4)"
+        )
+    if coupling.coupling_class == COUPLING_UNKNOWN:
+        notes.append(
+            "coupling unknown: at least one condition could not be read, so whether the "
+            "conditions share a variable is not known. No vector was removed for coupling; a "
+            "required vector may be infeasible. A human reads the conditions listed under "
+            "coupling before relying on these vectors"
         )
     try:
         result = solve(

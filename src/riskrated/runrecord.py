@@ -15,6 +15,12 @@ without a valid record:
 1a records and checks that a run happened and ended without failure. It does not yet tie each
 citation to a passing test; that is coverage gate v2 (1b-T6).
 
+Each layer also stores the names of the tests that failed (schema version 2): a list of names
+when the runner's output says them (`[]` means none failed), or `null` with a reason when it does
+not (`names_not_parseable`, `not_run`). A version 1 record has no such field, so its names are
+unknown; the gates read it as before. The names are plain data in the record, which is not signed
+or hashed as a whole (`output_sha256` hashes the raw output, not the names).
+
 A run record is not tamper-evident: whoever can write the file can forge it. Signing and
 attestation come in later phases; this rule only stops an accident (CI that forgot to run the
 suites, a stale artifact, a failing suite) from reading as green.
@@ -32,10 +38,13 @@ from typing import Any
 from . import __version__
 from .ci import tree_fingerprint
 from .config import Config
+from .failed_tests import REASONS, failing_suffix
 from .register import TrialInfo
 from .resolvers import RunResult
 
-RECORD_SCHEMA_VERSION = 1
+RECORD_SCHEMA_VERSION = 2
+# Version 1 records (no failed-test names) are still read: absent names mean unknown.
+_READABLE_VERSIONS = (1, 2)
 _RECORD_KEYS = {
     "schema_version", "tool_version", "git_sha", "config_sha256", "register_sha256",
     "started_at", "layers",
@@ -43,13 +52,17 @@ _RECORD_KEYS = {
 _LAYER_KEYS = {
     "name", "kind", "command", "status", "exit_code", "summary", "elapsed_s", "output_sha256",
 }
+_LAYER_KEYS_V2 = {"failed_tests", "failed_tests_truncated", "failed_tests_reason"}
 _STATUSES = {"passed", "failed", "not-run"}
 # written by `rr run` since the run record was bound to the working tree; absent in older
 # records, which are then reported as unbound (a problem in CI)
 _OPTIONAL_KEYS = {"tree_sha256"}
 # written only by a run under `rr --provisional` (model-drafted rows counted with a trial score).
 # A record that has them is never a verdict: a check without the flag refuses it.
-_TRIAL_KEYS = {"provisional", "provisional_score", "provisional_ids"}
+_TRIAL_KEYS = {
+    "provisional", "provisional_score", "provisional_ids", "provisional_own_score_ids",
+    "provisional_override_scored",
+}
 
 
 @dataclass(frozen=True)
@@ -89,6 +102,10 @@ def build_record(
                 "summary": r.summary,
                 "elapsed_s": round(r.elapsed_s, 3),
                 "output_sha256": hashlib.sha256(r.output.encode("utf-8")).hexdigest(),
+                "failed_tests": None if r.failed_tests.names is None
+                else list(r.failed_tests.names),
+                "failed_tests_truncated": r.failed_tests.truncated,
+                "failed_tests_reason": r.failed_tests.reason,
             }
             for r in results
         ],
@@ -97,6 +114,10 @@ def build_record(
         record["provisional"] = True
         record["provisional_score"] = trial.score
         record["provisional_ids"] = list(trial.ids)
+        if trial.own_score_ids:
+            record["provisional_own_score_ids"] = list(trial.own_score_ids)
+        if trial.override_scored:
+            record["provisional_override_scored"] = True
     return record
 
 
@@ -115,18 +136,20 @@ def _validate_shape(record: object) -> list[str]:
         problems.append(f"run record has unknown field(s): {', '.join(unknown)}")
     if missing:
         problems.append(f"run record lacks field(s): {', '.join(missing)}")
-    if record.get("schema_version") != RECORD_SCHEMA_VERSION or isinstance(
-        record.get("schema_version"), bool
-    ):
+    version = record.get("schema_version")
+    if version not in _READABLE_VERSIONS or isinstance(version, bool):
         problems.append(
-            f"run record schema_version is {record.get('schema_version')!r}, "
-            f"expected {RECORD_SCHEMA_VERSION}"
+            f"run record schema_version is {version!r}, expected {RECORD_SCHEMA_VERSION}"
         )
     if "provisional" in record and record["provisional"] is not True:
         problems.append("run record `provisional` must be true when present")
-    ids = record.get("provisional_ids", [])
-    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
-        problems.append("run record `provisional_ids` is not a list of strings")
+    for key in ("provisional_ids", "provisional_own_score_ids"):
+        ids = record.get(key, [])
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            problems.append(f"run record `{key}` is not a list of strings")
+    if record.get("provisional_override_scored", True) is not True:
+        problems.append("run record `provisional_override_scored` must be true when present")
+    layer_keys = _LAYER_KEYS | (_LAYER_KEYS_V2 if version == RECORD_SCHEMA_VERSION else set())
     layers = record.get("layers")
     if not isinstance(layers, list):
         problems.append("run record `layers` is not a list")
@@ -135,8 +158,8 @@ def _validate_shape(record: object) -> list[str]:
         if not isinstance(layer, dict):
             problems.append(f"run record layers[{i}] is not an object")
             continue
-        bad = sorted(set(layer) - _LAYER_KEYS)
-        lacking = sorted(_LAYER_KEYS - set(layer))
+        bad = sorted(set(layer) - layer_keys)
+        lacking = sorted(layer_keys - set(layer))
         if bad:
             problems.append(f"run record layers[{i}] has unknown field(s): {', '.join(bad)}")
         if lacking:
@@ -146,7 +169,29 @@ def _validate_shape(record: object) -> list[str]:
         status = layer.get("status")
         if not isinstance(status, str) or status not in _STATUSES:
             problems.append(f"run record layers[{i}] has invalid status {status!r}")
+        if version == RECORD_SCHEMA_VERSION and not (bad or lacking):
+            problems.extend(_validate_failed_tests(i, layer))
     return problems
+
+
+def _validate_failed_tests(index: int, layer: dict[str, Any]) -> list[str]:
+    where = f"run record layers[{index}]"
+    names = layer["failed_tests"]
+    truncated = layer["failed_tests_truncated"]
+    reason = layer["failed_tests_reason"]
+    found: list[str] = []
+    if names is not None and not (
+        isinstance(names, list) and all(isinstance(n, str) for n in names)
+    ):
+        found.append(f"{where} `failed_tests` is neither null nor a list of strings")
+    if not isinstance(truncated, int) or isinstance(truncated, bool) or truncated < 0:
+        found.append(f"{where} `failed_tests_truncated` is not a non-negative integer")
+    if reason is not None and reason not in REASONS:
+        found.append(f"{where} `failed_tests_reason` is {reason!r}, expected one of "
+                     f"{', '.join(REASONS)} or null")
+    if (names is None) != (reason is not None):
+        found.append(f"{where} has `failed_tests` null without a reason, or a reason with names")
+    return found
 
 
 def current_tree_hash(config: Config, *extra_excluded: Path) -> str:
@@ -263,10 +308,21 @@ def check_record(
         elif entry["status"] == "failed":
             problems.append(
                 f"run record: layer {layer.name!r} failed (exit code {entry['exit_code']})"
+                + _failing_tests_text(entry)
             )
         elif entry["status"] == "not-run" and layer.kind != "manifest":
             problems.append(f"run record: layer {layer.name!r} was recorded as not run")
     return RecordCheck(tuple(problems), tuple(warnings), False)
+
+
+def _failing_tests_text(entry: dict[str, Any]) -> str:
+    """What a gate message adds about a failed layer's tests: the names, or why there are none."""
+    if "failed_tests" not in entry:
+        return "; this record predates failed-test names, re-run `rr run` to get them"
+    names = entry["failed_tests"]
+    if names is None:
+        return "; failing test names are not recorded (the runner's output is not one `rr` parses)"
+    return failing_suffix(names, entry["failed_tests_truncated"])
 
 
 def recorded_layer_status(record_path: Path) -> dict[str, str]:

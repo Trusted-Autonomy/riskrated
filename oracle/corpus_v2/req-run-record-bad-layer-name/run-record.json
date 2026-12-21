@@ -9,7 +9,7 @@
         "pytest",
         "-q"
       ],
-      "elapsed_s": 0.203,
+      "elapsed_s": 0.223,
       "exit_code": 0,
       "kind": "pytest",
       "name": [
@@ -36,7 +36,7 @@
   ],
   "register_sha256": "b1c6ae4eddfcd8d02c5cf17db243a9be561b318706ab3709a27b9588b906d102",
   "schema_version": 1,
-  "started_at": "2026-10-22T20:56:25Z",
-  "tool_version": "0.0.1",
+  "started_at": "2026-12-21T17:36:06Z",
+  "tool_version": "0.1.0a2",
   "tree_sha256": null
 }

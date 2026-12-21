@@ -6,8 +6,11 @@ applied, ``source_hash`` and requirement links. Output is byte-identical on repe
 keys, fixed indentation, ASCII-only, no timestamps, no source positions (so reformatting a file does
 not change the lock; a changed expression changes ``source_hash`` and the entry).
 
-The schema is **provisional v1** (``schema_status: "provisional"``): milestone 1.2 freeze needs two
+The schema is **provisional** (``schema_status: "provisional"``): milestone 1.2 freeze needs two
 human raters and has not happened. Readers refuse any other ``schema_version`` (fail closed).
+Version 2 added the ``unknown`` coupling class, ``coupling_unread`` and ``folded_operands`` per
+entry, and literal operands folded out of expressions (hashes of such decisions changed). An older
+lock is refused with a message to run ``rr scan --update``.
 """
 
 from __future__ import annotations
@@ -19,16 +22,20 @@ from typing import Any
 
 from riskrated.decisions import languages as langs
 from riskrated.decisions.engine import Config, DecisionAnalysis
-from riskrated.decisions.ir import HASH_SCHEMA_TAG, expr_to_json, render
+from riskrated.decisions.ir import COUPLING_UNKNOWN, HASH_SCHEMA_TAG, expr_to_json, render
 from riskrated.decisions.solver import Feasibility
 
 LOCK_FILENAME = "riskrated.decisions.lock.json"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA_STATUS = "provisional"
 
 
 class LockError(ValueError):
     """The lockfile is malformed, from an unknown schema, or otherwise untrustworthy."""
+
+
+class OldSchemaError(LockError):
+    """The lock was written by an older riskrated. `rr scan --update` regenerates it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +73,18 @@ def build_entry(analysis: DecisionAnalysis, requirement_ids: Sequence[str] = ())
         "analyzable": analysis.result is not None,
         "requirement_ids": sorted(set(requirement_ids)),
     }
+    unread = sorted(
+        {
+            cid
+            for det in analysis.coupling.details
+            if det.kind == COUPLING_UNKNOWN
+            for cid in det.conditions
+        }
+    )
+    if unread:
+        entry["coupling_unread"] = unread
+    if d.folded:
+        entry["folded_operands"] = list(d.folded)
     result = analysis.result
     if result is None:
         entry["unanalyzable_reason"] = analysis.skipped_reason
@@ -217,9 +236,15 @@ def loads(text: str) -> Lock:
         raise LockError(f"lockfile is not valid JSON: {exc}") from exc
     if not isinstance(data, dict):
         raise LockError("lockfile root must be an object")
-    if data.get("schema_version") != SCHEMA_VERSION:
+    version = data.get("schema_version")
+    if isinstance(version, int) and not isinstance(version, bool) and version < SCHEMA_VERSION:
+        raise OldSchemaError(
+            f"lock schema_version {version} is from an older riskrated (this one writes "
+            f"{SCHEMA_VERSION}); regenerate it with `rr scan --update`"
+        )
+    if version != SCHEMA_VERSION:
         raise LockError(
-            f"unsupported lock schema_version {data.get('schema_version')!r}; "
+            f"unsupported lock schema_version {version!r}; "
             f"this reader supports {SCHEMA_VERSION} only (fail closed)"
         )
     for key in ("config", "scope", "decisions"):

@@ -20,6 +20,7 @@ import pytest
 from riskrated.decisions.engine import Config, analyze_decision
 from riskrated.decisions.lockfile import LOCK_FILENAME, build_lock, dumps
 from riskrated.decisions.scan import scan_path
+from riskrated.skipdirs import FolderPolicy
 from riskrated.tracing import evidence as ev
 from riskrated.tracing import jsonl, tracers
 from riskrated.tracing.config import TraceSettings
@@ -723,3 +724,47 @@ def test_the_jsonl_header_fields_match_the_shared_format() -> None:
     text = (rust.RUNTIME_DIR / "rr_trace_rt.rs").read_text()
     assert jsonl.SCHEMA in text
     assert re.search(r'TRACER_ID: &str = "rust-cargo-v1"', text)
+
+
+BUILD_RS = (
+    "fn main() {\n    let (a, b) = (true, false);\n    if a && b {\n"
+    '        println!("x");\n    }\n}\n'
+)
+
+
+def _lock_over_root(root: Path, policy: FolderPolicy) -> Path:
+    """A lock of every Rust decision under `root` that `policy` reads (what `rr scan --update`
+    writes with the matching `[scan]` table)."""
+    scan = scan_path(root, root, languages=["rust"], policy=policy)
+    assert not scan.failures, scan.failures
+    analyses = [analyze_decision(d, Config()) for d in scan.decisions]
+    reqs = {a.decision.id: ["REQ-1"] for a in analyses}
+    lock = build_lock(analyses, Config(), scope=[], requirement_ids=reqs, languages=["rust"])
+    path = root / LOCK_FILENAME
+    path.write_text(dumps(lock), encoding="utf-8")
+    return path
+
+
+def test_a_build_script_refuses_the_trace_and_names_the_exclude_line(tmp_path: Path) -> None:
+    write_crate(tmp_path)
+    (tmp_path / "build.rs").write_text(BUILD_RS, encoding="utf-8")
+    lock = _lock_over_root(tmp_path, FolderPolicy(tmp_path))
+    assert "build.rs::main::1" in lock.read_text(encoding="utf-8")
+    with pytest.raises(RunnerError) as refused:
+        rust_trace(tmp_path, lock)
+    message = str(refused.value)
+    assert "build.rs is a build script" in message
+    assert '[scan]\n    exclude = ["**/build.rs"]' in message
+    assert "rr scan --update" in message
+
+
+@needs_cargo
+def test_the_same_crate_traces_once_the_exclude_glob_keeps_the_build_script_out(
+    tmp_path: Path,
+) -> None:
+    write_crate(tmp_path)
+    (tmp_path / "build.rs").write_text(BUILD_RS, encoding="utf-8")
+    lock = _lock_over_root(tmp_path, FolderPolicy(tmp_path, exclude=("**/build.rs",)))
+    assert "build.rs" not in lock.read_text(encoding="utf-8")
+    _run_dir, gate = rust_trace(tmp_path, lock)
+    assert status(gate)[ALLOW_ID] == "PASS", gate.findings

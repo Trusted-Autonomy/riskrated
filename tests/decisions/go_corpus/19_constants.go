@@ -1,7 +1,7 @@
 // expect: <module>::1 ## assign ## A and B ## true ;; false ## unanalyzable: assigned to a constant
 // expect: <module>::2 ## assign ## A and B ## p ;; q ## unanalyzable: assigned at package level
 // expect: gate::1 ## if ## A and B ## debug ;; x ## ok
-// expect: gate::2 ## if ## A or B ## true ;; x ## ok
+// expect: gate::2 ## if ## A or B ## true ;; x ## unanalyzable: constant after folding literal operand(s)
 package corpus
 
 const debug = false

@@ -193,6 +193,13 @@ def evaluate(ctx: GateContext) -> GateResult:
             "the run is not trusted"
         )
     results = [_evaluate_decision(ctx, target) for target in ctx.targets]
+    for r in results:
+        if r.trace is not None and r.trace.faults:
+            findings.append(
+                f"INTERNAL FAULT in {r.decision_id}: {len(r.trace.faults)} observation(s) "
+                f"contradict the literal operands the scan folded out ({r.trace.faults[0]}); "
+                "the lock and the tracer disagree about this decision"
+            )
     passed = not findings and all(r.status == "PASS" for r in results)
     return GateResult(passed, findings, results)
 
@@ -291,6 +298,11 @@ def _evaluate_decision(ctx: GateContext, target: Target) -> DecisionResult:
                 if trace.evaluations
                 else " (not imported by any test, or shadowed by another installed copy)"
             )
+        )
+    if trace.faults:
+        result.reasons.append(
+            f"INTERNAL FAULT: {len(trace.faults)} observation(s) contradict a literal operand "
+            f"folded out of this decision (first: {trace.faults[0]}); not used as evidence"
         )
     tainted = sum(n for r, n in trace.rejected.items() if r.startswith("tainted"))
     if tainted:

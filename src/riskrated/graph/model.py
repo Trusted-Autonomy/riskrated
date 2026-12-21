@@ -8,12 +8,17 @@ Labels, strongest first:
     exact-local      bare name bound to a definition in the same file (module level or nested)
     imported         name or `module.name` bound by an import that resolves to a project file
     self-method      `self.m()` / `cls.m()` / `this.m()` / `super().m()` found in the enclosing
-                     class or a base class resolved by name (overrides in subclasses are not seen)
+                     class or a base class resolved by name (subclass overrides are not seen)
+    string-table     the target is a string the code holds in a table (`import_module(T[k])`,
+                     `getattr(mod, "main")`); a hint like the two below, never counted as exact
     function-by-name bare name with no local or import binding, one project-wide candidate
     method-by-name   `obj.m()` with unknown receiver, one project-wide method called `m`
     ambiguous:N      the name matches N > 1 candidates; one edge to each, all labelled alike
 
-Schema `rr-code-graph` version 1 (provisional).
+Calls whose target cannot be named statically are kept apart from the edges as `dynamic_sites`.
+
+Schema `rr-code-graph` version 2 (provisional). Version 1 had no `dynamic_sites` and no
+`string-table` label.
 """
 
 from __future__ import annotations
@@ -26,19 +31,32 @@ from typing import Any
 from ..errors import RiskratedError
 
 SCHEMA = "rr-code-graph"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DEFAULT_GRAPH = ".riskrated/code-graph.json"
 
 EXACT_LOCAL = "exact-local"
 IMPORTED = "imported"
 SELF_METHOD = "self-method"
+STRING_TABLE = "string-table"
 FUNCTION_BY_NAME = "function-by-name"
 METHOD_BY_NAME = "method-by-name"
 AMBIGUOUS = "ambiguous"
 
-_RANK = {EXACT_LOCAL: 0, IMPORTED: 1, SELF_METHOD: 2, FUNCTION_BY_NAME: 3, METHOD_BY_NAME: 4}
-_AMBIGUOUS_RANK = 5
-KNOWN_BASE_LABELS = (EXACT_LOCAL, IMPORTED, SELF_METHOD, FUNCTION_BY_NAME, METHOD_BY_NAME)
+_RANK = {
+    EXACT_LOCAL: 0, IMPORTED: 1, SELF_METHOD: 2, STRING_TABLE: 3, FUNCTION_BY_NAME: 4,
+    METHOD_BY_NAME: 5,
+}
+_AMBIGUOUS_RANK = 6
+KNOWN_BASE_LABELS = (
+    EXACT_LOCAL, IMPORTED, SELF_METHOD, STRING_TABLE, FUNCTION_BY_NAME, METHOD_BY_NAME,
+)
+
+# How far a dynamic call site was resolved through string tables.
+RESOLVED = "resolved"  # every candidate string is known; edges cover all of them
+PARTIAL = "partial"  # some candidate strings known, others not; edges cover the known ones
+UNRESOLVED = "unresolved"  # no candidate known (or `eval`-like: nothing to look up)
+RESOLUTIONS = (RESOLVED, PARTIAL, UNRESOLVED)
+IMPORT_KINDS = frozenset({"import-module", "dunder-import", "dynamic-import", "require"})
 
 MODULE_NAME = "<module>"  # the pseudo-definition that holds a file's module-level code
 
@@ -103,6 +121,29 @@ class Edge:
     lines: list[int]
 
 
+@dataclass(slots=True)
+class DynamicSite:
+    """A call whose target cannot be named statically. Not an edge."""
+
+    path: str
+    line: int
+    col: int
+    function: str  # id of the enclosing definition (`path::<module>` for module-level code)
+    kind: str  # import-module, getattr, subscript-call, eval, ...
+    expr: str  # the source text, whitespace collapsed, cut at 120 characters
+    resolution: str  # one of RESOLUTIONS
+    candidates: list[str] = field(default_factory=list)  # strings a table gave, sorted, capped
+    sources: list[dict[str, Any]] = field(default_factory=list)  # {path, line, what}
+    targets: list[str] = field(default_factory=list)  # definition ids the edges point to
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "path": self.path, "line": self.line, "col": self.col, "function": self.function,
+            "kind": self.kind, "expr": self.expr, "resolution": self.resolution,
+            "candidates": self.candidates, "sources": self.sources, "targets": self.targets,
+        }
+
+
 @dataclass
 class CodeGraph:
     files: dict[str, str] = field(default_factory=dict)  # path -> sha256 of its bytes
@@ -110,6 +151,7 @@ class CodeGraph:
     edges: list[Edge] = field(default_factory=list)
     stats: dict[str, Any] = field(default_factory=dict)
     parse_failures: list[dict[str, str]] = field(default_factory=list)
+    dynamic_sites: list[DynamicSite] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self._callers_of: dict[str, list[Edge]] | None = None
@@ -141,6 +183,33 @@ class CodeGraph:
 
     def entry_points(self) -> list[Definition]:
         return [d for d in self.definitions.values() if d.entry]
+
+    def is_exported(self, definition: Definition) -> bool:
+        """A module's top-level code, a public top-level function or class, or a public method of
+        a top-level class: what code in another file can reach by name or string."""
+        if definition.kind == "module":
+            return True
+        if definition.name.startswith("_"):
+            return False
+        return definition.qualname.count(".") == (1 if definition.class_name else 0)
+
+    def unresolved_sites(self) -> list[DynamicSite]:
+        """Sites not resolved completely: `unresolved` and `partial`."""
+        return [x for x in self.dynamic_sites if x.resolution != RESOLVED]
+
+    def relevant_sites(self, target: str, chain: Iterable[str] = ()) -> list[DynamicSite]:
+        """The unresolved or partly resolved dynamic sites that could change the answer for
+        `target`: a site in a file that holds the target or one of its callers, and a dynamic
+        import anywhere when the target is exported (it can load the target's module). A site
+        resolved completely never counts."""
+        ids = {target, *chain}
+        paths = {self.definitions[i].path for i in ids}
+        exported = self.is_exported(self.definitions[target])
+        return [
+            site for site in self.dynamic_sites
+            if site.resolution != RESOLVED
+            and (site.path in paths or (exported and site.kind in IMPORT_KINDS))
+        ]
 
     # --- queries ---------------------------------------------------------------------------------
 
@@ -203,8 +272,10 @@ class CodeGraph:
         include_tests: bool = True,
     ) -> list[Reached]:
         """The entry points that reach `target` (the target itself when it is one)."""
-        out = [r for r in self.callers(target, depth, labels, include_tests)
-               if self.definitions[r.id].entry]
+        return self.entries_among(target, self.callers(target, depth, labels, include_tests))
+
+    def entries_among(self, target: str, reached: Iterable[Reached]) -> list[Reached]:
+        out = [r for r in reached if self.definitions[r.id].entry]
         if self.definitions[target].entry:
             out.insert(0, Reached(target, 0, (), (target,)))
         return out
@@ -233,6 +304,10 @@ class CodeGraph:
                 {"caller": e.caller, "callee": e.callee, "label": e.label, "lines": e.lines}
                 for e in sorted(self.edges, key=lambda e: (e.caller, e.callee, e.label))
             ],
+            "dynamic_sites": [
+                x.as_json()
+                for x in sorted(self.dynamic_sites, key=lambda x: (x.path, x.line, x.col, x.kind))
+            ],
             "stats": self.stats,
             "parse_failures": sorted(self.parse_failures, key=lambda f: f["path"]),
         }
@@ -241,6 +316,11 @@ class CodeGraph:
     def from_json(cls, data: object, where: str) -> CodeGraph:
         if not isinstance(data, dict) or data.get("schema") != SCHEMA:
             raise GraphError(f"{where}: not a {SCHEMA!r} file (top-level `schema` is wrong)")
+        if data.get("schema_version") == 1:
+            raise GraphError(
+                f"{where}: written by an older rr (schema_version 1, no dynamic call sites); "
+                "regenerate with `rr graph build`"
+            )
         if data.get("schema_version") != SCHEMA_VERSION or isinstance(
             data.get("schema_version"), bool
         ):
@@ -259,6 +339,14 @@ class CodeGraph:
                     in_test=d["in_test"],
                     entry=[EntryTag(t["kind"], t["evidence"], t["declared"]) for t in d["entry"]],
                 )
+            for x in data["dynamic_sites"]:
+                if x["resolution"] not in RESOLUTIONS or x["function"] not in graph.definitions:
+                    raise GraphError(f"{where}: a dynamic site is malformed")
+                graph.dynamic_sites.append(DynamicSite(
+                    x["path"], x["line"], x["col"], x["function"], x["kind"], x["expr"],
+                    x["resolution"], list(x["candidates"]), [dict(c) for c in x["sources"]],
+                    list(x["targets"]),
+                ))
             for e in data["edges"]:
                 if not valid_label(e["label"]):
                     raise GraphError(f"{where}: edge has unknown label {e['label']!r}")

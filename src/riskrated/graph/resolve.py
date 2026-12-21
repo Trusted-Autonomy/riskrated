@@ -19,6 +19,10 @@ How a call is resolved (first rule that applies wins):
   several are `ambiguous:N`.
 
 A class called like a function resolves to its constructor (`__init__`, `constructor`).
+
+Calls whose target is a string (`import_module(x)`, `getattr(m, n)`, `T[k]()`, ...) are not calls
+in the sense above; `dynamic.py` follows them through string tables afterwards and adds edges
+labelled `string-table`, or reports them as `dynamic_sites`.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from dataclasses import dataclass
 from ..draft.languages import is_test_path
 from ..pathglob import matches_any
 from . import python_facts
+from .dynamic import count_sites, resolve_dynamic
 from .facts import CallFact, FileFacts, ImportFact
 from .model import (
     AMBIGUOUS,
@@ -75,6 +80,9 @@ class Resolver:
         self._edges: dict[tuple[str, str, str], set[int]] = defaultdict(set)
         self._functions_by_name: dict[str, list[str]] = defaultdict(list)
         self._methods_by_name: dict[str, list[str]] = defaultdict(list)
+        # for the string solver: where a definition's name sits, and every resolved call of it
+        self._pos_def: dict[tuple[str, int, int], str] = {}
+        self._call_sites: dict[str, list[tuple[FileFacts, CallFact, str]]] = defaultdict(list)
 
     # --- definitions -----------------------------------------------------------------------------
 
@@ -87,6 +95,7 @@ class Resolver:
             facts = self.files[path]
             for call in facts.calls:
                 self._resolve_call_site(facts, call)
+        resolve_dynamic(self)
         self._entries()
         self._finish()
         return self.graph
@@ -107,6 +116,7 @@ class Resolver:
                 id_, facts.path, facts.language, d.name, d.qualname, d.kind, d.start, d.end,
                 d.name_line, d.name_col, d.class_name, test, list(d.entry),
             )
+            self._pos_def[(facts.path, d.name_line, d.name_col)] = id_
 
     def _module_def(self, facts: FileFacts) -> str:
         id_ = f"{facts.path}::{MODULE_NAME}"
@@ -380,6 +390,8 @@ class Resolver:
             return
         ids, label = got
         self._emit(facts, call, ids, label)
+        for id_ in ids:
+            self._call_sites[id_].append((facts, call, label))
 
     def _resolve_bare(self, facts: FileFacts, call: CallFact) -> tuple[list[str], str] | str:
         if call.shadowed:
@@ -514,7 +526,11 @@ class Resolver:
         g = self.graph
         for (caller, callee, label), lines in sorted(self._edges.items()):
             g.edges.append(Edge(caller, callee, label, sorted(lines)))
-        used = {e.caller for e in g.edges} | {d.id for d in g.definitions.values() if d.entry}
+        used = (
+            {e.caller for e in g.edges} | {e.callee for e in g.edges}
+            | {x.function for x in g.dynamic_sites}
+            | {d.id for d in g.definitions.values() if d.entry}
+        )
         for id_ in [i for i, d in g.definitions.items() if d.kind == "module" and i not in used]:
             del g.definitions[id_]
         dropped = dict(self.dropped)
@@ -532,6 +548,7 @@ class Resolver:
             "ambiguous_edges_by_n": _ambiguous_histogram(g.edges),
             "entry_points": len(g.entry_points()),
             "no_edge_by_reason": dict(sorted(dropped.items())),
+            "dynamic": count_sites(g.dynamic_sites),
         }
 
 

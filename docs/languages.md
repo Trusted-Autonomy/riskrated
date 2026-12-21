@@ -77,7 +77,7 @@ languages = ["python", "rust", "typescript"]
 * Default is `python` only, so existing scans, locks and reports do not change.
 * `--languages` works on `rr scan decisions`, `scaffold`, `scope`, `--check` and `--update`. Not on `--impact`, `gaps` or `--stale-status`.
 * Precedence: `--languages`, then `[scan]` in the `--config` file, then the default.
-* `[scan]` is strict: an unknown key, an empty or duplicated list or an unknown language name is exit 2. `rr scan` finds `riskrated.toml` in the scanned directory without `--config`. `[scan]` also takes `include` and `exclude` (folders): [folders.md](folders.md).
+* `[scan]` is strict: an unknown key, an empty or duplicated list or an unknown language name is exit 2. `rr scan` finds `riskrated.toml` in the scanned directory without `--config`. `[scan]` also takes `include` and `exclude` (folders, and files by path glob such as `**/build.rs`): [folders.md](folders.md).
 * A file in a registered but not enabled language is never analyzed. If a register row in scope points at one, the exclusion log lists it as `language-not-enabled` (with the flag to add).
 
 ### Lockfile
@@ -286,7 +286,8 @@ cargo = "/path/to/cargo"      # optional: another cargo
 | assigned boolean `let ok = a && b;` read by the very next statement (`if ok`, `while ok`, `return ok`, a tail `ok`, also `!ok`) | traced at the assignment |
 | assigned boolean with a statement between assignment and read, `ok && c`, a chain, a read in a branch, `else`, loop body, closure, match guard or `assert!`, `let mut`, a name used more than twice | untraceable |
 | a file already using the name `rr_trace_rt` | untraceable |
-| instrumented `build.rs`; a package on edition 2015; a dependency already named `rr_trace_rt` | whole run refused |
+| instrumented `build.rs`; a package on edition 2015; a dependency already named `rr_trace_rt` | whole run refused. The message for `build.rs` gives the fix: `[scan] exclude = ["**/build.rs"]`, then `rr scan --update` |
+| a struct-pattern field with an attribute (`Ev::Job { id, #[cfg(windows)] handle, .. }`) | untraceable: the scan reads the file with the attribute blanked (grammar gap, [how-it-scans.md](how-it-scans.md#7-what-it-cannot-see)); rewriting it would drop the attribute |
 
 #### Limits
 
@@ -388,7 +389,8 @@ clearly a value (string, number, template, array, object, `null`, `undefined`, r
 JSX), the decision is `value_select`: `const list = a || [];`, `return b || "none"`, `{p.user && <b/>}`.
 
 * It is listed (the control flow is real) and is not subject to the assigned-boolean rule.
-* Its note: a condition is true when its operand is truthy (not false, `0`, `-0`, `0n`, `""`, `null`, `undefined`, `NaN`); a literal last operand makes its `F` value impossible.
+* Its note: a condition is true when its operand is truthy (not false, `0`, `-0`, `0n`, `""`, `null`, `undefined`, `NaN`).
+* A *literal* last operand (`a ?? ''`, `a || 0`, `a || []`) is folded out of the decision instead of kept as a condition that can never be false; see [how-it-scans.md](how-it-scans.md) section 4.1. A name, call or member access as last operand stays a condition.
 * Truthiness is not modelled beyond that note; no types.
 
 #### Assigned booleans
@@ -661,7 +663,7 @@ inside the expression; is a fold expression; or is an assigned boolean that cann
 | Gap | Effect |
 |---|---|
 | no preprocessor, types or name resolution | overloads in other files, lower-case macros, macros from other files, user-defined conversions and implicit integer-to-bool conversions are invisible |
-| leaf conditions compared as text | the coupling check reads them as a Python-like model with unbounded integers: C overflow, wrap-around and unsigned arithmetic are not modelled; a leaf it cannot read is opaque |
+| leaf conditions compared as text | the value-coupling check reads them as a Python-like model with unbounded integers: C overflow, wrap-around and unsigned arithmetic are not modelled. Which variables two conditions share is read from the C parse tree; a leaf the reader cannot read makes the decision's coupling `unknown` (docs/how-it-scans.md, section 4), and aliasing (`q = p`) is not modelled |
 | `.h` is always C | rename a C++ header |
 | a `#ifdef` that cuts through an expression | the file fails with only `PARSE FAILURE: FILE: syntax error near line N, column 1`; the message does not name the preprocessor, which is the cause (run 2026-12-14) |
 | conditions repeated in one decision | identical text is one condition. `(a&&b)||(!a&&c)` has 3 conditions. `(STATUS & 1u) && (STATUS & 1u)` on a `volatile` register became `A and A` with no volatile warning; for a repeated call such as `g(b) && g(b)` the note says it assumes the call gives the same answer twice. The vector count can differ from a tool that counts every occurrence |

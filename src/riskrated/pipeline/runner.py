@@ -21,6 +21,7 @@ from ..assurance.ratchet import finding_key  # noqa: F401  (documents the key fo
 from ..ci import git_info
 from ..config import MIN_SCORE_CAP_ENV, Config
 from ..errors import ConfigError
+from ..failed_tests import FAILING_MARKER, RUN_LINE_PREFIX, RUN_MORE, RUN_UNKNOWN_PREFIX
 from ..register import Register, Row
 from . import baseconfig
 from .model import CiReport, Finding, StepResult
@@ -220,17 +221,24 @@ def parse_gates(step: str, stdout: str) -> tuple[list[Finding], list[str]]:
         text = text.removesuffix(_ACCEPTED_TAG)
         f_gate = "run-record" if text.startswith("run record:") else gate
         text = text.replace("run record: run record: ", "run record: ", 1)
-        findings.append(Finding(step, f_gate, text, accepted=accepted))
+        text, _, names = text.partition(FAILING_MARKER)
+        findings.append(Finding(
+            step, f_gate, text, accepted=accepted,
+            detail=[n.strip() for n in names.split(", ")] if names else [],
+        ))
     return findings, notes
 
 
 def parse_run(step: str, stdout: str, exit_code: int) -> tuple[list[Finding], list[str]]:
     """`rr run`: a layer line `name: failed -- detail` is a finding; exit 1 with none is too."""
-    findings = [
-        Finding(step, "suite", line.strip())
-        for line in stdout.splitlines()
-        if re.match(r"^\S+: (failed|error)\b", line)
-    ]
+    findings: list[Finding] = []
+    for line in stdout.splitlines():
+        if re.match(r"^\S+: (failed|error)\b", line):
+            findings.append(Finding(step, "suite", line.strip()))
+        elif findings and line.startswith(RUN_LINE_PREFIX):
+            findings[-1].detail.append(line[len(RUN_LINE_PREFIX):].strip())
+        elif findings and (RUN_MORE.match(line) or line.startswith(RUN_UNKNOWN_PREFIX)):
+            findings[-1].detail.append(line.strip())
     return findings, []
 
 

@@ -23,6 +23,8 @@ jobs:
           echo "tag=${GITHUB_REF_NAME} riskrated=${core} riskrated-owasp=${owasp}"
           test "v${core}" = "${GITHUB_REF_NAME}"
           test "${owasp}" = "${core}"
+      - name: CHANGELOG.md must have a section for this version (it becomes the GitHub Release text)
+        run: python3 scripts/release_notes.py "${GITHUB_REF_NAME#v}" > /dev/null
       - name: Build both distributions
         run: |
           uv build --out-dir dist/riskrated
@@ -80,3 +82,32 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
+
+  github-release:
+    # After both uploads succeeded: the GitHub Release page, with the CHANGELOG.md section as its text and the
+    # built files attached. Versions with a/b/rc in the number are marked pre-release.
+    needs: [publish-riskrated-owasp, publish-riskrated]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          python3 scripts/release_notes.py "$version" > notes.md
+          flags=""
+          if echo "$version" | grep -Eq '(a|b|rc)[0-9]+$'; then flags="--prerelease"; fi
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "riskrated $version" --notes-file notes.md $flags
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "riskrated $version" --notes-file notes.md --verify-tag $flags
+          fi

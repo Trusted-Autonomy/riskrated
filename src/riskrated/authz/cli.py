@@ -77,7 +77,7 @@ def run_check(
     today: date | None = None,
 ) -> CheckResult:
     """Identify, read declared vectors, compare. Raises RiskratedError for tool/config errors."""
-    ident = identify(project, settings)
+    ident = identify(project, settings, config_path=config_path)
     inventory = build_inventory(project, settings, config_path)
     claims, problems, _ = collect_declared(project, settings, ident.root, ident.items)
     records: list[dict[str, object]] = []

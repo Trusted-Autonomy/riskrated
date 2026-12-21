@@ -18,7 +18,7 @@ into a **lock** (`riskrated.decisions.lock.json`); `rr scan --check` fails when 
 
 It does not: run your code, certify anything, or produce a risk score. riskrated reports evidence
 against checks you state. It is not a compliance or certification tool. Status: lockfile and decision
-schemas are **provisional v1** (the freeze needs two human raters).
+schemas are **provisional** (lock schema v2; the freeze needs two human raters).
 
 Technical detail below.
 
@@ -31,7 +31,8 @@ Technical detail below.
 | `riskrated.toml` | loaded from the scanned directory, else the working directory, when it exists (`--config FILE` names one; a missing file is fine). `[scan] languages`, `include` and `exclude` apply; `--languages` beats the file |
 | a file in a language that is not enabled, or has no analyzer | never analyzed, and **reported**: after the summary line `rr scan` prints `N source files not analysed: c (3): language not enabled (add to --languages)` for languages with an analyzer, and `N source files not analysed: java (2): no analyzer exists` for the rest (C#, SQL files and so on; counted by file extension, in the directories the scan reads). `rr scan --check` fails with a `[language-not-enabled]` finding for the first kind and prints only the note for the second (nothing can be enabled). `rr scan decisions` still exits 0, so read the line. `--languages csharp` is exit 2 (`unknown language`). A register row pointing at such a file is reported `language-not-enabled`, not as covered |
 | C and C++ | read before the preprocessor: macro bodies and every `#if` branch are read as written and marked as such; a C++ header named `.h` is read as C and fails |
-| skipped directories | one policy shared with `rr plan` and `rr draft`: `.git`, `.venv`, `node_modules`, `.riskrated`, tool caches always; `target`, `build`, `dist`, `vendor` and similar only with a build file beside them. A line `skipped by default: ...` names what was skipped. `[scan] include` / `exclude` narrow or extend it. See [folders.md](folders.md) |
+| skipped directories | one policy shared with `rr plan`, `rr draft`, `rr graph`, `rr authz` and `rr mutation`: `.git`, `.venv`, `node_modules`, `.riskrated`, tool caches always; `target`, `build`, `dist`, `vendor` and similar only with a build file beside them. A line `skipped by default: ...` names what was skipped. `[scan] include` / `exclude` narrow or extend it; see the next row and [folders.md](folders.md) |
+| `[scan] exclude` | an entry **without `/`** is a folder name (glob allowed), skipped anywhere, and never names a file. An entry **with `/`** is a glob over the full root-relative path, matched against every folder and every file: `*` stays inside one segment, `**` crosses segments (`**/build.rs` removes every build script). A matching folder is skipped whole. `exclude` wins over `include`; an exclude outside `include` removes nothing. The summary line ends `skipped by [scan] exclude: gen (2 files), **/build.rs (3 files)` (files removed per entry, counted over all file types); an entry that removed nothing prints `note: exclude X matched no files`. `--check`, `--update`, `--scope`, `--sample`, `--census` and `--impact` all read the same policy (`--config FILE` on each). `rr trace` works from the lock, so after changing `exclude` run `rr scan --update` |
 | parsing | Python's own `ast`. Nothing is imported or executed; no network |
 | a file that does not parse | a parse failure, command exits non-zero. Never silently skipped |
 | scope | a list of plain dicts: `path` glob, optional `function` glob or exact `decision` id, optional `requirement_ids`. Everything outside scope goes to an exclusion log with a reason |
@@ -141,6 +142,10 @@ Real conditions are often not independent. Each decision gets one **coupling cla
 | `identical-condition-repeat` | the same condition occurs more than once |
 | `shared-variable` | two conditions mention the same variable (`account is None or account.status != 'active'`) |
 | `value-coupled` | conditions constrain each other even for unordered operands: `x > 5 and x < 3`, `x == 1 or x != 1`, `x == 1 and x == 2`, `a < b and a >= b`, `lic.p and lic.p != '*'` |
+| `unknown` | at least one condition's text could not be read by the language's own reader, so the scan cannot say whether the conditions are coupled. Never `uncoupled` by default: see "Unknown coupling" below |
+
+Coupling is only ever *looked for* between two or more conditions: a decision with one condition (for
+example after literal folding, section 4.1) is never `unknown`.
 
 Coupling is found by comparing the operands each condition is about. For every vector, only the
 conditions that were *evaluated* constrain it. Each vector gets a verdict:
@@ -165,6 +170,102 @@ derived requirement), not a stub to fill. `x is None and x.attr` is also caught:
 
 If you ask for unique-cause on a coupled decision, the engine applies masking instead and records both
 the criterion requested and the one applied, with a note.
+
+### Unknown coupling
+
+`unknown` means "could not read", not "coupled". It is used **only** when at least one condition of a
+decision with two or more conditions has text the language's reader could not turn into variables and
+comparisons (an unexpanded macro, a token tree it cannot re-parse, a hand-built or truncated
+condition). It is fail-closed:
+
+* **Vectors**: none are pruned. Every vector stays `feasible`, exactly as for `uncoupled`; the decision keeps its full required set. `unknown` never lowers what a test set must show.
+* **Criterion**: unique-cause falls back to masking, as for any coupled decision, with a note.
+* **Visible**: `coupling: unknown` in `rr scan decisions` with a note naming the unread conditions; `coupling_class` and `coupling_details` in JSON; `coupling_class` plus `coupling_unread` (ids of the unread conditions) in the lock.
+* **Counted**: the footer of `rr scan decisions`, `--check` and `--update` says `N decisions have unknown coupling`, and `--summary` has `unknown_coupling_decisions`. `--verbose` lists the ids.
+* **Gates**: there is no new finding kind. `unknown` is a label for the reviewer: it does not by itself pass, fail or waive anything. A hash change from a changed condition is `changed-hash` as before.
+* **SARIF**: unchanged; the SARIF output carries no coupling field.
+* Severity order, mildest first: `uncoupled`, `identical-condition-repeat`, `shared-variable`, `value-coupled`, `unknown`.
+
+**How variables are read.** Python conditions are read with Python's `ast`; every other language with
+its own tree-sitter grammar, walking identifier nodes. Neither is a regex over the text. A name that
+only introduces a binding inside the condition is not a shared variable, and the member name after
+`.` / `?.` / `->` / `::` is not a variable.
+
+| language | read as a variable (root of the chain) | not a variable |
+|---|---|---|
+| Python | names, attribute chains (`a.b.c` is `a`), walrus targets, call arguments | a bare-name callee (`f(x)` reads `x`), lambda parameters, comprehension targets (`x` in `any(x > 1 for x in xs)`) |
+| TypeScript / JavaScript | names, `a?.b`, `a!.b`, `a as T`, `typeof a`, `a instanceof T`, `!a`, template-literal substitutions | arrow-function parameters, type names, property names, `null` / `undefined` |
+| Rust | method chains by root (`a.iter().any(\|x\| ..)` is `a`), `matches!(a, ..)` argument, `if let` / `let` chains, `a?`, `a as T`, `&a`, `*a` | closure parameters, pattern bindings, type and enum paths |
+| Go, Java, Kotlin, C | identifiers, selector / field / member chains by root, call arguments, casts | lambda / closure parameters; type and member names; `nil` / `null` / `true` |
+
+**Aliasing is not modelled.** `a` and `b = a` are two names, so `a is None or b.x` is `uncoupled`,
+not `shared-variable`. So are two different names for one value through a field, a reference, a
+pointer or a dictionary key. `uncoupled` means "no shared name found", not "independent".
+
+### 4.1 Constant folding of literal operands
+
+In plain words: a condition that is just a literal (`True`, `''`, `0`, `null`) can only ever give one
+answer, so it is not a thing a test can vary. Counting it as a condition made the scan ask for a test
+that no program could write. Example (TypeScript): `ev.payload?.state ?? ''` was read as `A or B` with
+`B` = `'' != null`. `B` can never be false, but the vector with `B` false was listed as feasible and
+required. Now `B` is removed and the decision has one condition, `A`. Aliasing and constants by name
+are the limits: `DEBUG` may be a constant, but the scan cannot know, so it is never folded.
+
+**Folded** (only true literals):
+
+| kind | examples |
+|---|---|
+| booleans, numbers, strings | `True`, `false`, `0`, `-1`, `0x0`, `'x'`, `''` |
+| null-like | `None`, `null`, `undefined` |
+| literal-only containers | `[]`, `{}`, `()`, `[1, 'x']`, `{k: 1}`, `(1, 2)` |
+| strings with no substitution | Python `f'plain'`, JavaScript `` `plain` `` |
+| `!`/`not`/unary minus of the above | `not None`, `!0`, `-1` |
+
+**Not folded** (the operand stays a condition and keeps its vectors): a name even if it holds a
+constant (`DEBUG`, `NaN`, `NULL`), a call (`f()`), member access (`b.c`), anything interpolated
+(`` `${b}` ``, `f'{b}'`), a container with a name inside (`[b]`, `{k: b}`, `{[b]: 1}`), `void 0`,
+`1 == 1` (a comparison, not a literal), and any decision in a C++ file that declares `operator&&`
+or `operator||` (the operands may be class types).
+
+**Truthiness is the language's own.**
+
+| value | Python | JS / TS | C | Rust, Go, Java, Kotlin |
+|---|---|---|---|---|
+| `0`, `''`, `NaN`, `null`/`None`/`undefined`, `false` | falsy | falsy (`NaN` is a name here: not folded) | `0` falsy, other integers truthy | only `true` / `false` are literals |
+| `[]`, `{}`, `()` | **falsy** | **truthy** | n/a | n/a |
+| non-empty literal string / container | truthy | truthy | n/a | n/a |
+
+So `a and []` is always false in Python (the whole decision is constant) and in JavaScript `a && []`
+folds to `a`. `??` tests only `null`/`undefined`: `a ?? ''`, `a ?? 0`, `a ?? false` have a non-null
+fallback; `a ?? null` and `a ?? undefined` do not.
+
+**What happens to the decision.**
+
+* Operands that cannot change the outcome are removed (`a and True` is `a`; `a or False` is `a`; `a && []` in JS is `a`).
+* A value-select whose last operand is a literal default (`x = a or 'd'`, `a ?? ''`) drops that default: it is always what you get when nothing else is selected, so `A` true means a real operand was selected and `A` false means the default was used.
+* If fewer than two conditions remain, it stays a decision with one condition (two vectors, one pair). It is not dropped: the remaining condition can still be wrong.
+* If the literals decide the whole outcome (`a or True`, `a and 0`, `a && null`), the decision is **unanalyzable** with the reason `constant after folding literal operand(s) ...`. Its original conditions and hash are kept so a reviewer sees what was written. It can be dispositioned like other dead-or-deactivated code (5.4).
+* Each folded decision carries a note starting `constant folded:` and a `folded` list in its JSON.
+* The `source_hash` includes the folded literals, so editing `a or 'd'` to `a or 'e'` is `changed-hash`.
+* Footer of `rr scan decisions`, `--check`, `--update`: `N constant operands folded in M decisions`. `--verbose` lists each folded decision id with the literals.
+* Lock: `folded_operands` per entry (only when non-empty).
+* **Tracing**: a folded decision is traced in every language that has a tracer. The probes still wrap every source operand; the gate drops the literal from each observation, checks it still has its folded value (a contradiction is an `INTERNAL FAULT` that fails the decision and names its id), and matches vectors over the remaining conditions. The projection is derived from the stored `folded_operands` and the same folding code, so a stale lock is drift, not projected. One case stays untraceable: a non-literal operand folded away with a decided sub-expression (`a and (b or True) and c` drops `b`), because `b` is in no condition of the lock. See `docs/how-it-traces.md` (section 4).
+
+**Can folding drop a vector a real program needs (a false negative)?** Under the assumptions below, no:
+for each folded case the folded expression equals the original on every input the survivors can take
+(Python by exhaustive evaluation; JavaScript by running the original in node), and the removed vector
+needed a literal to take a value the language forbids. The assumptions that can break it:
+
+| risk | when |
+|---|---|
+| a shadowed name | `undefined` (sloppy-mode JavaScript can bind it), `NaN`-like names are not folded, but a C `true` redefined by a macro, or a parameter called `undefined`, is folded as the literal it normally is. The grammar gives no scope. Each such decision lists the literal in its note and `folded_operands`, so a reviewer can find them |
+| a type that overloads the operator | a C++ class with `operator&&`/`||` (only detected within the same file) or a JavaScript object with exotic coercion. `[]` and `{}` truthiness is the language default |
+| a default is a real behaviour | dropping `a ?? ''` keeps A's pair (A true: a value was supplied; A false: the default was used), so a test set that never takes the default still fails to cover `A` false. What the scan no longer asks is a test where the *default itself* is false, which cannot happen |
+| the tracer and the scan disagree about a literal | the probe records a folded literal with a value other than the scan's. The gate reports an `INTERNAL FAULT` naming the decision and fails it; it never reads a vector from that observation |
+| a language mistake in this table | a literal the language treats differently than assumed. Each fold rule is tested per language with invented fixtures; no independent reviewer has checked them |
+
+[UNVERIFIED]: Java was not run (no runtime in the test environment); Kotlin, Go, Rust and C folding
+were checked on the parsed trees only, not by compiling and running the original expressions.
 
 ## 5. The lockfile, drift, and the test scaffold
 
@@ -240,7 +341,19 @@ condition, a pair that depends on an `unknown` vector, an infeasible vector, an 
 * The file format is **provisional v1**.
 * Running the scan in CI: `docs/ci/github-actions-drift-scan.md`.
 
-### 5.5 Test scaffold
+### 5.5 Lock schema v2
+
+The lock's `schema_version` is 2. What changed from 1: the `unknown` coupling class; `coupling_unread`
+and `folded_operands` per entry (each only when non-empty); and decisions with literal operands get new
+hashes and condition lists (4.1), and variables are read from the parse tree, so coupling classes can
+differ, mostly for TypeScript, Rust and the other non-Python languages. Because of that the whole lock
+is regenerated once.
+
+* An older lock is refused by every reader (`--check`, `rr check ...`, `rr run`) with `lock schema_version 1 is from an older riskrated (this one writes 2); regenerate it with `rr scan --update``. It is never read as if it were version 2.
+* `rr scan --update` accepts an older lock, writes version 2, and records a `[lock-schema-upgrade]` re-review item plus the usual review record. The previous lock's decisions are not compared, because their hashes mean something different.
+* Any other `schema_version` is unsupported and fails closed.
+
+### 5.6 Test scaffold
 
 `rr scan scaffold PATH --decision ID --req REQ` prints a pytest file with one **failing stub per
 selected vector**. Each is tagged `@pytest.mark.mcdc("<decision-id> v<k>")` and
@@ -268,10 +381,27 @@ To find which of your existing tests touch which risk rows and decisions, see
 | very deep nesting | a failure, not a result: nesting beyond the interpreter's recursion limit makes the file a `parse-failure` ("nesting too deep to analyze"); other files are still scanned |
 | cross-version stability | checked by hand, not by the suite. At `python-ast-v3` the full `rr scan decisions --format json --vectors` output of a non-public backend service code base had the same SHA-256 on Python 3.11.16, 3.12.14 and 3.13.12 [raw record withheld: derived from a non-public codebase]; no test pins it |
 | decisions are per function body | a decision in a helper is its own decision at its own site; the caller is not expanded |
+| aliasing is not modelled | `b = a` makes two names; coupling between them is not seen, so `uncoupled` means "no shared name found" (section 4) |
+| `unknown` coupling | the label means unread text, not a finding; vectors are not pruned (section 4) |
+| a non-literal operand swallowed by a folded literal is untraceable | `a and (b or True) and c` drops `b` (4.1); `b` is in no condition of the lock, so the tracers cannot bind it and `rr trace run` fails the decision closed with a reason. Plain folded literals are traced |
 | dynamic behavior | `eval`/`exec`, monkeypatching, descriptors and properties with side effects, `__bool__` overrides, conditions that change between two evaluations. Calls are assumed pure and deterministic |
 | side effects inside a C condition | `a-- > 0` in a `while` or `if` condition, or `(b = c)` inside `&&`, got no note from the static scan (run 2026-12-14); only the tracer taints it |
 | data flow is conservative | booleans assigned more than once, read more than once, stored in attributes or tuples, or passed around are reported unanalyzable, not guessed; mutation through calls is invisible. On a non-public backend service code base 42 of 450 decisions were unanalyzable for these reasons |
 | feasibility is local | constraints outside the expression (database state, other functions) are not known, so `feasible` means "no contradiction found" |
 | ordinals shift | inserting a decision earlier in a function renumbers later ones; `--check` reports a removal plus a new decision (the hash shows which moved) |
 | Python by default | Rust, TypeScript, C and C++ analyzers are built, opt-in, author-labelled corpora only, no miss rate claimed. JavaScript is not analyzed. `--sample`, `--census`, `--impact` and `--stale-status` read Python only. Tracers per language: [languages.md](languages.md) |
+| Rust: an attribute on a struct-pattern field (grammar gap) | `Ev::Job { id, #[cfg(windows)] handle, .. } => id > 0 && check()` is valid Rust that tree-sitter-rust 0.24.2 cannot parse (the whole file gets error nodes; open upstream PRs 301 and 319 add it, none released). A file that fails to parse is retried once: only after the failure, each attribute that stands where a struct-pattern field starts (after `,` or `{`, before `name`, `ref name`, `name: pattern` or `0: pattern`) is replaced by spaces of the same length, newlines kept, so every offset, line and column is unchanged, and the file is parsed again (at most two extra parses; never when the first parse succeeds). It is accepted only if the repaired file has no error and every blanked attribute sits directly in a struct pattern; otherwise the file fails exactly as before. Each repair is **reported**: `ev.rs:9: attribute #[cfg(windows)] removed before parsing (parser gap); the field is still read as part of the pattern`, then `1 attribute stripped from struct patterns in 1 file (grammar gap)` (`parser_gaps` in `--summary` and `--format json`). The field is still read as a pattern, so the decision (`id > 0 && check()`) is found at its real line; the attribute is not part of the decision hash. `rr trace` refuses such a file (untraceable: rewriting the blanked text would drop `#[cfg(windows)]` from the program under test). A real syntax error in the same file still fails it |
 | measured miss rate is a sample | on the backend service a seeded sample of 80 logical lines (85 decisions, seed 20261001) labelled by an AI found no miss. That bounds the rate at about 3.5% (95%, rule of three), not zero, and the labeler was not an independent human. `rr scan --sample N --seed S` draws a new one |
+
+### Removing the struct-pattern attribute note once upstream is fixed
+
+When a released `tree-sitter-rust` parses an attribute on a struct-pattern field (check with
+`rr scan decisions` on the example above after bumping the pin; a PyPI release newer than 0.24.2
+is needed; none existed when this was written):
+
+1. Raise the pin in `pyproject.toml` (`tree-sitter-rust>=0.24,<0.25`) to the fixed release.
+2. Delete `_repair_field_attributes` and its helpers in `src/riskrated/decisions/analyzer_rust.py`,
+   the `stripped` attribute and the `parsegaps.report` call, the refusal in
+   `tracing/langs/_rust_rewrite.py`, `src/riskrated/decisions/parsegaps.py` with its use in
+   `scan.py` and `cli.py`, and `tests/decisions/test_rust_attribute_gap.py`.
+3. Nothing in the lock changes: a decision's id and hash come from the decision's own text, not from the pattern around it (the same decision with and without the attribute has the same hash, checked on the example above).

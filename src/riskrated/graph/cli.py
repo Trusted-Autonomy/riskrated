@@ -1,13 +1,21 @@
 """`rr graph ...`: the code-graph spike (PLAN v0.0.0.16). Experimental; no gate reads the result.
 
     rr graph build   [--root DIR] [--config FILE] [--languages python,typescript] [--out FILE]
+                     [--dynamic]
     rr graph callers TARGET [--graph FILE] [--depth N] [--labels L,...] [--no-tests] [--json]
+                     [--dynamic]
     rr graph reach   TARGET [--graph FILE] [--depth N] [--labels L,...] [--no-tests] [--json]
+                     [--dynamic]
 
 `build` writes `.riskrated/code-graph.json` (or `--out`). `callers` lists who calls TARGET, directly
 and through other callers, to `--depth` hops; `reach` lists the entry points that reach it. Every
 row names the label of each edge on its chain: an edge made from a name alone is never shown as
 exact. TARGET is `path::Qualified.name`, a qualified name, or a bare name that picks one definition.
+
+Calls whose target is a string (`import_module(x)`, `getattr(m, n)`, `T[k]()`, `eval`) are not
+edges unless a string table names the target (label `string-table`). `build` counts the ones left
+over; `callers` and `reach` print a WARNING when such a site could change the answer; `--dynamic`
+lists the sites.
 Exit: 0 ok, 2 bad input or tool error.
 """
 
@@ -27,7 +35,10 @@ from .model import (
     AMBIGUOUS,
     DEFAULT_GRAPH,
     KNOWN_BASE_LABELS,
+    PARTIAL,
+    UNRESOLVED,
     CodeGraph,
+    DynamicSite,
     GraphError,
     Reached,
 )
@@ -56,6 +67,9 @@ def _parser() -> argparse.ArgumentParser:
                        help=f"comma-separated, from {', '.join(LANGUAGES)} (typescript also reads "
                             "JavaScript files)")
     build.add_argument("--out", default=None, help=f"graph file (default: ROOT/{DEFAULT_GRAPH})")
+    build.add_argument("--dynamic", action="store_true",
+                       help="list every dynamic call site (string-named calls) with how far "
+                            "it was resolved")
 
     for name, text in (("callers", "who calls TARGET, to --depth hops"),
                        ("reach", "which entry points reach TARGET")):
@@ -69,6 +83,8 @@ def _parser() -> argparse.ArgumentParser:
                             f"{', '.join((*KNOWN_BASE_LABELS, AMBIGUOUS))}")
         q.add_argument("--no-tests", action="store_true", help="leave out callers in test files")
         q.add_argument("--json", action="store_true", help="print JSON instead of text")
+        q.add_argument("--dynamic", action="store_true",
+                       help="list the unresolved dynamic call sites that could reach TARGET")
     return parser
 
 
@@ -113,7 +129,11 @@ def _build(args: argparse.Namespace) -> int:
     skipped = policy.skipped_line()
     if skipped:
         print(skipped)
+    for note in policy.exclude_notes():
+        print(note)
     print(_summary(graph, out))
+    if args.dynamic:
+        _print_sites(graph.dynamic_sites)
     return EXIT_OK
 
 
@@ -126,6 +146,7 @@ def _summary(graph: CodeGraph, out: Path) -> str:
         f"{s['entry_points']} entry point(s)",
         f"  edges by label: {labels}",
     ]
+    lines.append("  " + _dynamic_line(graph))
     if s["no_edge_by_reason"]:
         lines.append("  calls with no edge: " + ", ".join(
             f"{k} {v}" for k, v in s["no_edge_by_reason"].items()))
@@ -133,6 +154,33 @@ def _summary(graph: CodeGraph, out: Path) -> str:
         lines.append(f"  parse failure: {failure['path']}: {failure['reason']}")
     lines.append(f"  written to {out}")
     return "\n".join(lines)
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def _dynamic_line(graph: CodeGraph) -> str:
+    left = graph.unresolved_sites()
+    functions = len({x.function for x in left})
+    by = {r: sum(1 for x in left if x.resolution == r) for r in (UNRESOLVED, PARTIAL)}
+    done = len(graph.dynamic_sites) - len(left)
+    text = (f"{len(left)} unresolved dynamic call sites in {_plural(functions, 'function')}"
+            f" ({by[UNRESOLVED]} unresolved, {by[PARTIAL]} partly resolved through string "
+            f"tables; {done} more resolved completely)")
+    return text
+
+
+def _print_sites(sites: Sequence[DynamicSite]) -> None:
+    for x in sites:
+        print(f"  {x.path}:{x.line}  {x.kind}  {x.resolution}  in {x.function}")
+        print(f"      {x.expr}")
+        if x.candidates:
+            where = ", ".join(f"{s['path']}:{s['line']} ({s['what']})" for s in x.sources)
+            print(f"      candidates: {', '.join(x.candidates)}"
+                  f"{'  from ' + where if where else ''}")
+        if x.targets:
+            print(f"      edges to: {', '.join(x.targets)}")
 
 
 def _load(args: argparse.Namespace) -> CodeGraph:
@@ -172,11 +220,19 @@ def _query(args: argparse.Namespace) -> int:
     graph = _load(args)
     target = _target(graph, args.target)
     labels = _labels(args.labels)
-    run = graph.reach if args.command == "reach" else graph.callers
-    rows = run(target, args.depth, labels, not args.no_tests)
+    reached = graph.callers(target, args.depth, labels, not args.no_tests)
+    rows = graph.entries_among(target, reached) if args.command == "reach" else reached
+    sites = graph.relevant_sites(target, (r.id for r in reached))
     if args.json:
-        print(json.dumps({"target": target, "command": args.command, "depth": args.depth,
-                          "rows": [_row(graph, r) for r in rows]}, indent=1))
+        print(json.dumps({
+            "target": target, "command": args.command, "depth": args.depth,
+            "rows": [_row(graph, r) for r in rows],
+            "dynamic": {
+                "sites_in_graph": len(graph.dynamic_sites),
+                "unresolved_in_graph": len(graph.unresolved_sites()),
+                "could_reach": [x.as_json() for x in sites],
+            },
+        }, indent=1))
         return EXIT_OK
     print(BANNER)
     what = "entry points reaching" if args.command == "reach" else "callers of"
@@ -189,6 +245,19 @@ def _query(args: argparse.Namespace) -> int:
         test = " (test)" if d.in_test else ""
         via = " -> ".join(r.labels) if r.labels else "target itself"
         print(f"  depth {r.depth}  {r.weakest:<18} {r.id}{test}  via {via}{entry}")
+    if args.command == "reach" and not rows:
+        total = len(graph.dynamic_sites)
+        if total:
+            print(f"No entry point found. The graph has {_plural(total, 'dynamic call site')} "
+                  f"({len(graph.unresolved_sites())} not fully resolved); "
+                  f"{len(sites)} could reach this.")
+        else:
+            print("No entry point found. The graph has no dynamic call sites.")
+    if sites:
+        print(f"WARNING: the answer may be incomplete: {_plural(len(sites), 'dynamic call site')}"
+              " could reach this")
+    if args.dynamic:
+        _print_sites(sites)
     return EXIT_OK
 
 

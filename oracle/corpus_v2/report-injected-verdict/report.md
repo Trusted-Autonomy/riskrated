@@ -12,7 +12,7 @@ compliance statement and does not certify or qualify anything.*
 | --- | --- |
 | Project | Corpus |
 | Report version | 1.0.0 |
-| Generator | `rr assurance` 0.0.1 |
+| Generator | `rr assurance` 0.1.0a2 |
 | Register | `register.yaml` |
 | Register SHA-256 | `b1c6ae4eddfcd8d02c5cf17db243a9be561b318706ab3709a27b9588b906d102` |
 | Config SHA-256 | `bf047d4f1458150782b4fa82d28fff1eee8e4df47653dd732932a7701c009804` |
@@ -125,7 +125,7 @@ Time-bounded waivers and risk acceptances are phase 3 and are not implemented; n
 The digest covers every byte of this document before the attestation marker. There is no signature: signing and write-once storage are not implemented.
 
 ```
-digest_sha256: 56d78af2ec39620eed8c7715c50bc21ae8661e7ec8e5e479b9a6874fddd1a6a0
+digest_sha256: 2a42bea1d645c448e3e5b63eb370598a2d8c88e3e0fcfb4e2a5abd47dc49bde2
 signature: none
 ```
 <!-- rr:attestation:end -->
@@ -133,9 +133,9 @@ signature: none
 <!-- rr:run-evidence:begin -->
 ## Run evidence (not part of the digest)
 
-- Generated at: 2026-10-22T20:56:24Z
+- Generated at: 2026-12-21T17:36:06Z
 - Git commit: unknown
 - CI detected: no
-- verification: passed -- 5 passed in 0.10s
+- verification: passed -- 5 passed in 0.07s
 - validation: not-run -- manifest layer: scenarios are listed, not executed, by the gate
 <!-- rr:run-evidence:end -->

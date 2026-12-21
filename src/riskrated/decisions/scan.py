@@ -19,9 +19,11 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from riskrated.decisions import languages as langs
+from riskrated.decisions import parsegaps
 from riskrated.decisions.engine import Config, DecisionAnalysis, analyze_decision
-from riskrated.decisions.ir import Decision, render
+from riskrated.decisions.ir import COUPLING_UNKNOWN, Decision, render
 from riskrated.decisions.lockfile import Lock, build_entry
+from riskrated.decisions.parsegaps import ParserGap
 from riskrated.decisions.scope import ScopeSelection, glob_match, select_scope
 from riskrated.decisions.suffixes import cpp_project, language_of
 from riskrated.skipdirs import FolderPolicy
@@ -44,6 +46,10 @@ class ScanResult:
     notes: list[str] = field(default_factory=list)
     # One line naming the folders the folder policy skipped (None when it skipped none).
     skipped_folders: str | None = None
+    # One line per `[scan] exclude` entry that removed no file (a typo shows up here).
+    exclude_notes: list[str] = field(default_factory=list)
+    # Places an analyzer changed the text it parsed so the file could be read (`parsegaps.py`).
+    parser_gaps: list[ParserGap] = field(default_factory=list)
 
 
 def _walk_files(target: Path, policy: FolderPolicy | None = None) -> list[Path]:
@@ -92,6 +98,22 @@ def scan_path(
     everything = _walk_files(target, policy)
     if policy is not None:
         result.skipped_folders = policy.skipped_line()
+        result.exclude_notes = policy.exclude_notes()
+    with parsegaps.collect() as gaps:
+        _read_files(result, target, base, everything, supports, condition_cap)
+    result.parser_gaps = gaps
+    _note_unscanned(result, everything, base, supports)
+    return result
+
+
+def _read_files(
+    result: ScanResult,
+    target: Path,
+    base: Path,
+    everything: Sequence[Path],
+    supports: Sequence[langs.LanguageSupport],
+    condition_cap: int,
+) -> None:
     for path in _by_suffix(everything, supports) if target.is_dir() else everything:
         rel = path.relative_to(base).as_posix()
         support = langs.get_by_path(rel)
@@ -112,8 +134,6 @@ def scan_path(
             result.failures.append((rel, str(exc)))
         except (UnicodeDecodeError, OSError) as exc:
             result.failures.append((rel, f"{rel}: cannot read ({exc})"))
-    _note_unscanned(result, everything, base, supports)
-    return result
 
 
 def _note_unscanned(
@@ -197,6 +217,26 @@ def decision_to_json(analysis: DecisionAnalysis) -> dict[str, Any]:
     return entry
 
 
+def scan_notes(decisions: Sequence[Decision], verbose: bool = False) -> list[str]:
+    """Footer lines after a scan: decisions whose coupling is unknown, and literal operands folded
+    out of decisions (`verbose` adds the decision ids). Empty when there is nothing to say."""
+    unknown = [d for d in decisions if d.coupling_class == COUPLING_UNKNOWN]
+    folded = [d for d in decisions if d.folded]
+    lines: list[str] = []
+    if unknown:
+        lines.append(f"{len(unknown)} decisions have unknown coupling")
+        if verbose:
+            lines += [f"  unknown coupling: {d.id}" for d in unknown]
+    if folded:
+        lines.append(
+            f"{sum(len(d.folded) for d in folded)} constant operands folded in "
+            f"{len(folded)} decisions"
+        )
+        if verbose:
+            lines += [f"  folded: {d.id}  ({'; '.join(d.folded)})" for d in folded]
+    return lines
+
+
 def render_decision_text(analysis: DecisionAnalysis, show_vectors: bool) -> str:
     d = analysis.decision
     lines = [
@@ -207,6 +247,11 @@ def render_decision_text(analysis: DecisionAnalysis, show_vectors: bool) -> str:
     lines += [f"    {c.id} = {c.normalized}" for c in d.conditions]
     lines.append(f"  consequence: {d.consequence}")
     lines.append(f"  coupling: {analysis.coupling.coupling_class}")
+    lines += [
+        f"    {det.note}" for det in analysis.coupling.details if det.kind == COUPLING_UNKNOWN
+    ]
+    if d.folded:
+        lines.append(f"  folded literal operands: {'; '.join(d.folded)}")
     if analysis.result is None:
         lines.append(f"  UNANALYZABLE: {analysis.skipped_reason}")
         return "\n".join(lines)
@@ -259,9 +304,15 @@ def _reason_class(reason: str) -> str:
 
 
 def summarize(
-    scan: ScanResult, analyses: Sequence[DecisionAnalysis], profile: Mapping[str, Any] | None
+    scan: ScanResult,
+    analyses: Sequence[DecisionAnalysis],
+    profile: Mapping[str, Any] | None,
+    *,
+    verbose: bool = False,
 ) -> dict[str, Any]:
     decisions = [a.decision for a in analyses]
+    unknown = [d for d in decisions if d.coupling_class == COUPLING_UNKNOWN]
+    folded = [d for d in decisions if d.folded]
     summary: dict[str, Any] = {
         "files_scanned": len(scan.files),
         "files_failed_to_parse": len(scan.failures),
@@ -273,6 +324,9 @@ def summarize(
         "by_coupling_class": dict(
             sorted(Counter(a.coupling.coupling_class for a in analyses).items())
         ),
+        "unknown_coupling_decisions": len(unknown),
+        "constant_operands_folded": sum(len(d.folded) for d in folded),
+        "decisions_with_folded_operands": len(folded),
         "analyzable": sum(1 for a in analyses if a.result is not None),
         "unanalyzable": sum(1 for a in analyses if a.result is None),
         "unanalyzable_reasons": dict(
@@ -292,6 +346,9 @@ def summarize(
             sorted(Counter(a.result.minimality for a in analyses if a.result is not None).items())
         ),
     }
+    if verbose:
+        summary["unknown_coupling_ids"] = [d.id for d in unknown]
+        summary["folded_operand_decision_ids"] = [d.id for d in folded]
     if profile:
         auth_globs = [str(g) for g in profile.get("authorization_modules", [])]
         auth = [a for a in analyses if any(glob_match(g, a.decision.path) for g in auth_globs)]

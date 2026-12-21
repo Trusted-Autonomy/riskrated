@@ -11,21 +11,35 @@ rr init [--config F] [--force]         write a minimal riskrated.toml and risk_r
 rr scan decisions DIR [--languages L]  list the decisions and the vectors a test set must show (static; docs/languages.md)
 rr scan --update . --include GLOB      write the decisions lock
 rr scan --check .                      fail if decisions changed since the lock
-                                       (skipped folders and [scan] include/exclude: docs/folders.md)
+                                       (skipped folders and [scan] include/exclude: docs/folders.md;
+                                       `exclude = ["**/build.rs"]` leaves files out; --config FILE also on
+                                       --sample, --census, --impact)
 rr trace run [--language L] [--python P]  run your tests and record which vectors they showed (python, rust, typescript, c, cpp, go, java, kotlin)
 rr trace check|report|mutate           re-verify, re-render or mutation-check a stored trace run
 rr map                                 which tests exercise which register rows and decisions (test-mapping.json/.md)
-rr run                                 run each layer's suite, write .riskrated/run-record.json
+rr run                                 run each layer's suite, write .riskrated/run-record.json (names of failed tests included, when known)
 rr check coverage                      every risk >= min_score cites evidence in every layer
 rr check trace                         every citation resolves to a real test or scenario
 rr check all                           run every configured check
 rr register render                     the register as markdown tables
+rr register provisional-report [--format text|json]  every provisional row: own score, trial score applied, discrepancy with the gate (read-only)
 rr matrix --report-version 1.0.0       traceability matrix
 rr report --report-version 1.0.0       audit working-paper report (hashes, tool version, git SHA)
-rr --provisional CMD                   try run, check, report, matrix or register render with model-drafted rows counted; marked NOT a verdict (docs/how-it-drafts.md)
+rr --provisional CMD                   try run, check, report, matrix or register render with model-drafted rows counted; a row with no score gets one flat trial score (not a rating), a row a person scored keeps its score; marked NOT a verdict (docs/how-it-drafts.md)
+rr --provisional [--provisional-score N] CMD   the trial score (default [gate].min_score)
+rr --provisional --provisional-override-scored CMD   what-if only: the trial score also replaces scores a person wrote
 ```
 
 Language extras: `rust`, `typescript`, `c`, `cpp`, `go` (`pip install "riskrated[rust]"`; see [languages.md](languages.md)).
+
+`rr scan decisions`, `rr scan --check` and `rr scan --update` end with count lines, each printed only when the count is above zero:
+
+```
+N decisions have unknown coupling          the language reader could not read a condition (docs/how-it-scans.md, section 4)
+N constant operands folded in M decisions  literal operands were removed from M decisions (docs/how-it-scans.md, section 4.1)
+```
+
+`--verbose` (on `rr scan decisions`, `--check` and `--update`) lists the decision ids behind both lines; with `--summary` it adds `unknown_coupling_ids` and `folded_operand_decision_ids`. `--summary` always has `unknown_coupling_decisions`, `constant_operands_folded` and `decisions_with_folded_operands`. The decisions lock is `schema_version` 2; an older lock is refused with "regenerate it with `rr scan --update`" and `rr scan --update` replaces it (`[lock-schema-upgrade]` in the re-review list).
 
 ## Pull requests and CI
 
@@ -78,10 +92,12 @@ rr review tests                                      ADVISORY per-test quality r
 A spike. Edges are resolved by name and each carries a label; no gate, `rr scan --impact` or `rr draft groom` reads the graph. Which labels to trust: [design/code-graph.md](design/code-graph.md).
 
 ```
-rr graph build [--root DIR] [--config F] [--languages python,typescript] [--out F]   definitions and labelled call edges, written to .riskrated/code-graph.json
-rr graph callers TARGET [--depth N] [--labels L,...] [--no-tests] [--json]          who calls TARGET, directly and through other callers
-rr graph reach TARGET [--depth N] [--labels L,...] [--no-tests] [--json]             which entry points reach TARGET
+rr graph build [--root DIR] [--config F] [--languages python,typescript] [--out F] [--dynamic]   definitions and labelled call edges, written to .riskrated/code-graph.json; prints "N unresolved dynamic call sites in M functions"; --dynamic lists every site
+rr graph callers TARGET [--depth N] [--labels L,...] [--no-tests] [--dynamic] [--json]          who calls TARGET, directly and through other callers
+rr graph reach TARGET [--depth N] [--labels L,...] [--no-tests] [--dynamic] [--json]             which entry points reach TARGET
 ```
+
+Calls whose target is a string (`import_module(x)`, `getattr(o, name)`, `T[k]()`, `import(x)`, `obj[k]()`, `eval`) are recorded as dynamic sites, not edges. When the string comes from a table the graph can read, it adds an edge labelled `string-table` (a hint, never trusted). `callers` and `reach` print `WARNING: the answer may be incomplete: K dynamic call sites could reach this` when an unresolved site could change the answer; `--dynamic` lists those sites and `--json` carries them under `dynamic`. `reach` with no entry point says whether the graph has dynamic sites. The graph file is schema v2; a v1 file is refused with "regenerate with `rr graph build`". Details and limits: [design/code-graph.md](design/code-graph.md#dynamic-calls).
 
 ## Privacy
 

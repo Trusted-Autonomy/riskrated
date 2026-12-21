@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import builtins
 
+from . import python_strings
 from .facts import CallFact, ClassFact, DefFact, FileFacts, ImportFact, Receiver
 from .model import MODULE_NAME, EntryTag
 
@@ -312,4 +313,5 @@ def extract(source: str, path: str) -> FileFacts:
     """Facts of one file. Raises `SyntaxError` (or `ValueError` for NUL bytes) on bad source."""
     tree = ast.parse(source)
     ex = _Extractor(tree, path, source)
+    ex.facts.strings, ex.facts.dynamic = python_strings.collect(tree)
     return ex.facts

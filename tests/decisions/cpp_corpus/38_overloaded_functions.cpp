@@ -1,5 +1,5 @@
 // expect: f::1 ## if ## A and B ## a ;; b ## ok
-// expect: f::2 ## if ## A or B ## a ;; 1 ## ok
+// expect: f::2 ## if ## A or B ## a ;; 1 ## unanalyzable: constant after folding literal operand(s)
 int f(bool a, bool b) {
     if (a && b) {
         return 1;

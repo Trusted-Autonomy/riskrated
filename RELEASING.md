@@ -36,7 +36,7 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
 
 ## Each release
 
-1. Set the same `version` in `pyproject.toml` and `packages/riskrated-owasp/pyproject.toml`. Update `PLAN.md` if a milestone completed.
+1. Set the same `version` in `pyproject.toml`, `packages/riskrated-owasp/pyproject.toml` and `src/riskrated/__init__.py`, and refresh the pinned `pip install` lines and status lines in the docs (`grep -rn` the old version). Add a `## <version> (<date>)` section to `CHANGELOG.md` (what was added, fixed, and the known limits, in plain words): it becomes the GitHub Release text, and `release.yml` fails in its first job if the section is missing. Update `PLAN.md` if a milestone completed.
 2. Run the checks: `uv run ruff check .`, `uv run mypy`, `uv run pytest -q`.
 3. Rehearse the build locally (this is what the workflow's first job does):
 
@@ -55,6 +55,8 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
    python3 -m venv /tmp/rr-check && /tmp/rr-check/bin/pip install "riskrated[owasp]"
    /tmp/rr-check/bin/rr standard list
    ```
+
+   The workflow's last job (`github-release`) then creates the GitHub Release for the tag: the CHANGELOG section as text, the wheels and sdists attached, marked pre-release for `a`, `b` and `rc` versions. It needs no click. Check `gh release view v<version> -R Trusted-Autonomy/riskrated`.
 
    An alpha is a pre-release. `pip install riskrated` installs it only while no stable release exists (pip falls back to pre-releases when nothing else satisfies the request); once a stable one exists, use `--pre` or pin `riskrated==0.1.0a2`.
 

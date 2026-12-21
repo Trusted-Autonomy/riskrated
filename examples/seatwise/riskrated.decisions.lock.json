@@ -1485,23 +1485,17 @@
         {
           "id": "A",
           "normalized": "account.paid_through"
-        },
-        {
-          "id": "B",
-          "normalized": "0"
         }
       ],
       "consequence": "passed to max",
       "coupling_class": "uncoupled",
       "criterion_applied": "masking",
       "criterion_requested": "masking",
-      "expression": {
-        "or": [
-          "A",
-          "B"
-        ]
-      },
-      "expression_text": "account.paid_through or 0",
+      "expression": "A",
+      "expression_text": "account.paid_through",
+      "folded_operands": [
+        "0 = false"
+      ],
       "form": "argument",
       "function": "apply_payment_event",
       "id": "src/seatwise/webhooks.py::apply_payment_event::4",
@@ -1509,25 +1503,21 @@
       "minimality": "minimum",
       "model": "short-circuit",
       "non_feasible_vectors_not_selected": [],
-      "notes": [],
+      "notes": [
+        "constant folded: literal operand(s) removed from the expression: `0 = false`. A literal is read with the language's own truth rules; vectors that needed it to change are not listed"
+      ],
       "ordinal": 4,
       "path": "src/seatwise/webhooks.py",
       "required_pairs": [
         {
           "condition": "A",
-          "false_vector": "v3",
+          "false_vector": "v2",
           "true_vector": "v1",
-          "uses_unknown_feasibility": false
-        },
-        {
-          "condition": "B",
-          "false_vector": "v3",
-          "true_vector": "v2",
           "uses_unknown_feasibility": false
         }
       ],
       "requirement_ids": [],
-      "source_hash": "369e5ee2fff1dda3fea68933f572461e4d5fdd737db268fc5321a5c6086e122b",
+      "source_hash": "d79b824c146b5dcfe3b62228c551e2ab21c83539a5575329ec4de22d0326c399",
       "uncovered_conditions": [],
       "value_select": true,
       "vectors": [
@@ -1537,28 +1527,16 @@
           "note": "",
           "outcome": true,
           "values": {
-            "A": "T",
-            "B": "U"
+            "A": "T"
           }
         },
         {
           "feasibility": "feasible",
           "id": "v2",
           "note": "",
-          "outcome": true,
-          "values": {
-            "A": "F",
-            "B": "T"
-          }
-        },
-        {
-          "feasibility": "feasible",
-          "id": "v3",
-          "note": "",
           "outcome": false,
           "values": {
-            "A": "F",
-            "B": "F"
+            "A": "F"
           }
         }
       ]
@@ -1651,7 +1629,7 @@
     }
   ],
   "schema_status": "provisional",
-  "schema_version": 1,
+  "schema_version": 2,
   "scope": [
     {
       "path": "src/**"

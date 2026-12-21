@@ -12,7 +12,7 @@ compliance statement and does not certify or qualify anything.*
 | --- | --- |
 | Project | Corpus |
 | Report version | 1.0.0 |
-| Generator | `rr assurance` 0.0.1 |
+| Generator | `rr assurance` 0.1.0a2 |
 | Register | `register.yaml` |
 | Register SHA-256 | `b1c6ae4eddfcd8d02c5cf17db243a9be561b318706ab3709a27b9588b906d102` |
 | Config SHA-256 | `bf047d4f1458150782b4fa82d28fff1eee8e4df47653dd732932a7701c009804` |

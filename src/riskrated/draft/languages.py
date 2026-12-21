@@ -207,6 +207,7 @@ def discover_files(root: Path, policy: FolderPolicy | None = None) -> ProjectFil
         except OSError:
             continue
         paths.append(rel)
+    notes.extend(policy.exclude_notes())
     return ProjectFiles(paths=paths, notes=notes, skipped=skipped)
 
 

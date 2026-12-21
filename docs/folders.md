@@ -1,13 +1,13 @@
 # Which folders riskrated reads
 
-`rr scan`, `rr plan`, `rr draft` and `rr graph` read the same folders. Dependency folders, version-control
+`rr scan`, `rr plan`, `rr draft`, `rr graph`, `rr authz` and `rr mutation` read the same folders. Dependency folders, version-control
 folders, caches and build output are skipped. Your own source is read. You can narrow the list to a
 few folders, or add folders to skip, in `riskrated.toml`.
 
 ```toml
 [scan]
 include = ["src", "crates/*/src"]   # read only these (paths or globs from the project root)
-exclude = ["generated", "docs/api"] # skip these as well
+exclude = ["generated", "docs/api", "**/build.rs"] # folders and files to skip as well
 ```
 
 ## Skipped by default
@@ -39,23 +39,92 @@ these names and no such file is real source, and is read:
 
 The table is in `src/riskrated/skipdirs.py`; it is the only copy.
 
-`rr scan` prints one line when it skipped folders by default, names only:
-`skipped by default: target (Cargo.toml beside it), .venv, node_modules`. Folders skipped by your
-`exclude` are named in the same line.
+`rr scan` prints one line when it skipped something: `skipped by default: target (Cargo.toml beside
+it), .venv, node_modules; skipped by [scan] exclude: gen (2 files), **/build.rs (3 files)`. The
+default part names folders. Each `exclude` entry of yours is followed by the number of files it
+kept out of the scan (files below an excluded folder count, files the built-in table already
+skips do not).
 
 ## Your own list
+
+Why you would use it: some files are in your source tree but are not yours to test. A code
+generator writes `gen/`, or a build script (`build.rs`) sits in every crate. Their decisions would
+become rows you cannot sensibly cover, and a build script cannot be traced at all. `exclude` leaves
+them out of the scan, the plan, the draft and the graph, in one place, and `rr scan` says how many
+files each entry removed.
 
 * `include` is an allow-list. When it is set, only those paths are read. Each entry is a folder
   or a glob relative to the root (`src`, `crates/*/src`, `**/app`). The skip table still applies
   inside an included folder. A folder you name yourself is read even if its name is in the table:
   `include = ["target/gen"]` reads `target/gen`, and `target` itself is not skipped on the way in.
-* `exclude` adds folders. A bare name (`generated`) skips a folder of that name anywhere. An entry
-  with a `/` or a glob (`docs/api`, `docs/*`) is matched from the root. `exclude` wins over `include`.
-* Both are strict: an unknown key, a non-string, an empty list, an absolute path or `..` is exit 2.
-* Both are honoured by `rr scan`, `rr plan` and `rr draft`. Paths are relative to the root that
-  command reads (the directory you scan, the project root for `plan` and `draft`).
+* `exclude` leaves folders and files out. Two forms, told apart by the `/`:
+  * **No `/`: a folder name** (`generated`, `gen*`). Every folder of that name (a glob over the
+    name is allowed) anywhere under the root is skipped, with everything in it. It never names a
+    file: `exclude = ["build.rs"]` does not remove `build.rs`.
+  * **With a `/`: a path glob** (`docs/api`, `docs/*`, `**/build.rs`, `crates/*/src/gen/*.rs`),
+    matched from the root against the full path of every folder and every file. `*` matches inside
+    one path segment (it does not cross a `/`); `**` matches any number of segments, including
+    none; `?` and `[abc]` work as in a shell. A folder that matches is skipped with everything in
+    it; a file that matches is skipped. A trailing `/` (`docs/api/`) is the same as without.
+* `exclude` wins over `include`. `include` limits what is read, `exclude` then removes from that.
+  An `exclude` entry outside every `include` path removes nothing (and is reported as matching no
+  files). An `include` folder that is itself excluded is not read.
+* The same rule applies in every reader: `rr scan` (`decisions`, `--check`, `--update`,
+  `--scope`, `--sample`, `--census`, `--impact`), `rr plan`, `rr draft`, `rr graph`, `rr authz` and
+  `rr mutation`. `--impact` does not report a decision change for a file you excluded. `rr trace`
+  runs from the lock file, so after a change to `exclude` run `rr scan --update --reviewer NAME`;
+  the excluded files' decisions leave the lock and are no longer traced.
+* A typo is caught. An entry that kept no file out of the scan prints
+  `note: exclude genrated matched no files (an entry without "/" names folders; to exclude files
+  write "**/genrated")` after the summary line (`exclude_notes` in `--summary` and `--format
+  json`). It is a note: the exit code does not change.
+* Both are strict: an unknown key, a non-string, an empty list, a duplicate entry, an absolute path
+  or `..` is exit 2.
+* Paths are relative to the root that command reads (the directory you scan, the project root for
+  `plan` and `draft`).
 * `rr scan` finds `riskrated.toml` in the scanned directory, else in the working directory; a
-  missing file is fine. `--config FILE` names one. `--languages` beats `[scan] languages`.
+  missing file is fine. `--config FILE` names one (also on `--sample`, `--census` and `--impact`).
+  `--languages` beats `[scan] languages`.
+
+### Examples
+
+```toml
+[scan]
+exclude = ["gen"]                         # 1. a generated folder, wherever it is
+```
+Skips `gen/`, `crates/a/gen/` and `web/gen/`. `rr scan` prints `skipped by [scan] exclude: gen (12
+files)`. A file named `gen` is not touched (the entry is a folder name).
+
+```toml
+[scan]
+exclude = ["**/build.rs"]                 # 2. a build script in every crate
+```
+Removes `build.rs` and `crates/a/build.rs`. It does not remove `build.rs.bak` or `src/rebuild.rs`.
+This is the line `rr trace` asks for when it refuses a crate that has a build script.
+
+```toml
+[scan]
+exclude = ["docs/api", "crates/*/src/generated/*.rs"]   # 3. one folder and a file pattern
+```
+`docs/api` is skipped with everything in it. `crates/a/src/generated/x.rs` is removed;
+`crates/a/src/generated/inner/y.rs` is not (`*` stays inside one segment; write `**/*.rs` to go
+deeper).
+
+```toml
+[scan]
+include = ["crates/*/src"]
+exclude = ["crates/*/src/legacy/**"]      # 4. exclude narrows include
+```
+Only `crates/*/src` is read, minus the `legacy` folders inside it. `exclude = ["tools/**"]` here
+would remove nothing, because `tools` is outside `include`; `rr scan` then prints
+`note: exclude tools/** matched no files`.
+
+```toml
+[scan]
+exclude = ["genrated"]                    # 5. a typo
+```
+Nothing is removed, and the run says so: `note: exclude genrated matched no files (an entry
+without "/" names folders; to exclude files write "**/genrated")`.
 
 ## `rr draft` is stricter
 

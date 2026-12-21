@@ -61,6 +61,7 @@ def render_markdown(r: CiReport) -> str:
         for f in blocking[:_MAX_LISTED]:
             where = f" {_loc(f)}" if f.file else ""
             lines.append(f"- **{f.gate}**{where}: {f.message}")
+            lines += [f"  - {_esc(d)}" for d in f.detail]
         if len(blocking) > _MAX_LISTED:
             lines.append(f"- ... and {len(blocking) - _MAX_LISTED} more in `ci-result.json`")
     rest = [f for f in r.findings if not f.blocking]
@@ -69,6 +70,7 @@ def render_markdown(r: CiReport) -> str:
         for f in rest[:_MAX_LISTED]:
             tag = "accepted" if f.accepted else "existing, not touched by this change"
             lines.append(f"- {f.gate} ({tag}): {_esc(f.message)}")
+            lines += [f"  - {_esc(d)}" for d in f.detail]
         if len(rest) > _MAX_LISTED:
             lines.append(f"- ... and {len(rest) - _MAX_LISTED} more in `ci-result.json`")
         lines += ["", "</details>"]

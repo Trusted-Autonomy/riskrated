@@ -18,6 +18,7 @@ import importlib
 from typing import Any
 
 from ..errors import GrammarMissingError
+from . import typescript_strings
 from .facts import CallFact, ClassFact, DefFact, FileFacts, ImportFact, Receiver
 from .model import MODULE_NAME, EntryTag
 
@@ -722,4 +723,6 @@ def extract(source: str, path: str) -> FileFacts:
     lower = path.lower()
     parser = _parser("tsx" if lower.endswith((".tsx", ".jsx")) else "typescript")
     tree = parser.parse(data)
-    return _Extractor(tree.root_node, path, data).facts
+    facts = _Extractor(tree.root_node, path, data).facts
+    facts.strings, facts.dynamic = typescript_strings.collect(tree.root_node)
+    return facts

@@ -14,6 +14,7 @@ from collections.abc import Iterable, Sequence
 
 from ..config import Config, Layer
 from ..errors import ResolverError
+from ..failed_tests import LAYER_NOT_RUN
 from .base import Dead, Resolved, RunResult, run_command
 
 
@@ -75,4 +76,5 @@ class ManifestResolver:
             summary="manifest layer: scenarios are listed, not executed, by the gate",
             elapsed_s=0.0,
             output="",
+            failed_tests=LAYER_NOT_RUN,
         )

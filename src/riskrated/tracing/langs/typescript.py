@@ -35,13 +35,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from riskrated.decisions.ir import And, Cond, Decision, Expr, Not, Or, expression_hash
+from riskrated.decisions.ir import And, Cond, Decision, Expr, Not, Or
 from riskrated.errors import ConfigError
 from riskrated.tracing import evidence as ev
 from riskrated.tracing import jsonl
 from riskrated.tracing.config import TraceSettings
+from riskrated.tracing.folding import Folding
 from riskrated.tracing.hookpin import RuntimeArtifact
-from riskrated.tracing.plan import DecisionPlan, Leaf, PosTree, RewriteResult, Untraceable
+from riskrated.tracing.plan import DecisionPlan, PosTree, RewriteResult, Untraceable
 from riskrated.tracing.proc import run_process
 from riskrated.tracing.seam import (
     MODE_PLAIN,
@@ -298,6 +299,7 @@ class _Located:
     nullish: bool
     cond_of_pos: list[str]
     is_async: bool
+    fold: Folding
     negate: bool = False
 
 
@@ -670,25 +672,34 @@ def _locate(src: _Parsed, decision: Decision) -> _Located:
         merge = _merged(src, node, decision)
     leaves: list[Any] = []
     tree = _build(src, node, nullish, leaves)
-    by_text = {c.normalized: c.id for c in decision.conditions}
+    fold = Folding(decision)
     cond_of_pos: list[str] = []
     for leaf in leaves:
         text = src.norm(leaf) + (" != null" if nullish else "")
-        if text not in by_text:
-            raise Untraceable(f"condition `{text}` is not one of the lock's conditions")
-        cond_of_pos.append(by_text[text])
+        cond = fold.cond(text)
+        if cond is None:
+            raise fold.untraceable_text(text)
+        cond_of_pos.append(cond)
     rebuilt = _to_expr(tree, cond_of_pos)
     negate = merge is not None and merge.negate
     if negate:
         # The read is `!ok`: the decision the lock holds is the negation of the initializer.
         tree, rebuilt = ["not", tree], Not(rebuilt)
-    if expression_hash(rebuilt, decision.texts) != decision.source_hash:
+    if not fold.reproduces(rebuilt):
         raise Untraceable(
             "the rewriter's reading of the expression does not reproduce the analyzer's "
             "source_hash; refusing to instrument a decision it cannot read identically"
         )
     return _Located(
-        decision, node, leaves, tree, nullish, cond_of_pos, "await_expression" in features, negate
+        decision,
+        node,
+        leaves,
+        tree,
+        nullish,
+        cond_of_pos,
+        "await_expression" in features,
+        fold,
+        negate,
     )
 
 
@@ -923,7 +934,7 @@ def rewrite_source(
                 source_hash=decision.source_hash,
                 context=CONTEXT_NULLISH if loc.nullish else CONTEXT_TRUTH,
                 leaves=tuple(
-                    Leaf(p, loc.cond_of_pos[p], " ".join(src.text(leaf).split()))
+                    loc.fold.leaf(p, loc.cond_of_pos[p], " ".join(src.text(leaf).split()))
                     for p, leaf in enumerate(loc.leaves)
                 ),
                 tree=loc.tree,

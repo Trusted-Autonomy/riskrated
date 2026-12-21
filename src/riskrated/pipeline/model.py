@@ -20,6 +20,9 @@ class Finding:
     line: int | None = None
     touched: bool | None = None  # PR mode: True/False, None = cannot tell
     blocking: bool = False
+    # extra lines shown under the finding (the names of failing tests); not part of its identity,
+    # so the same failed layer keeps its fingerprint when the failing tests change
+    detail: list[str] = field(default_factory=list)
 
     @property
     def key(self) -> str:

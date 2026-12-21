@@ -167,3 +167,143 @@ def test_plan_file_listing_uses_the_policy(tmp_path: Path) -> None:
     settings = ScanSettings(exclude=("docs",))
     facts = SimpleNamespace(root=tmp_path, config=SimpleNamespace(scan=settings), repo_files=None)
     assert _repo_files(facts) == ["Cargo.toml", "src/b.rs"]  # type: ignore[arg-type]
+
+
+# --- `[scan] exclude` with file globs (docs/folders.md, "Your own list") ----------------------
+
+
+FILES = (
+    "build.rs",
+    "crates/a/build.rs",
+    "crates/a/src/lib.rs",
+    "crates/b/build.rs",
+    "crates/b/src/lib.rs",
+    "src/gen/schema.rs",
+    "src/gen/model.py",
+    "src/gen/deep/more.rs",
+    "src/main.rs",
+    "generated/x.py",
+    "a/generated/y.py",
+)
+
+
+def _policy(root: Path, **kw: tuple[str, ...]) -> FolderPolicy:
+    put(root, *FILES)
+    return FolderPolicy(root, **kw)
+
+
+def _names(policy: FolderPolicy) -> list[str]:
+    return [p.relative_to(policy.root).as_posix() for p in policy.walk()]
+
+
+def test_example_one_generated_file_by_its_path(tmp_path: Path) -> None:
+    policy = _policy(tmp_path, exclude=("src/gen/schema.rs",))
+    found = _names(policy)
+    assert "src/gen/schema.rs" not in found
+    assert {"src/gen/model.py", "src/gen/deep/more.rs", "src/main.rs"} <= set(found)
+    assert policy.removed == {"src/gen/schema.rs": 1}
+
+
+def test_example_two_a_build_script_in_every_crate(tmp_path: Path) -> None:
+    policy = _policy(tmp_path, exclude=("**/build.rs",))
+    found = _names(policy)
+    assert not [f for f in found if f.endswith("build.rs")]  # root one too: `**/` is zero or more
+    assert "crates/a/src/lib.rs" in found and "crates/b/src/lib.rs" in found
+    assert policy.removed == {"**/build.rs": 3}
+    only_crates = _names(_policy(tmp_path, exclude=("crates/*/build.rs",)))
+    assert "build.rs" in only_crates  # `*` stays inside one segment; the root script is kept
+    assert not [f for f in only_crates if f.startswith("crates/") and f.endswith("build.rs")]
+
+
+def test_example_three_a_folder_name_means_what_it_always_did(tmp_path: Path) -> None:
+    policy = _policy(tmp_path, exclude=("generated",))
+    found = _names(policy)
+    assert "generated/x.py" not in found and "a/generated/y.py" not in found
+    assert "src/gen/schema.rs" in found
+    assert policy.removed == {"generated": 2}  # files below the two folders, counted
+    assert policy.skipped_line() == "skipped by [scan] exclude: generated (2 files)"
+
+
+def test_a_name_without_a_slash_never_names_a_file(tmp_path: Path) -> None:
+    policy = _policy(tmp_path, exclude=("build.rs", "*.rs"))
+    assert _names(policy) == sorted(FILES)  # nothing removed: both entries only look at folders
+    notes = policy.exclude_notes()
+    assert len(notes) == 2
+    assert notes[0].startswith("note: exclude build.rs matched no files")
+    assert '"**/build.rs"' in notes[0]
+
+
+def test_example_four_a_typo_matches_nothing_and_says_so(tmp_path: Path) -> None:
+    policy = _policy(tmp_path, exclude=("src/gen/*.rs", "src/gne/*.rs"))
+    _names(policy)
+    assert policy.exclude_notes() == ["note: exclude src/gne/*.rs matched no files"]
+    assert policy.skipped_line() == "skipped by [scan] exclude: src/gen/*.rs (1 file)"
+
+
+def test_star_does_not_cross_a_slash_and_double_star_does(tmp_path: Path) -> None:
+    assert "src/gen/deep/more.rs" in _names(_policy(tmp_path, exclude=("src/gen/*.rs",)))
+    assert "src/gen/deep/more.rs" not in _names(_policy(tmp_path, exclude=("src/gen/**/*.rs",)))
+    assert "src/gen/deep/more.rs" not in _names(_policy(tmp_path, exclude=("src/**/more.rs",)))
+
+
+def test_a_file_pattern_also_removes_a_folder_it_names_with_everything_inside(
+    tmp_path: Path,
+) -> None:
+    found = _names(_policy(tmp_path, exclude=("src/gen",)))
+    assert not [f for f in found if f.startswith("src/gen/")]
+
+
+def test_exclude_wins_over_include_for_files_and_folders(tmp_path: Path) -> None:
+    put(tmp_path, *FILES)
+    both = FolderPolicy(tmp_path, include=("src",), exclude=("src/gen/*.rs",))
+    assert _names(both) == ["src/gen/deep/more.rs", "src/gen/model.py", "src/main.rs"]
+    assert both.removed == {"src/gen/*.rs": 1}
+    folder = FolderPolicy(tmp_path, include=("src/gen",), exclude=("src/gen/deep",))
+    assert _names(folder) == ["src/gen/model.py", "src/gen/schema.rs"]
+    # include limits what an exclude can remove: build.rs files outside `src` are not read anyway
+    outside = FolderPolicy(tmp_path, include=("src",), exclude=("**/build.rs",))
+    assert "build.rs" not in _names(outside) and outside.removed == {"**/build.rs": 0}
+    assert outside.exclude_notes() == ["note: exclude **/build.rs matched no files"]
+
+
+def test_keeps_agrees_with_walk_for_file_globs(tmp_path: Path) -> None:
+    put(tmp_path, *FILES)
+    for kw in (
+        {"exclude": ("**/build.rs",)},
+        {"exclude": ("src/gen/*.rs", "generated")},
+        {"include": ("src", "crates"), "exclude": ("crates/*/build.rs", "src/gen/deep")},
+    ):
+        walked = {p.relative_to(tmp_path).as_posix() for p in FolderPolicy(tmp_path, **kw).walk()}
+        policy = FolderPolicy(tmp_path, **kw)
+        assert {f for f in FILES if policy.keeps(f)} == walked
+        if "include" not in kw:  # both ways count the same files per entry
+            counted = FolderPolicy(tmp_path, **kw)
+            counted.walk()
+            assert policy.removed == counted.removed
+
+
+def test_the_count_ignores_files_the_default_table_already_skips(tmp_path: Path) -> None:
+    put(tmp_path, "gen/a.py", "gen/node_modules/b.js", "gen/sub/c.py")
+    policy = FolderPolicy(tmp_path, exclude=("gen",))
+    assert policy.walk() == []
+    assert policy.removed == {"gen": 2}
+
+
+def test_file_globs_in_the_scan_table_parse_and_bad_ones_are_still_errors() -> None:
+    got = parse_scan_settings({"scan": {"exclude": ["**/build.rs", "src/gen/*.rs"]}})
+    assert got is not None and got.exclude == ("**/build.rs", "src/gen/*.rs")
+    with pytest.raises(ConfigError, match="twice"):
+        parse_scan_settings({"scan": {"exclude": ["**/build.rs", "**/build.rs"]}})
+    with pytest.raises(ConfigError, match="relative"):
+        parse_scan_settings({"scan": {"exclude": ["/abs/build.rs"]}})
+
+
+def test_draft_and_plan_readers_apply_the_same_file_globs(tmp_path: Path) -> None:
+    from riskrated.draft.languages import discover_files
+
+    put(tmp_path, *FILES)
+    settings = ScanSettings(exclude=("**/build.rs", "src/gne/*.rs"))
+    found = discover_files(tmp_path, FolderPolicy.for_settings(tmp_path, settings))
+    assert not [p for p in found.paths if p.endswith("build.rs")]
+    assert "crates/a/src/lib.rs" in found.paths
+    assert found.notes == ["note: exclude src/gne/*.rs matched no files"]

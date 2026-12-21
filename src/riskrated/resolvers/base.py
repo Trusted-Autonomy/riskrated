@@ -15,6 +15,7 @@ from typing import Protocol
 
 from ..config import Layer
 from ..errors import ResolverError
+from ..failed_tests import UNKNOWN, FailedTests
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,7 @@ class RunResult:
     summary: str
     elapsed_s: float
     output: str
+    failed_tests: FailedTests = UNKNOWN  # which tests failed, when the runner's output says
 
 
 class EvidenceResolver(Protocol):

@@ -217,6 +217,22 @@ def test_untraceable_decision_fails_closed(tmp_path: Path) -> None:
     assert "chained comparison" in why(gate, "app/rules.py::chained::1")
 
 
+def test_a_decision_with_a_folded_literal_operand_traces_over_the_remaining_conditions(
+    tmp_path: Path,
+) -> None:
+    """`(a or b) and True` is modelled as `a or b`; the probes also see the literal, and the gate
+    drops it again (checking it is `True`) before matching vectors."""
+    rules = "def flag(a, b):\n    return (a or b) and True\n"
+    tests = (
+        "import pytest\n\nfrom app.rules import flag\n\n\n"
+        '@pytest.mark.req("REQ-1")\ndef test_flag():\n'
+        "    assert flag(True, False) and flag(False, True) and not flag(False, False)\n"
+    )
+    lock = write_project(tmp_path, rules=rules, tests=tests)
+    _, gate = trace(tmp_path, lock, flake_reruns=0)
+    assert gate.passed, gate.findings + result_for(gate, "app/rules.py::flag::1").reasons
+
+
 # --------------------------------------------------------------------------------------------
 # Mutation: executed is not asserted
 # --------------------------------------------------------------------------------------------
