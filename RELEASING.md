@@ -7,7 +7,7 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
 | `riskrated-owasp` | `packages/riskrated-owasp` | CC BY-SA 4.0 |
 | `riskrated` | the repository root | Apache-2.0 |
 
-`riskrated-owasp` is published first, because `pip install "riskrated[owasp]"` needs it. Both carry the same version, and the tag must equal it (`v0.1.0a1` for version `0.1.0a1`); the workflow's first job fails otherwise. No API token is stored anywhere: PyPI trusts this workflow (trusted publishing).
+`riskrated-owasp` is published first, because `pip install "riskrated[owasp]"` needs it. Both carry the same version, and the tag must equal it (for example `v0.1.0a2` for version `0.1.0a2`); the workflow's first job fails otherwise. No API token is stored anywhere: PyPI trusts this workflow (trusted publishing).
 
 **Publishing the sdist publishes the source.** Make the repository public first: project URLs on PyPI point at `https://github.com/Trusted-Autonomy/riskrated`, which 404s until the repository is public. A version, once published, can be yanked but its number can never be reused.
 
@@ -47,7 +47,7 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
    ```
 
 4. Merge to `main` on `Trusted-Autonomy/riskrated`. Wait for the `ci` run to pass.
-5. Tag and push: `git tag v0.1.0a1 && git push origin v0.1.0a1`.
+5. Tag and push: `git tag v0.1.0a2 && git push origin v0.1.0a2`.
 6. Watch the run: `gh run watch -R Trusted-Autonomy/riskrated`. Approve the two waiting jobs in the *Actions* tab, `riskrated-owasp` first.
 7. Check from a clean environment:
 
@@ -56,11 +56,11 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
    /tmp/rr-check/bin/rr standard list
    ```
 
-   An alpha is a pre-release. `pip install riskrated` installs it only while no stable release exists (pip falls back to pre-releases when nothing else satisfies the request); once a stable one exists, use `--pre` or pin `riskrated==0.1.0a1`.
+   An alpha is a pre-release. `pip install riskrated` installs it only while no stable release exists (pip falls back to pre-releases when nothing else satisfies the request); once a stable one exists, use `--pre` or pin `riskrated==0.1.0a2`.
 
 ## When something goes wrong
 
-* **The first job fails on the tag check.** The tag and the two versions differ. Delete the tag (`git push origin :refs/tags/v0.1.0a1`), fix the versions, tag again. Nothing was uploaded.
+* **The first job fails on the tag check.** The tag and the two versions differ. Delete the tag (`git push origin :refs/tags/v0.1.0a2`), fix the versions, tag again. Nothing was uploaded.
 * **A publish job fails with "invalid-publisher".** The pending publisher fields differ from the table above (the repository, workflow file name or environment name). Fix them on PyPI and re-run the failed job. If `riskrated-owasp` uploaded but `riskrated` did not, re-run only the failed job; do not re-tag.
 * **A version is wrong after upload.** Yank it on PyPI (*Manage → Release → Options → Yank*), bump the version and release again. Yanking hides it from the resolver but keeps `==` pins working.
 * **Do not** upload by hand with a token as a shortcut; it would bypass the build checks and leave a long-lived secret.

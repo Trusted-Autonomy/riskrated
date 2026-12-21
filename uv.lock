@@ -2052,7 +2052,7 @@ wheels = [
 
 [[package]]
 name = "riskrated"
-version = "0.1.0a1"
+version = "0.1.0a2"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },
@@ -2142,7 +2142,7 @@ provides-extras = ["rust", "typescript", "c", "cpp", "go", "java", "kotlin", "ty
 
 [[package]]
 name = "riskrated-owasp"
-version = "0.1.0a1"
+version = "0.1.0a2"
 source = { editable = "packages/riskrated-owasp" }
 
 [[package]]

@@ -89,7 +89,7 @@ def main() -> int:
         "  (MIT). Every package below is installed by `pip` from PyPI when the user asks for the extra named in the",
         "  fourth column, and is not redistributed by this project.",
         f"* Produced {date.today().isoformat()} on {platform.system()} {platform.machine()}, Python {platform.python_version()},",
-        "  by installing the riskrated 0.1.0a1 wheel with every extra into a clean virtual environment and running",
+        "  by installing the riskrated 0.1.0a2 wheel with every extra into a clean virtual environment and running",
         "  `pip-licenses`. The `decider` extra installs different packages on other platforms (for example, on Linux",
         "  PyTorch depends on NVIDIA CUDA packages, which carry NVIDIA's licence). `[UNVERIFIED]`: Linux and Windows were not run.",
         "* The licence column is what each package declares in its metadata, not what its licence file says.",

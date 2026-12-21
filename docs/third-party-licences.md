@@ -9,7 +9,7 @@ and this is not legal advice.
   (MIT). Every package below is installed by `pip` from PyPI when the user asks for the extra named in the
   fourth column, and is not redistributed by this project.
 * Produced 2026-12-18 on Darwin arm64, Python 3.12.14,
-  by installing the riskrated 0.1.0a1 wheel with every extra into a clean virtual environment and running
+  by installing the riskrated 0.1.0a2 wheel with every extra into a clean virtual environment and running
   `pip-licenses`. The `decider` extra installs different packages on other platforms (for example, on Linux
   PyTorch depends on NVIDIA CUDA packages, which carry NVIDIA's licence). `[UNVERIFIED]`: Linux and Windows were not run.
 * The licence column is what each package declares in its metadata, not what its licence file says.
@@ -22,7 +22,7 @@ that package's own files and does not reach code that only imports it):
 * `certifi` 2026.11.20: MPL-2.0; Mozilla Public License 2.0 (MPL 2.0) (extra: decider)
 * `hypothesis` 6.177.1: MPL-2.0 (extra: dev)
 * `pathspec` 1.1.1: Mozilla Public License 2.0 (MPL 2.0) (extra: dev)
-* `riskrated-owasp` 0.1.0a1: CC-BY-SA-4.0 (extra: owasp, dev)
+* `riskrated-owasp` 0.1.0a2: CC-BY-SA-4.0 (extra: owasp, dev)
 * `tqdm` 4.70.2: MPL-2.0 AND MIT (extra: decider)
 
 No GPL, LGPL, AGPL, proprietary or unknown declaration appears in the list below for this platform.
@@ -83,8 +83,8 @@ No GPL, LGPL, AGPL, proprietary or unknown declaration appears in the list below
 | PyYAML | 6.0.5 | MIT; MIT License | core | https://pyyaml.org/ |
 | regex | 2026.12.19 | Apache-2.0 AND CNRI-Python | decider | https://github.com/mrabarnett/mrab-regex |
 | rich | 15.0.0 | MIT; MIT License | decider | https://github.com/Textualize/rich |
-| riskrated | 0.1.0a1 | Apache-2.0 | core | https://github.com/Trusted-Autonomy/riskrated |
-| riskrated-owasp | 0.1.0a1 | CC-BY-SA-4.0 | owasp, dev | https://github.com/Trusted-Autonomy/riskrated/tree/main/packages/riskrated-owasp |
+| riskrated | 0.1.0a2 | Apache-2.0 | core | https://github.com/Trusted-Autonomy/riskrated |
+| riskrated-owasp | 0.1.0a2 | CC-BY-SA-4.0 | owasp, dev | https://github.com/Trusted-Autonomy/riskrated/tree/main/packages/riskrated-owasp |
 | ruff | 0.17.8 | MIT | dev | https://docs.astral.sh/ruff |
 | safetensors | 0.8.0 | Apache Software License | decider | https://github.com/huggingface/safetensors |
 | setuptools | 84.2.1 | MIT | decider | https://github.com/pypa/setuptools |
