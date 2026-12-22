@@ -19,7 +19,7 @@ jobs:
           python-version: "3.13"
       - name: Install riskrated
         # pinned for reproducible runs; use a mirror or pinned git URL if your organisation requires it
-        run: pip install "riskrated==0.1.0a4"
+        run: pip install "riskrated==0.1.0a5"
       # Drop the --dispositions line if you have no disposition file: a missing file is an error.
       - name: Drift scan
         run: |

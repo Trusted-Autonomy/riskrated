@@ -25,6 +25,7 @@ from typing import Any
 
 from riskrated.authz.check import Finding
 from riskrated.decisions.dispositions import (
+    MIN_HASH_PIN,
     MUTANT_FIELDS,
     MUTANT_KEY_FRAGMENT,
     MUTANT_KINDS,
@@ -38,7 +39,6 @@ from riskrated.register import Row
 
 KILLED, SURVIVED, ERROR = "killed", "survived", "error"
 EQUIVALENT, WAIVED, TOLERATED = "equivalent", "waived", "tolerated"
-MIN_HASH_PIN = 8
 
 
 @dataclass

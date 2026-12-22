@@ -1,7 +1,8 @@
 """`rr check standard`: the clause-ledger gate over a pack (plan 09 section 4.2).
 
 Fail conditions (exit 1): any schema/ledger problem (undisposed clause, unknown collector, missing
-rubric, out_of_scope without reason and approver, dropped or invented clause id), a passage hash
+rubric, out_of_scope without reason and approver, judgment or out_of_scope without a valid nature,
+nature on a compiled clause, dropped or invented clause id), a passage hash
 mismatch when `--passages` is given, and under `--require-approved` anything still UNVERIFIED.
 """
 
@@ -113,6 +114,7 @@ def coverage_statement(pack: Pack) -> list[str]:
         f"  clauses: {len(pack.clauses)} "
         f"(compiled {counts['compiled']}, judgment {counts['judgment']}, "
         f"out_of_scope {counts['out_of_scope']}, undisposed {counts['undisposed']})",
+        f"  {pack.coverage_line()}",
         f"  clause ids verified against the source: "
         f"{len(pack.clauses) - len(pack.unverified_ids())} of {len(pack.clauses)}"
         f" (verified by: {pack.id_verified_by or 'unstated'})",

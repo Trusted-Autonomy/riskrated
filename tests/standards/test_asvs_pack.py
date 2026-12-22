@@ -45,6 +45,7 @@ def test_every_asvs_requirement_has_exactly_one_clause() -> None:
 def test_every_clause_is_a_judgment_with_a_rubric_and_no_compiled_claim() -> None:
     p = pack()
     assert p.counts() == {"compiled": 0, "judgment": 345, "out_of_scope": 0, "undisposed": 0}
+    assert (p.coverage()["encoded"], p.coverage()["could_be_encoded"]) == (0, 258)
     for c in p.clauses:
         assert c.rubric is not None and len(c.rubric.look_for) >= 2 and c.rubric.gap_signs
         assert len(c.paraphrase) <= 400

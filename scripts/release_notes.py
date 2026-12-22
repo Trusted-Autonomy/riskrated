@@ -14,6 +14,21 @@ from pathlib import Path
 
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
+# Release notes are public text drafted with AI. Until a named person has reviewed a version's
+# notes and says so with a `Human-reviewed-by: NAME` line in its CHANGELOG section, the published
+# text says it was AI-generated and not reviewed by a person (RELEASING.md, "AI-drafted notes").
+AI_NOTICE = (
+    "> **AI-generated text.** These release notes were drafted by an AI model and have not been "
+    "reviewed by a person. riskrated itself has been reviewed by AI only."
+)
+_REVIEWED = re.compile(r"^Human-reviewed-by: \S.*$", re.MULTILINE)
+
+
+def published(text: str) -> str:
+    """The text of the GitHub Release: the notes, with the AI notice above them unless the section
+    carries a `Human-reviewed-by:` line."""
+    return text if _REVIEWED.search(text) else f"{AI_NOTICE}\n\n{text}"
+
 
 def section(changelog: str, version: str) -> str:
     """The lines under `## <version>` up to the next `## ` heading. A `## ` line inside a fenced
@@ -51,7 +66,7 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     path = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
-    print(section(path.read_text(encoding="utf-8"), argv[1]))
+    print(published(section(path.read_text(encoding="utf-8"), argv[1])))
     return 0
 
 

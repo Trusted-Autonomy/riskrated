@@ -70,6 +70,7 @@ filters, and files that are not UTF-8.
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -83,7 +84,13 @@ from riskrated.decisions.ir import (
     Span,
 )
 from riskrated.tracing.folding import Folding
-from riskrated.tracing.plan import DecisionPlan, PosTree, RewriteResult, Untraceable
+from riskrated.tracing.plan import (
+    DATABASE_EVALUATED,
+    DecisionPlan,
+    PosTree,
+    RewriteResult,
+    Untraceable,
+)
 
 RUNTIME_NAME = "__rr_rt__"
 PROBE_FUNCS = frozenset({"cb", "cv", "ob", "ov", "ovn"})
@@ -616,6 +623,13 @@ def _locate(
                 "multi-`if` comprehension filter (implicit AND across clauses); not traceable in "
                 "this wave"
             )
+        if decision.form == "sql-where" or re.search(r"::sql\d+$", decision.id):
+            raise Untraceable(
+                "SQL predicate: the database evaluates it row by row, Python never sees the "
+                "condition values, so the tracer cannot record them (docs/how-it-traces.md, "
+                "limits)",
+                DATABASE_EVALUATED,
+            )
         raise Untraceable("no compound expression found at the decision's recorded span")
     node = candidates[0]
     negated = _merged(node, decision, nodes_by_span, parents) if decision.merged_from else False
@@ -739,6 +753,8 @@ def rewrite_source(
             loc = _locate(decision, nodes_by_span, parents)
         except Untraceable as exc:
             result.untraceable[decision.id] = str(exc)
+            if exc.code:
+                result.untraceable_codes[decision.id] = exc.code
             continue
         if mutation is not None:
             positions = [p for p, c in enumerate(loc.cond_of_pos) if c == mutation.condition]

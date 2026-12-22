@@ -23,7 +23,7 @@ There are two ways to analyse decisions. **Static**: it reads the code only and 
 your language in the table, then pick a path below.
 
 riskrated reports evidence against checks you state. It is not a compliance or certification tool.
-Status: pre-release (0.1.0a4). Reviewed by AI only; no human practitioner has reviewed it. Neither mode
+Status: pre-release (0.1.0a5). Reviewed by AI only; no human practitioner has reviewed it. Neither mode
 proves your tests assert anything useful, and a model's output is never evidence.
 
 License: Apache-2.0.
@@ -121,13 +121,13 @@ What it does and does not follow:
 
 ## Install
 
-Python 3.11+. `pip install riskrated` installs from PyPI. The current release is an alpha pre-release (0.1.0a4);
+Python 3.11+. `pip install riskrated` installs from PyPI. The current release is an alpha pre-release (0.1.0a5);
 pip installs a pre-release when no stable release exists, so this works today. Once a stable release exists,
 use `--pre` or pin the version. To work on riskrated itself, install from a checkout (contributors only).
 
 ```
 pip install "riskrated[rust]"   # extras: rust, typescript, c, cpp, go, java, kotlin (Python needs none); also typedask, decider (see above) and owasp (OWASP packs; pulls the separate CC BY-SA package riskrated-owasp)
-pip install "riskrated==0.1.0a4"   # CI and reproducible runs: pin the version (hash pinning: pip install --require-hashes)
+pip install "riskrated==0.1.0a5"   # CI and reproducible runs: pin the version (hash pinning: pip install --require-hashes)
 pip install '.[rust]'      # contributors, from a checkout of riskrated itself; or: uv sync --extra rust
 ```
 
@@ -434,10 +434,12 @@ found by the engine) or `outline` (the model reads the text only).
 
 ### 4. Check against a standard (NIST SSDF, OWASP API Top 10, GDPR)
 
+Applying a standard means riskrated takes each clause of it, runs the checks it has for that clause on your risk register, tests and decisions, proposes the register rows and test stubs that would fill the gaps, and reports per clause what evidence it found and what still needs a person, so you see where your code base has no evidence against the standard, never whether you comply. Step by step: [how-it-applies-a-standard.md](how-it-applies-a-standard.md).
+
 You get: a plan of what to cover for a standard, and a report of the evidence riskrated found against
 each clause of it. Costs: seconds, no model. It does not say you comply with anything; each clause is
 marked `compiled` (a riskrated check gives partial evidence), `judgment` (a person decides) or
-`out_of_scope`. The packs are unreviewed drafts (details: [standards-and-choices.md](standards-and-choices.md)). The OWASP packs (`owasp-asvs`, `owasp-api-top10`) are a separate package under a different licence (CC BY-SA 4.0): `pip install "riskrated[owasp]"`.
+`out_of_scope`; `rr standard list` also says how many clauses are code-verifiable and how many depend on people, process or system behaviour. The packs are unreviewed drafts (details: [standards-and-choices.md](standards-and-choices.md)). The OWASP packs (`owasp-asvs`, `owasp-api-top10`) are a separate package under a different licence (CC BY-SA 4.0): `pip install "riskrated[owasp]"`.
 
 ```
 rr standard list                              # shipped: nist-ssdf, soc2-tsc, gdpr; plus owasp-asvs and owasp-api-top10 once riskrated-owasp is installed
@@ -590,6 +592,7 @@ packages into separate jobs to run only the ones whose paths changed.
 | [how-it-handles-findings.md](how-it-handles-findings.md) | External-review findings and fixes. |
 | [how-it-generates-patterns.md](how-it-generates-patterns.md) | Test-scaffold pattern packs. |
 | [scoring-and-baseline.md](scoring-and-baseline.md) | Scores, bands, requirements, baseline. |
+| [how-it-applies-a-standard.md](how-it-applies-a-standard.md) | `rr plan` and `rr report --standard`: apply a standard, clause by clause. |
 | [standards-and-choices.md](standards-and-choices.md) | NIST SSDF and OWASP plan loop; what to run for automotive (ISO 26262). |
 | [adding-a-standard.md](adding-a-standard.md) | Add a standard pack. |
 | [data-map.md](data-map.md) | Data classes and AI-vendor register. |

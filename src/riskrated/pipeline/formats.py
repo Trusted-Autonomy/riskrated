@@ -77,6 +77,15 @@ def render_markdown(r: CiReport) -> str:
         f"{counts['accepted']} accepted by the ratchet. Commit `{r.sha[:12]}`, "
         f"stage `{r.stage}`, rule `fail_on = {r.fail_on}`."
     )
+    if r.new_waivers is not None:
+        lines += ["", f"new waivers: {len(r.new_waivers)}"]
+        for w in r.new_waivers[:_MAX_LISTED]:
+            lines.append(
+                f"- {_code(w['gap'])} until {_esc(w['expires'])}, by {_esc(w['reviewer'])} "
+                f"({_code(w['file'])}): {_esc(w['reason'])}"
+            )
+        if len(r.new_waivers) > _MAX_LISTED:
+            lines.append(f"- ... and {len(r.new_waivers) - _MAX_LISTED} more in `ci-result.json`")
     if not r.enforced and r.blocking:
         lines += ["", "> The stage is `report-only`: findings are reported, the build passes."]
     lines += ["", "| step | result | findings | seconds |", "|---|---|---|---|"]

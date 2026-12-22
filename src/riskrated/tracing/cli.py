@@ -21,7 +21,7 @@ from riskrated.errors import ConfigError
 from riskrated.tracing import evidence as ev
 from riskrated.tracing.config import TraceSettings, load_settings
 from riskrated.tracing.context import load_context
-from riskrated.tracing.gate import GateContext, GateResult, build_document, evaluate
+from riskrated.tracing.gate import MODE, GateContext, GateResult, build_document, evaluate
 from riskrated.tracing.hookpin import HookPinError
 from riskrated.tracing.proc import RunnerError
 from riskrated.tracing.report import render_markdown
@@ -75,9 +75,12 @@ def _print_verdict(run_dir: Path, gate: GateResult) -> int:
         print(f"NOTE: {note}")
     for d in gate.decisions:
         print(f"{d.status}  {d.decision_id}")
+        if d.waived_line() is not None:
+            print(f"    {d.waived_line()}")
         for reason in d.reasons:
             print(f"    - {reason}")
-    print(f"gate: {'PASS' if gate.passed else 'FAIL'} (no-waivers mode, source-level coverage)")
+    print(f"decisions: {gate.summary_line()}")
+    print(f"gate: {'PASS' if gate.passed else 'FAIL'} ({MODE}, source-level coverage)")
     print(f"evidence: {run_dir}")
     print(f"report:   {run_dir / REPORT_MD}")
     return EXIT_OK if gate.passed else EXIT_GATE_FAILURE
@@ -102,7 +105,11 @@ def _cmd_run(argv: list[str]) -> int:
     p.add_argument("--flake-reruns", type=int)
     p.add_argument("--mutation", choices=["off", "all", "listed"])
     p.add_argument("--mutation-decision", action="append", default=None)
-    p.add_argument("--dispositions", help="optional gap-disposition file (annotation only)")
+    p.add_argument(
+        "--dispositions",
+        help="the shared dispositions file: annotates a gap, and holds the `database-evaluated` "
+        "waivers (the only waiver class)",
+    )
     p.add_argument("--timeout", type=int, help="per pytest run, seconds")
     p.add_argument(
         "--allow-untagged-tests",

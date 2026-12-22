@@ -28,6 +28,7 @@ def test_exactly_the_ten_ids_and_only_api5_is_compiled() -> None:
     pack = load_pack(resolve_pack_dir("owasp-api-top10"))
     assert [c.id for c in pack.clauses] == IDS
     assert pack.counts() == {"compiled": 1, "judgment": 9, "out_of_scope": 0, "undisposed": 0}
+    assert (pack.coverage()["encoded"], pack.coverage()["could_be_encoded"]) == (1, 5)
     assert [c.id for c in pack.clauses if c.disposition == "compiled"] == ["API5:2023"]
 
 

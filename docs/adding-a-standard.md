@@ -45,15 +45,27 @@ Any change to either file changes the pack sha256, and older plans are refused u
 
 | Disposition | Required | Forbidden |
 |---|---|---|
-| `compiled` | `automated_scope`, `human_review`, `mappings` (at least one `role: required`) | `rubric`, `reason`, `approver` |
-| `judgment` | `rubric` (`question`, `look_for`, `gap_signs`, `reviewer_role`), optional `context` mappings | `mappings`, `reason`, `approver` |
-| `out_of_scope` | `reason`, `approver` | `mappings`, `rubric` |
+| `compiled` | `automated_scope`, `human_review`, `mappings` (at least one `role: required`) | `rubric`, `reason`, `approver`, `nature` |
+| `judgment` | `rubric` (`question`, `look_for`, `gap_signs`, `reviewer_role`), `nature`, `nature_note`; optional `context` mappings | `mappings`, `reason`, `approver` |
+| `out_of_scope` | `reason`, `approver`, `nature`, `nature_note` | `mappings`, `rubric` |
 
 * **compiled** only when a collector shows something real. `automated_scope` says what it shows, `human_review` what it does not. If the honest scope is "a file exists", use `judgment` with a `files_present` context mapping.
 * **judgment** when a person must assess. riskrated shows facts and asks the question, no verdict.
 * **out_of_scope** when software cannot speak to it (training, staffing, contracts). `approver: PENDING` is allowed only when pack `status` is `unreviewed-draft`.
 
-`rr check standard <pack>` fails on no disposition, two, an unknown one, a field for another disposition, an id missing from or invented outside `source_inventory`, or a duplicate.
+### Choosing a nature
+
+Every `judgment` and `out_of_scope` clause needs `nature` and `nature_note` (one plain sentence of 10 to 30 words in your own words, saying why the clause has that nature). The definitions are in [standards-and-choices.md](standards-and-choices.md#the-nature-of-a-clause). Ask in this order:
+
+1. Is it a definition, scope or applicability statement with no obligation to test? `not-a-requirement`.
+2. Could a deterministic check over the repository (source, tests, configuration, CI files, the register, decisions, or a generated test pattern run in the project's own tests) decide it, or give real evidence on its main obligation? `code-checkable`. Add `candidate_monitor`: what the check would look at. If you can name no check, it is not code-checkable.
+3. Does it depend on how the running system, its deployment, data or users behave, so that only runtime, operations or penetration-test evidence settles it? `system-behaviour`.
+4. Does it depend on how the organisation works: reviews, approvals, incident handling, records, schedules, contracts, legal duties? `process`.
+5. Does it depend on who is responsible, trained, competent or accountable? `people`.
+
+When two fit, pick the one that decides the main obligation. A file existing is not evidence of a practice: do not choose `code-checkable` because a file could be found. A `compiled` clause carries no `nature`: it is encoded by definition. `rr standard list` prints the resulting counts, so read them before relying on a new pack.
+
+`rr check standard <pack>` fails on no disposition, two, an unknown one, a field for another disposition, a missing or unknown `nature`, a `nature_note` outside 10 to 30 words, a `nature` on a compiled clause, a `candidate_monitor` on a clause that is not `code-checkable`, an id missing from or invented outside `source_inventory`, or a duplicate.
 
 ## 3. Mapping a clause to a compiled rule
 
@@ -108,7 +120,7 @@ It checks the id set and every `source_sha256` fingerprint, and rejects a paraph
 
 ## 7. Tests to write
 
-Copy `tests/standards/test_pack.py` (fixtures in `tests/standards/conftest.py`). Cover: the shipped pack passes with the exact id set and disposition counts; each fail-closed case on a copy (undisposed, duplicate, dropped or invented id, unknown collector or parameter, compiled with no required mapping, judgment with no rubric, `out_of_scope` with no reason or approver); every mapping `unverified` until reviewed; a hash stable across reformatting and changed by content. In `tests/plan/`: `rr plan recommend` is byte-identical across two runs and the report never says *compliant*.
+Copy `tests/standards/test_pack.py` (fixtures in `tests/standards/conftest.py`). Cover: the shipped pack passes with the exact id set and disposition counts; each fail-closed case on a copy (undisposed, duplicate, dropped or invented id, unknown collector or parameter, compiled with no required mapping, judgment with no rubric, `out_of_scope` with no reason or approver, a missing or unknown `nature`, a note of 9 or 31 words, `nature` on a compiled clause, the counts line); every mapping `unverified` until reviewed; a hash stable across reformatting and changed by content. In `tests/plan/`: `rr plan recommend` is byte-identical across two runs and the report never says *compliant*.
 
 ## 8. Hash and versioning
 
@@ -122,7 +134,7 @@ None is built. `future` means no pack exists and no clause content is claimed an
 |---|---|---|
 | OWASP ASVS | **done as `owasp-asvs`** (5.0.0, tag `v5.0.0_release`, all 345 requirements, every one `judgment`), unreviewed draft, in the `riskrated-owasp` package (CC BY-SA 4.0), never in riskrated itself. Still needed: per-requirement review by an application-security practitioner |
 | NIST CSF | future | Decide how organisation-level outcomes map to code-level evidence; most clauses `judgment` or `out_of_scope`; practitioner review |
-| SOC 2 trust criteria | **done as `soc2-tsc`** (2017 criteria, 2022 points of focus; all 61 criteria: 3 compiled, 46 judgment, 12 out of scope), unreviewed draft, in riskrated itself. The AICPA text is copyrighted and free to download with an account, so the pack holds paraphrases and fingerprints only; built by `scripts/build_soc2_pack.py` from fragments in `scripts/soc2-source/`. Still needed: an auditor to review which criteria are code-evidenced versus operating records; a way to represent a period of operation (a Type 2 report), which a point-in-time tool does not show |
+| SOC 2 trust criteria | **done as `soc2-tsc`** (2017 criteria, 2022 points of focus; all 61 criteria: 3 compiled, 46 judgment, 12 out of scope), unreviewed draft, in riskrated itself. The AICPA text is copyrighted and free to download with an account, so the pack holds paraphrases and fingerprints only; built by `scripts/build_soc2_pack.py` from fragments in `scripts/soc2-source/` (the `nature` fields live in the pack file and a rebuild copies them across). Still needed: an auditor to review which criteria are code-evidenced versus operating records; a way to represent a period of operation (a Type 2 report), which a point-in-time tool does not show |
 | PCI DSS | future | Licensed copy; a qualified assessor to review mappings; decide how infrastructure requirements are represented |
 | ISO 27001 Annex A | future | Licensed ISO/IEC 27001 and 27002; an information-security auditor; most controls are organisational |
 | IEC 62304 + ISO 14971 | future | Licensed copies of both; a medical-device software practitioner; the owner's rule that riskrated is not for FDA submissions and never claims compliance stays in force |
@@ -131,3 +143,8 @@ None is built. `future` means no pack exists and no clause content is claimed an
 | SOX ITGC | future | An agreed control set (ITGC is not a single standard); a financial-systems auditor to review mappings |
 
 Every pack goes through section 5 before anyone relies on it.
+
+## See also
+
+- [how-it-applies-a-standard.md](how-it-applies-a-standard.md): what happens when a pack is applied to a project.
+- [standards-and-choices.md](standards-and-choices.md): the shipped packs.

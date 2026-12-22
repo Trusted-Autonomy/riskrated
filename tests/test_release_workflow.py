@@ -122,3 +122,14 @@ def test_release_notes_match_the_whole_version_and_fail_when_missing_or_empty() 
     with pytest.raises(SystemExit, match="is empty"):
         module.section("## 1.0\n\n## 0.9\n- x\n", "1.0")
     assert re.search(r"^## 0\.1\.0a20", CHANGELOG, re.M)  # the longer version is not confused
+
+
+def test_published_notes_carry_the_ai_notice_until_a_person_signs_them_off() -> None:
+    module = _release_notes()
+    plain = module.published("- a note")
+    assert plain.startswith(module.AI_NOTICE) and plain.endswith("- a note")
+    assert "not been reviewed by a person" in plain
+    signed = "Human-reviewed-by: A. Reviewer\n\n- a note"
+    assert module.published(signed) == signed
+    empty_name = module.published("Human-reviewed-by:\n- a note")
+    assert empty_name.startswith(module.AI_NOTICE)

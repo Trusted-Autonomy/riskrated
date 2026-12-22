@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from riskrated.decisions import lockfile
+from riskrated.decisions.dispositions import DispositionError
 from riskrated.tracing import evidence as ev
 from riskrated.tracing import tracers
 from riskrated.tracing.config import TraceSettings
 from riskrated.tracing.gate import (
-    DispositionError,
     FlakeData,
     GateContext,
     Target,
@@ -120,6 +120,11 @@ def load_context(
     untraceable = {
         did: note["untraceable"] for did, note in target_notes.items() if note.get("untraceable")
     }
+    untraceable_codes = {
+        did: note["untraceable_code"]
+        for did, note in target_notes.items()
+        if note.get("untraceable") and note.get("untraceable_code")
+    }
 
     plain, probs = tracer.collect(run_dir, record, "plain")
     problems.extend(probs)
@@ -133,9 +138,10 @@ def load_context(
     problems.extend(probs)
 
     dispositions: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    waiver_records: list[dict[str, Any]] = []
     if settings.dispositions:
         try:
-            dispositions = load_dispositions(project_root / settings.dispositions)
+            dispositions, waiver_records = load_dispositions(project_root / settings.dispositions)
         except DispositionError as exc:
             problems.append(str(exc))
 
@@ -160,6 +166,7 @@ def load_context(
         targets=targets,
         plans=plans,
         untraceable=untraceable,
+        untraceable_codes=untraceable_codes,
         source_root=record["source_root"],
         plain=plain,
         traced=traced,
@@ -167,6 +174,7 @@ def load_context(
         flake=flake,
         mutation=mutation,
         dispositions=dispositions,
+        waiver_records=waiver_records,
         staleness=staleness,
         notes=notes,
     )

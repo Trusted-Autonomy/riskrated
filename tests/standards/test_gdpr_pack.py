@@ -99,6 +99,7 @@ def test_exact_clause_set_and_disposition_counts() -> None:
     pack = load_pack(resolve_pack_dir("gdpr"))
     assert [c.id for c in pack.clauses] == IDS
     assert pack.counts() == {"compiled": 9, "judgment": 42, "out_of_scope": 3, "undisposed": 0}
+    assert (pack.coverage()["encoded"], pack.coverage()["could_be_encoded"]) == (9, 6)
     assert sorted(pack.inventory_ids) == sorted(IDS)
 
 

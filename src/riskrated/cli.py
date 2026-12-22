@@ -192,7 +192,7 @@ ROUTED_GROUP_HELP: dict[str, str] = {
     "draft": "model-drafted risk rows (provisional; no gate counts them)",
     "review": "advisory per-test quality review via a local model server",
     "privacy": "personal-data regimes, candidate finder and data locations",
-    "standard": "list, show or compile a standard's constitution",
+    "standard": "list or show a standard's constitution",
     "plan": "coverage plans against a standard; scaffold stubs",
 }
 

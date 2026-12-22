@@ -48,6 +48,7 @@ def test_shipped_pack_clause_set_and_disposition_counts() -> None:
     pack = load_pack(resolve_pack_dir("nist-ssdf"))
     assert [c.id for c in pack.clauses] == SSDF_IDS
     assert pack.counts() == {"compiled": 7, "judgment": 30, "out_of_scope": 5, "undisposed": 0}
+    assert (pack.coverage()["encoded"], pack.coverage()["could_be_encoded"]) == (7, 13)
     assert all(c.disposition in ("compiled", "judgment", "out_of_scope") for c in pack.clauses)
 
 

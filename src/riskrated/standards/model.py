@@ -24,6 +24,23 @@ JUDGMENT = "judgment"
 OUT_OF_SCOPE = "out_of_scope"
 DISPOSITIONS = (COMPILED, JUDGMENT, OUT_OF_SCOPE)
 
+# What kind of thing a judgment or out_of_scope clause asks for (see docs/standards-and-choices.md).
+# `compiled` clauses carry no nature: they are encoded, so code-verifiable by definition.
+NATURE_CODE_CHECKABLE = "code-checkable"
+NATURE_SYSTEM = "system-behaviour"
+NATURE_PROCESS = "process"
+NATURE_PEOPLE = "people"
+NATURE_NOT_A_REQUIREMENT = "not-a-requirement"
+NATURES = (
+    NATURE_CODE_CHECKABLE,
+    NATURE_SYSTEM,
+    NATURE_PROCESS,
+    NATURE_PEOPLE,
+    NATURE_NOT_A_REQUIREMENT,
+)
+NATURE_NOTE_MIN_WORDS = 10
+NATURE_NOTE_MAX_WORDS = 30
+
 STATUS_DRAFT = "unreviewed-draft"
 STATUS_REVIEWED = "practitioner-reviewed"
 PACK_STATUSES = (STATUS_DRAFT, STATUS_REVIEWED)
@@ -88,6 +105,9 @@ class Clause:
     reason: str = ""
     approver: str = ""
     approved_on: str = ""
+    nature: str = ""
+    nature_note: str = ""
+    candidate_monitor: str = ""
 
 
 @dataclass(frozen=True)
@@ -136,6 +156,61 @@ class Pack:
             else:
                 out["undisposed"] += 1
         return out
+
+    def coverage(self) -> dict[str, Any]:
+        """How many clauses a monitor could decide. Counts come from the pack data only.
+
+        `encoded` is every compiled clause; `could_be_encoded` is the code-checkable clauses that
+        have no monitor yet; `code_verifiable` is the two together. A judgment or out_of_scope
+        clause with no valid nature (a pack that fails its check) is `unclassified`.
+        """
+        encoded = sum(1 for c in self.clauses if c.disposition == COMPILED)
+        by_nature = dict.fromkeys(NATURES, 0)
+        unclassified = 0
+        for clause in self.clauses:
+            if clause.disposition in (JUDGMENT, OUT_OF_SCOPE):
+                if clause.nature in by_nature:
+                    by_nature[clause.nature] += 1
+                else:
+                    unclassified += 1
+        could = by_nature[NATURE_CODE_CHECKABLE]
+        return {
+            "total": len(self.clauses),
+            "code_verifiable": encoded + could,
+            "encoded": encoded,
+            "could_be_encoded": could,
+            "not_code_verifiable": {
+                "people": by_nature[NATURE_PEOPLE],
+                "process": by_nature[NATURE_PROCESS],
+                "system_behaviour": by_nature[NATURE_SYSTEM],
+                "not_a_requirement": by_nature[NATURE_NOT_A_REQUIREMENT],
+            },
+            "unclassified": unclassified,
+        }
+
+    def coverage_line(self) -> str:
+        c = self.coverage()
+        n = c["not_code_verifiable"]
+        line = (
+            f"{c['encoded']} of {c['code_verifiable']} code-verifiable clauses have an encoded "
+            f"monitor ({c['could_be_encoded']} more could be encoded); not code-verifiable: "
+            f"{n['people']} people, {n['process']} process, {n['system_behaviour']} system "
+            f"behaviour, {n['not_a_requirement']} not a requirement (total {c['total']})"
+        )
+        if c["unclassified"]:
+            line += f"; {c['unclassified']} without a valid nature"
+        return line
+
+    def summary(self) -> dict[str, Any]:
+        """The numbers `rr standard list|show` and `rr check standard` print as JSON."""
+        return {
+            "id": self.id,
+            "version": self.version,
+            "status": self.status,
+            "sha256": self.sha256,
+            "dispositions": self.counts(),
+            "coverage": self.coverage(),
+        }
 
     def unverified_ids(self) -> list[str]:
         return [c.id for c in self.clauses if c.id_status != ID_VERIFIED]

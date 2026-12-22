@@ -445,6 +445,16 @@ def test_multi_if_comprehension_untraceable() -> None:
     assert "comprehension" in reason
 
 
+def test_sql_predicate_untraceable_says_the_database_evaluates_it() -> None:
+    reason = untraceable_reason(
+        "from sqlalchemy import select, or_\n"
+        "def f(T, now):\n"
+        "    return select(T).where(T.a == 1, or_(T.b.is_(None), T.b > now))\n"
+    )
+    assert "database evaluates it" in reason
+    assert "no compound expression" not in reason
+
+
 def test_reserved_name_in_source_refuses_the_file() -> None:
     source = "def f(a, b):\n    __rr_rt__ = 1\n    if a and b:\n        return 1\n"
     decisions = extract(source, "m.py")

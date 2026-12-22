@@ -51,6 +51,7 @@ def evaluate(*records: dict[str, Any]) -> tuple[list[str], set[str]]:
 def test_foreign_keys_are_recognised() -> None:
     assert is_foreign_key("a.py::f::1#authz:B")
     assert is_foreign_key("a.py::f::1#mutant:B")
+    assert is_foreign_key("a.py::f::sql1#trace:database-evaluated")
     assert not is_foreign_key("a.py::f::1#B")
     assert not is_foreign_key("a.py::f::1#decision")
 
@@ -84,6 +85,7 @@ def test_rr_scan_evaluator_ignores_authz_and_mutant_records(tmp_path: Path) -> N
     foreign = [
         record(gap="m.py::f::1#authz:A"),
         record(gap="m.py::f::1#mutant:A"),
+        record(gap="m.py::f::1#trace:database-evaluated"),
     ]
     findings, _ = evaluate_dispositions(lock, foreign, today=TODAY)
     assert [f.kind for f in findings if f.kind == "orphaned-disposition"] == []
