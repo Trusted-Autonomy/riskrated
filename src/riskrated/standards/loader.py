@@ -22,6 +22,10 @@ from .model import (
     JUDGMENT,
     MAP_STATUSES,
     MAX_PARAPHRASE_CHARS,
+    NATURE_CODE_CHECKABLE,
+    NATURE_NOTE_MAX_WORDS,
+    NATURE_NOTE_MIN_WORDS,
+    NATURES,
     OUT_OF_SCOPE,
     PACK_ID_RE,
     PACK_SCHEMA,
@@ -53,10 +57,11 @@ _CONSTITUTION_KEYS = {"schema", "schema_version", "pack", "clauses"}
 _CLAUSE_COMMON = {
     "id", "practice", "title", "paraphrase", "source_sha256", "id_status", "disposition",
 }  # fmt: skip
+_NATURE_KEYS = {"nature", "nature_note", "candidate_monitor"}
 _CLAUSE_KEYS = {
     COMPILED: _CLAUSE_COMMON | {"mappings", "automated_scope", "human_review"},
-    JUDGMENT: _CLAUSE_COMMON | {"rubric", "context"},
-    OUT_OF_SCOPE: _CLAUSE_COMMON | {"reason", "approver", "approved_on"},
+    JUDGMENT: _CLAUSE_COMMON | _NATURE_KEYS | {"rubric", "context"},
+    OUT_OF_SCOPE: _CLAUSE_COMMON | _NATURE_KEYS | {"reason", "approver", "approved_on"},
 }
 _MAPPING_KEYS = {"id", "collector", "role", "suggest", "verification", "rationale", "params"}
 _RUBRIC_KEYS = {"question", "look_for", "gap_signs", "reviewer_role"}
@@ -177,6 +182,35 @@ def _rubric(problems: _Problems, where: str, raw: Any) -> Rubric | None:
     )
 
 
+def _nature(problems: _Problems, where: str, raw: dict[str, Any]) -> tuple[str, str, str]:
+    """`nature`, `nature_note` and `candidate_monitor` of a judgment or out_of_scope clause."""
+    nature = raw.get("nature")
+    if nature is None or nature == "":
+        problems.add(
+            f"{where}: has NO nature; every {JUDGMENT} or {OUT_OF_SCOPE} clause needs one of "
+            f"{', '.join(NATURES)}"
+        )
+        nature = ""
+    elif nature not in NATURES:
+        problems.add(f"{where}: nature {nature!r} is not one of {', '.join(NATURES)}")
+        nature = ""
+    note = problems.text(where, raw, "nature_note")
+    if note:
+        count = len(note.split())
+        if not NATURE_NOTE_MIN_WORDS <= count <= NATURE_NOTE_MAX_WORDS:
+            problems.add(
+                f"{where}: nature_note is {count} words; it must be one sentence of "
+                f"{NATURE_NOTE_MIN_WORDS} to {NATURE_NOTE_MAX_WORDS} words"
+            )
+    candidate = ""
+    if "candidate_monitor" in raw:
+        candidate = problems.text(where, raw, "candidate_monitor")
+        if nature != NATURE_CODE_CHECKABLE and raw["candidate_monitor"] is not None:
+            problems.add(f"{where}: candidate_monitor is only for a {NATURE_CODE_CHECKABLE} clause")
+            candidate = ""
+    return str(nature), note, candidate
+
+
 def _clause(
     problems: _Problems, raw: Any, index: int, id_re: re.Pattern[str] | None, draft: bool
 ) -> Clause | None:
@@ -202,6 +236,14 @@ def _clause(
     allowed = _CLAUSE_KEYS.get(disposition or "", _CLAUSE_COMMON)
     if disposition is None:
         allowed = set().union(*_CLAUSE_KEYS.values())
+    if disposition == COMPILED:
+        # reported once, with the reason, instead of as unknown keys
+        for key in sorted(_NATURE_KEYS & set(raw)):
+            problems.add(
+                f"{where}: a compiled clause must not carry {key!r}; it is encoded, so it is "
+                f"code-verifiable by definition"
+            )
+        allowed = allowed | _NATURE_KEYS
     problems.unknown_keys(where, raw, allowed)
     paraphrase = problems.text(where, raw, "paraphrase")
     if len(paraphrase) > MAX_PARAPHRASE_CHARS:
@@ -221,6 +263,9 @@ def _clause(
     context: tuple[MappingSpec, ...] = ()
     rubric: Rubric | None = None
     automated = human = reason = approver = approved_on = ""
+    nature = nature_note = candidate = ""
+    if disposition in (JUDGMENT, OUT_OF_SCOPE):
+        nature, nature_note, candidate = _nature(problems, where, raw)
     if disposition == COMPILED:
         mappings = _mapping_specs(problems, f"{where} mappings", raw.get("mappings"), context=False)
         if not any(m.role == ROLE_REQUIRED for m in mappings):
@@ -257,6 +302,9 @@ def _clause(
         reason=reason,
         approver=approver,
         approved_on=approved_on,
+        nature=nature,
+        nature_note=nature_note,
+        candidate_monitor=candidate,
     )
 
 

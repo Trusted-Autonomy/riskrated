@@ -16,6 +16,9 @@ clauses:
     source_sha256: "9d7cab26aeca01c3d5226f3f7b2b8145d198d40f3333ad7864b8106861b14dba"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "The obligation is to have a maintained document of development-environment security requirements; a policy file with recent history is repository evidence."
+    candidate_monitor: "Check a development security policy file exists in the repository and was modified within a set period."
     rubric:
       question: "Is there a maintained statement of the security requirements that the build, test, release and hosting infrastructure and the development process must meet?"
       look_for:
@@ -47,6 +50,8 @@ clauses:
     source_sha256: "cd9e74b116f5c56a7d061632301b3d563d07955e7cc4d4ab45325cf16ab1c6fa"
     id_status: verified
     disposition: out_of_scope
+    nature: "process"
+    nature_note: "Communicating requirements to suppliers is a procurement and contract activity with no trace in the repository."
     reason: "A procurement and supplier-management activity. Nothing in the code, tests, decisions or risk register shows what was said to a supplier."
     approver: PENDING
   # ---------------------------------------------------------------- PO.2
@@ -57,6 +62,8 @@ clauses:
     source_sha256: "d1981d3f4c87a9522ec51d1d36e6a675ad0fd52bb4fb95dcc73f5caf3959fbc1"
     id_status: verified
     disposition: out_of_scope
+    nature: "people"
+    nature_note: "Assigning and periodically reviewing who owns each life-cycle area is about named responsibility held by individuals."
     reason: "An organisational design activity. Ownership files such as CODEOWNERS are a fact about review routing, not evidence that roles cover the life cycle."
     approver: PENDING
   - id: PO.2.2
@@ -66,6 +73,8 @@ clauses:
     source_sha256: "cb718c5ef0bdf89f6fbf3576ae65371feda4a697960ca95d90469b2ec1ada8a4"
     id_status: verified
     disposition: out_of_scope
+    nature: "people"
+    nature_note: "Whether people in secure-development roles are trained and proficient is about individual competence, not repository content."
     reason: "Personnel training records are not in the code, tests, decisions or risk register."
     approver: PENDING
   - id: PO.2.3
@@ -75,6 +84,8 @@ clauses:
     source_sha256: "37164c9c3141f39cfbc5047441d9db8d4440039795c5b0dd1fbcc185d76f3e95"
     id_status: verified
     disposition: out_of_scope
+    nature: "people"
+    nature_note: "Senior management commitment and its communication is a decision by accountable individuals."
     reason: "A governance act. No repository artefact can show it."
     approver: PENDING
   # ---------------------------------------------------------------- PO.3
@@ -85,6 +96,9 @@ clauses:
     source_sha256: "d2d852ec02437eddeab8415fdf191e8d87aa650de39ccc871c652379dcd0e534"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Which security tools the toolchain includes and how they are wired together is visible in CI and configuration files."
+    candidate_monitor: "Parse CI workflows and tool configuration for required security tool stages such as scanners, linters and dependency checks."
     rubric:
       question: "Is it written down which tools (analysis, testing, dependency checks, signing) each toolchain must include, tied to the risks they address?"
       look_for:
@@ -104,6 +118,8 @@ clauses:
     source_sha256: "0d3f2a686cbc0df93d35f9ddbd98c6264e3e965d056027df32c820b874a54712"
     id_status: verified
     disposition: judgment
+    nature: "system-behaviour"
+    nature_note: "Secure installation, running and maintenance of tools depends on how the tooling hosts are actually deployed and operated."
     rubric:
       question: "Are the tools and CI runners themselves deployed and maintained securely (least privilege, updated, access controlled)?"
       look_for:
@@ -122,6 +138,9 @@ clauses:
     source_sha256: "1f0edb0dfe200b6cab0311f3a3a10b019e09fef2ab5a90845f8f7f8a81d81733"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Tools leaving artefacts that prove their security checks ran can be seen in CI upload and report steps."
+    candidate_monitor: "Check CI workflows publish reports or artefacts from security tool steps, and that expected report files are produced."
     rubric:
       question: "Do the tools leave retained, attributable records (run results, logs, reports) of the secure-development checks they performed?"
       look_for:
@@ -166,6 +185,8 @@ clauses:
     source_sha256: "03d5547c8fe5ac9d93211e147275f619c2c61b4d0b54d268961810d78d6c26fe"
     id_status: verified
     disposition: judgment
+    nature: "system-behaviour"
+    nature_note: "Separation and protection of development, test and build environments is a property of real infrastructure and network setup."
     rubric:
       question: "Are development, build, test and production environments separated and each protected (network, identity, secrets)?"
       look_for:
@@ -184,6 +205,8 @@ clauses:
     source_sha256: "06176c0b5e93ef562bdda101448c7eb3e5943c7ee63d0ca9f1d6efaaab0aa190"
     id_status: verified
     disposition: out_of_scope
+    nature: "system-behaviour"
+    nature_note: "Hardening of developer, tester and builder machines depends on the actual state of those endpoints."
     reason: "The state of people's workstations is not visible in the repository, tests, decisions or register."
     approver: PENDING
   # ---------------------------------------------------------------- PS.1
@@ -194,6 +217,8 @@ clauses:
     source_sha256: "a8724a300405908c5689efdba1728d4b95f8a892bccbc921aeee1a1d24d733e6"
     id_status: verified
     disposition: judgment
+    nature: "system-behaviour"
+    nature_note: "Least-privilege access to code is determined by repository hosting permissions and access settings, not files in the repository."
     rubric:
       question: "Who and what can read and change the code repositories and build outputs, and is that limited to what each needs?"
       look_for:
@@ -212,6 +237,9 @@ clauses:
     source_sha256: "61212b92cbd03ade28d1b497c456251d86888403963d446088c0169ced07d847"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Providing integrity information such as hashes or signatures can be seen in release scripts and CI signing or checksum steps."
+    candidate_monitor: "Check release workflow or scripts generate checksums or signatures and publish them with each release artefact."
     rubric:
       question: "Can a recipient verify a release artefact is the one the organisation built (signature, published hash, signed provenance)?"
       look_for:
@@ -231,6 +259,8 @@ clauses:
     source_sha256: "63f292a85e45fe7fa6dffbe35f8517618af7a469c8ae8c3e5e11d98fd7f27051"
     id_status: verified
     disposition: judgment
+    nature: "system-behaviour"
+    nature_note: "Secure archiving of releases and supporting data depends on the storage and retention actually operated."
     rubric:
       question: "Is each release, with its integrity and provenance data, archived somewhere access-controlled and retained for a defined period?"
       look_for:
@@ -247,6 +277,9 @@ clauses:
     source_sha256: "d7413b289c2b4ff36da273c02e3d0dce238261eb7e3cd7bc6a71ef0bde61c397"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Producing provenance data such as an SBOM for each release can be checked via generation steps in build configuration."
+    candidate_monitor: "Check CI or build config generates an SBOM or provenance attestation for release artefacts."
     rubric:
       question: "Is there a component inventory (such as an SBOM) for each release, generated by tooling and shared where appropriate?"
       look_for:
@@ -265,6 +298,8 @@ clauses:
     source_sha256: "21bc141a1df13f190e9e12e7fd01379f9652c45500b530397bf0f568f7ecf3e3"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Doing threat modelling or attack-surface mapping is an activity whose quality only a reviewer can judge, so it is process."
     rubric:
       question: "Was the software's security risk modelled, and does the risk register reflect the result?"
       look_for:
@@ -297,6 +332,9 @@ clauses:
     source_sha256: "fd97f27d175f86d8158771983cd63307bbaac2d05a63e5ffaf5348b60871c389"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Using standard security services rather than custom ones shows in dependencies and code, for example established auth and logging libraries."
+    candidate_monitor: "Scan dependency manifests and source for use of standard authentication, authorisation and logging libraries versus hand-rolled equivalents."
     rubric:
       question: "For security functions such as authentication, authorisation, logging and cryptography, does the software use established libraries and services rather than custom implementations?"
       look_for:
@@ -313,6 +351,8 @@ clauses:
     source_sha256: "98669423df5ee460258dad1f9beda47acbe05d6d3fa691ca6023ce86929f5d3b"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "An independent qualified reviewer examining the design against requirements and risks is a review activity."
     rubric:
       question: "Was the design reviewed by a qualified person who was not part of it, or by automated checks, against the security requirements and risk information?"
       look_for:
@@ -333,6 +373,9 @@ clauses:
     source_sha256: "4b9d52e90ab1b28635e38b8e9dbc7a55dda6da85d3d4eb1b52d4c320b6e43ba7"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Keeping well-secured third-party components current can be evidenced by dependency pinning, update automation and vulnerability audit of manifests."
+    candidate_monitor: "Check dependency manifests are pinned, update automation is configured, and a dependency audit reports no known-vulnerable components."
     rubric:
       question: "Are third-party components chosen with security in mind and kept patched, with a way to know what is in use?"
       look_for:
@@ -353,6 +396,8 @@ clauses:
     source_sha256: "ec72d92585346282bac5f0c4de82dd1e3984807fb6cfa6b194f5bac6c9d7d059"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Deciding to build and maintain reusable in-house components through the normal life cycle is an organisational choice and practice."
     rubric:
       question: "Are shared in-house components developed and maintained under the same secure-development process as products?"
       look_for:
@@ -368,6 +413,9 @@ clauses:
     source_sha256: "40cab7331f779fb9fd36cdbaa4b3798fe05c29feadefb1aa1fae0e2b7d18b75f"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Verifying third-party components against requirements can be partly checked by licence and vulnerability scans of manifests in CI."
+    candidate_monitor: "Check CI runs dependency vulnerability and licence checks against an allow-list of acceptable components."
     rubric:
       question: "Are third-party components checked against the organisation's requirements when adopted and again over their life?"
       look_for:
@@ -388,6 +436,9 @@ clauses:
     source_sha256: "5de91a77e9edcc10c500af42ec7e979535102c3c42dc96a4fef9575e47bcf2ec"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Following secure coding practice can be evidenced by lint and static security rules enforced in configuration and CI."
+    candidate_monitor: "Check linter and static-analysis security rule sets are configured, enforced in CI, and pass on the code."
     rubric:
       question: "Is there a written secure-coding standard for the languages in use, and is it enforced by review or tooling?"
       look_for:
@@ -407,6 +458,9 @@ clauses:
     source_sha256: "e51a61e6a7710c1279172ffc9cb1fdae3dcfda9eac877beeba68a2dd38853f17"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Use of compilers and build tools with security features is visible in build configuration and tool versions."
+    candidate_monitor: "Check build configuration pins toolchain versions that support hardening features, such as strict modes and safe flags."
     rubric:
       question: "Do the chosen compilers, interpreters and build tools provide security-relevant features (hardening flags, reproducible builds, type and bounds checking)?"
       look_for:
@@ -423,6 +477,9 @@ clauses:
     source_sha256: "a1cf287d1033b89136c2e10c91d50953fae754a5bd03688253efb2e6d6d5649c"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "The approved build-tool security settings can be checked as flags and options present in build and compiler configuration."
+    candidate_monitor: "Check build configuration enables the listed hardening flags and strict options and that CI uses that configuration."
     rubric:
       question: "Is there an approved configuration for the build tools' security features, and do builds actually use it?"
       look_for:
@@ -441,6 +498,8 @@ clauses:
     source_sha256: "b9d37634ae117feab69c8562e139e5b79cc958ad38074ee8a56e916b5ffa827b"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Deciding whether code review and analysis will be used is a policy choice, though branch rules could hint at it."
     rubric:
       question: "Has the organisation decided, in writing, which code must be reviewed by a person and which analysed by tools?"
       look_for:
@@ -474,6 +533,8 @@ clauses:
     source_sha256: "cd89c5a614d8ed8edfcdcdcc0885c75a67b08f4a2d2457b635390ac09772a334"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Deciding whether and which kinds of executable testing are needed is a planning decision recorded in organisational practice."
     rubric:
       question: "Has the organisation decided which kinds of executable testing (unit, integration, fuzzing, penetration, dynamic scanning) are required and for which risks?"
       look_for:
@@ -508,6 +569,8 @@ clauses:
     source_sha256: "e8df9e92f6265f748967246b5f97425a1c1f2d1aa1a4f11783751384a4f67789"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Working out how security-relevant settings should be configured is a design and analysis activity done by people."
     rubric:
       question: "Is there a list of the security-relevant settings and the secure default chosen for each?"
       look_for:
@@ -525,6 +588,9 @@ clauses:
     source_sha256: "90502a343a7d3368cba33639cf96c8deb1ff243b7f1d95ab140c7275bd507502"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Shipping secure default settings can be checked in default configuration files and documentation of each setting."
+    candidate_monitor: "Check shipped default configuration files set the listed security options securely and that docs mention each such setting."
     rubric:
       question: "Does the shipped software use the secure defaults, and is each setting documented for administrators?"
       look_for:
@@ -544,6 +610,8 @@ clauses:
     source_sha256: "893dcaa9d1f96c18e47809d36b433d2d6880eb26eea73a5a585b163e8cbd8dd2"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Collecting and investigating vulnerability reports from users and public sources is an ongoing operational handling activity."
     rubric:
       question: "Is there an active channel for vulnerability reports and a routine for watching public sources about the software and its components?"
       look_for:
@@ -577,6 +645,9 @@ clauses:
     source_sha256: "e74de91ba7aa1338b63ce76c09dadfb4fbeba7a48ca6a7edfb85cc98bc613a2d"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "A published vulnerability disclosure and remediation policy is an artefact whose presence in the repository is the obligation itself."
+    candidate_monitor: "Check a security policy file with a reporting contact and response timeline exists in the repository."
     rubric:
       question: "Is there a published vulnerability disclosure and remediation policy with named owners and target timelines?"
       look_for:
@@ -596,6 +667,8 @@ clauses:
     source_sha256: "3e136a1ba7d0447b56dac09bc7b73d96329fdd0f150f7887cf9173dec18c0367"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Analysing each vulnerability to understand its risk and plan a response is case-by-case work by responders."
     rubric:
       question: "Is each known vulnerability assessed for risk (reach, exploitability, impact) before a response is chosen, and is the assessment recorded?"
       look_for:
@@ -613,6 +686,8 @@ clauses:
     source_sha256: "0250803cf14b46c88182125f5afdef21fae193c345da7e03b7e99862bfc7f3f7"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Planning and carrying out fixes, mitigations or risk acceptance for each vulnerability is incident and remediation handling."
     rubric:
       question: "Does each vulnerability end in a recorded response, with an owner and a date, and is a deferred response an explicit accepted-risk decision?"
       look_for:
@@ -631,6 +706,8 @@ clauses:
     source_sha256: "91d7974f6577f3c93e38b1f836b0c2445d6e2db6c411b690073da1a8b9fe49fc"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Root-cause analysis of each found vulnerability is an investigative activity performed by people after an issue."
     rubric:
       question: "Is a root cause recorded for each vulnerability fixed?"
       look_for:
@@ -645,6 +722,8 @@ clauses:
     source_sha256: "bf057e66b536c4514eb26583e592201f43dbf87eb9173d44deda5d2e0c57cbb9"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Looking across root causes over time for patterns is a periodic management review activity."
     rubric:
       question: "Are root causes reviewed periodically for recurring patterns?"
       look_for:
@@ -659,6 +738,8 @@ clauses:
     source_sha256: "96c738e6d87e4729a4875bb46a0243f85479944be1b4343733cb4b1f585b0822"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Proactively reviewing for similar vulnerabilities after finding one is a follow-up review activity, not a standing configuration."
     rubric:
       question: "After a vulnerability is fixed, is the codebase searched for the same class of defect and are the others fixed?"
       look_for:
@@ -674,6 +755,8 @@ clauses:
     source_sha256: "0e26e9529f67ba5b1b1728f61270d3e09f4826a55fc70a93ee8bf524c9a67565"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Reviewing and changing the development process so a root cause does not recur is process improvement work."
     rubric:
       question: "Has the development process been changed in response to root causes, and is the change recorded?"
       look_for:

@@ -1,4 +1,4 @@
-"""The structural gap gate (plan 04 sections 3 and 7), no-waivers mode.
+"""The structural gap gate (plan 04 sections 3 and 7), no-waivers mode with one exception.
 
 `evaluate` turns verified evidence into per-decision verdicts and a trace-evidence document. The
 rules, all fail-closed:
@@ -11,36 +11,50 @@ rules, all fail-closed:
 * **Two runs.** The suite must pass uninstrumented, and every test must have the same outcome in the
   traced run; any difference, a missing test, or a missing or foreign trace file is a gate failure.
   (The comparison is the tracer's `compare_runs`, normally `seam.compare_outcomes`.)
-* **No waivers.** A missing pair fails its decision. A gap-disposition record, when present, is
-  shown next to the gap but does not turn the failure into a pass in this wave.
+* **No waivers, one exception.** A missing pair fails its decision. A gap-disposition record, when
+  present, is shown next to the gap but does not turn the failure into a pass in this wave.
+  The exception is a decision the tracer cannot observe because the database evaluates it (a SQL
+  predicate; untraceable code `database-evaluated`): a `waived` record in the dispositions file
+  (key `<decision id>#trace:database-evaluated`, with `expires` within `MAX_WAIVER_DAYS` and the
+  decision's `source_hash`) turns that decision into WAIVED. A waived decision is counted apart
+  from PASS, is never coverage, and fails again when the waiver expires or the predicate changes.
+  A waiver for any other decision, or for any other reason, is an `invalid-disposition` finding.
 * **Mutation** is mandatory only for decisions the settings select; a surviving mutant or a missing
   result then fails the decision.
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
+from riskrated.decisions import dispositions as shared
+from riskrated.decisions.dispositions import (
+    MAX_WAIVER_DAYS,
+    MIN_HASH_PIN,
+    TRACE_FIELDS,
+    TRACE_KEY_FRAGMENT,
+    TRACE_KINDS,
+    Gap,
+    evaluate_records,
+    is_foreign_key,
+)
 from riskrated.decisions.ir import Decision, expr_from_json
 from riskrated.decisions.solver import Vector
 from riskrated.tracing.config import TraceSettings
 from riskrated.tracing.evidence import RunData
 from riskrated.tracing.gap import DecisionTrace, analyze_decision, vector_text
-from riskrated.tracing.plan import DecisionPlan
+from riskrated.tracing.plan import DATABASE_EVALUATED, DecisionPlan
 from riskrated.tracing.seam import TracerSupport
 
 COVERAGE_LEVEL = "source-level"
-DISPOSITION_KINDS = ("requirement-test-added", "dead-or-deactivated-code", "derived-requirement")
+# The only waivable class; every other gap fails (see `check_waivers`).
+MODE = f"no-waivers except {DATABASE_EVALUATED}"
 EVIDENCE_SCHEMA = "rr-trace-evidence"
 EVIDENCE_SCHEMA_VERSION = 1
-
-
-class DispositionError(ValueError):
-    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +91,7 @@ class GateContext:
     targets: list[Target]
     plans: dict[str, DecisionPlan]
     untraceable: dict[str, str]
+    untraceable_codes: dict[str, str]
     source_root: str
     plain: RunData | None
     traced: RunData | None
@@ -84,6 +99,7 @@ class GateContext:
     flake: FlakeData
     mutation: dict[str, dict[str, Any]] = field(default_factory=dict)
     dispositions: dict[tuple[str, str], list[dict[str, Any]]] = field(default_factory=dict)
+    waiver_records: list[dict[str, Any]] = field(default_factory=list)
     staleness: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # reported, never a failure
 
@@ -91,7 +107,7 @@ class GateContext:
 @dataclass(slots=True)
 class DecisionResult:
     decision_id: str
-    status: str  # "PASS" | "FAIL"
+    status: str  # "PASS" | "WAIVED" | "FAIL"
     reasons: list[str]
     trace: DecisionTrace | None
     plan: DecisionPlan | None
@@ -99,6 +115,15 @@ class DecisionResult:
     mutation: dict[str, Any] | None = None
     mutation_mandatory: bool = False
     dispositions: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    untraceable_code: str | None = None
+    waiver: dict[str, Any] | None = None  # the accepted waiver, when status is WAIVED
+
+    def waived_line(self) -> str | None:
+        """`WAIVED (database-evaluated) until YYYY-MM-DD: <reason>`, or None when not waived."""
+        w = self.waiver
+        if w is None:
+            return None
+        return f"WAIVED ({w['code']}) until {w['expires']}: {w['reason']}"
 
 
 @dataclass(slots=True)
@@ -107,6 +132,18 @@ class GateResult:
     findings: list[str]
     decisions: list[DecisionResult]
     notes: list[str] = field(default_factory=list)
+
+    def counts(self) -> dict[str, int]:
+        """Decisions passed, waived and failed; a waived decision is never a pass."""
+        return {
+            "passed": sum(1 for d in self.decisions if d.status == "PASS"),
+            "waived": sum(1 for d in self.decisions if d.status == "WAIVED"),
+            "failed": sum(1 for d in self.decisions if d.status == "FAIL"),
+        }
+
+    def summary_line(self) -> str:
+        c = self.counts()
+        return f"{c['passed']} passed, {c['waived']} waived, {c['failed']} failed"
 
     def witness_tests(self) -> set[str]:
         """The tests each satisfied pair currently rests on (first qualifying test per vector)."""
@@ -122,37 +159,136 @@ class GateResult:
 
 
 # --------------------------------------------------------------------------------------------
-# Dispositions (optional in this wave)
+# Dispositions: the shared file (`riskrated.dispositions.json`, see `decisions.dispositions`)
 # --------------------------------------------------------------------------------------------
 
 
-def load_dispositions(path: Path) -> dict[tuple[str, str], list[dict[str, Any]]]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise DispositionError(f"{path}: cannot read dispositions ({exc})") from exc
-    if not isinstance(data, dict) or data.get("schema_version") != 1:
-        raise DispositionError(f"{path}: expected an object with schema_version 1 (provisional)")
-    records = data.get("records")
-    if not isinstance(records, list):
-        raise DispositionError(f"{path}: 'records' must be a list")
-    found: dict[tuple[str, str], list[dict[str, Any]]] = {}
+def load_dispositions(
+    path: Path,
+) -> tuple[dict[tuple[str, str], list[dict[str, Any]]], list[dict[str, Any]]]:
+    """(annotations, waiver records) from the shared dispositions file.
+
+    Annotations are the records keyed `<decision id>#<condition>` (shown next to a MISSING
+    condition, never a pass). Waiver records are those keyed `<decision id>#trace:<class>`."""
+    records = shared.load_dispositions(path)
+    annotations: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    waivers: list[dict[str, Any]] = []
     for rec in records:
-        if not isinstance(rec, dict):
-            raise DispositionError(f"{path}: malformed record {rec!r}")
-        kind = rec.get("kind")
-        if kind == "waived":
-            raise DispositionError(
-                f"{path}: kind 'waived' is not available: this wave has no waiver concept "
-                "(no-waivers mode)"
+        key = str(rec.get("gap", ""))
+        if TRACE_KEY_FRAGMENT in key:
+            waivers.append(rec)
+        elif not is_foreign_key(key) and "#" in key:
+            did, _, condition = key.partition("#")
+            annotations.setdefault((did, condition), []).append(rec)
+    return annotations, waivers
+
+
+@dataclass(slots=True)
+class WaiverOutcome:
+    accepted: dict[str, dict[str, Any]] = field(default_factory=dict)  # decision id -> waiver
+    problems: dict[str, list[str]] = field(default_factory=dict)  # decision id -> reasons
+    findings: list[str] = field(default_factory=list)  # decisions that no longer exist
+
+
+def waivable(ctx: GateContext, target: Target) -> bool:
+    return (
+        target.problem is None
+        and ctx.untraceable_codes.get(target.decision_id) == DATABASE_EVALUATED
+        and target.decision_id in ctx.untraceable
+    )
+
+
+def check_waivers(ctx: GateContext, today: date | None = None) -> WaiverOutcome:
+    """Judge every `#trace:` record against the lock and the untraceable codes of this run.
+
+    Fail-closed: only a decision whose untraceable reason carries the code `database-evaluated`
+    can hold a waiver, and only a complete, in-date record pinned to the decision's current
+    `source_hash` and no more than `MAX_WAIVER_DAYS` ahead is accepted."""
+    today = today or date.today()
+    out = WaiverOutcome()
+    targets = {t.decision_id: t for t in ctx.targets}
+    gaps: dict[str, Gap] = {}
+    for did, target in targets.items():
+        if waivable(ctx, target):
+            e = target.entry
+            gaps[f"{did}#trace:{DATABASE_EVALUATED}"] = Gap(
+                f"{did}#trace:{DATABASE_EVALUATED}",
+                did,
+                DATABASE_EVALUATED,
+                ctx.untraceable[did],
+                str(e.get("path", "")),
+                str(e.get("function", "")),
             )
-        if kind not in DISPOSITION_KINDS:
-            raise DispositionError(f"{path}: kind must be one of {DISPOSITION_KINDS}, got {kind!r}")
-        for key in ("decision", "condition", "reviewer", "date", "independence_statement"):
-            if not isinstance(rec.get(key), str) or not rec[key].strip():
-                raise DispositionError(f"{path}: record {rec!r} needs a non-empty {key!r}")
-        found.setdefault((rec["decision"], rec["condition"]), []).append(rec)
-    return found
+    to_judge: list[dict[str, Any]] = []
+    for rec in ctx.waiver_records:
+        key = str(rec.get("gap", ""))
+        did, _, fragment = key.partition("#")
+        owner = targets.get(did)
+        if owner is None or key in gaps:
+            to_judge.append(rec)  # a missing decision is an orphan, judged by evaluate_records
+            continue
+        code = fragment.removeprefix(TRACE_KEY_FRAGMENT[1:])
+        if code != DATABASE_EVALUATED:
+            why = f"`{code}` is not a waivable class (only `{DATABASE_EVALUATED}`)"
+        elif ctx.untraceable.get(did) is not None or owner.problem is not None:
+            why = (
+                "this decision is untraceable for another reason "
+                f"({owner.problem or ctx.untraceable[did]}); only a decision the database "
+                "evaluates can be waived"
+            )
+        else:
+            why = "this decision is traceable: it needs a test pair, not a waiver"
+        out.problems.setdefault(did, []).append(
+            f"invalid-disposition: waiver for gap `{key}` is refused: {why}"
+        )
+    found, accepted, _ = evaluate_records(
+        to_judge,
+        gaps,
+        TRACE_KINDS,
+        TRACE_FIELDS,
+        None,
+        "",
+        today,
+        orphan_hint="no such decision in the lock of this run (decision removed or moved), or it "
+        "is no longer a database-evaluated predicate",
+    )
+    for f in found:
+        if f.decision_id in targets:
+            out.problems.setdefault(f.decision_id, []).append(f"{f.kind}: {f.message}")
+        else:
+            out.findings.append(f"{f.kind}: {f.message}")
+    by_key = {str(r.get("gap")): r for r in to_judge}
+    for key in sorted(accepted):
+        rec = by_key[key]
+        gap = gaps[key]
+        did = gap.decision_id
+        label = f"waiver for gap `{key}`"
+        pin = str(rec.get("source_hash", "")).strip().lower()
+        current = str(targets[did].entry["source_hash"])
+        if len(pin) < MIN_HASH_PIN or not current.startswith(pin):
+            out.problems.setdefault(did, []).append(
+                f"stale-waiver: {label}: `source_hash` must be a prefix (>= {MIN_HASH_PIN} hex "
+                f"digits) of the decision's current hash {current[:12]}; the waiver was given "
+                "for another version of the predicate, re-review it and re-waive"
+            )
+            continue
+        expires = date.fromisoformat(str(rec["expires"]))
+        if (expires - today).days > MAX_WAIVER_DAYS:
+            out.problems.setdefault(did, []).append(
+                f"invalid-disposition: {label}: `expires` {expires.isoformat()} is more than "
+                f"{MAX_WAIVER_DAYS} days away (latest {today.isoformat()} + {MAX_WAIVER_DAYS})"
+            )
+            continue
+        out.accepted[did] = {
+            "code": DATABASE_EVALUATED,
+            "expires": expires.isoformat(),
+            "reason": " ".join(str(rec["justification"]).split()),
+            "reviewer": str(rec["reviewer"]),
+            "date": str(rec["date"]),
+            "register_row": str(rec["register_row"]),
+            "source_hash": pin,
+        }
+    return out
 
 
 # --------------------------------------------------------------------------------------------
@@ -204,7 +340,17 @@ def evaluate(ctx: GateContext) -> GateResult:
             "(for example a test calling the probe runtime directly); they were dropped, and "
             "the run is not trusted"
         )
-    results = [_evaluate_decision(ctx, target) for target in ctx.targets]
+    waivers = check_waivers(ctx)
+    findings.extend(waivers.findings)
+    results = [
+        _evaluate_decision(ctx, target, waivers.accepted.get(target.decision_id))
+        for target in ctx.targets
+    ]
+    for r in results:
+        problems = waivers.problems.get(r.decision_id)
+        if problems:
+            r.status, r.waiver = "FAIL", None
+            r.reasons.extend(problems)
     for r in results:
         if r.trace is not None and r.trace.faults:
             findings.append(
@@ -212,17 +358,20 @@ def evaluate(ctx: GateContext) -> GateResult:
                 f"contradict the literal operands the scan folded out ({r.trace.faults[0]}); "
                 "the lock and the tracer disagree about this decision"
             )
-    passed = not findings and all(r.status == "PASS" for r in results)
+    passed = not findings and all(r.status in ("PASS", "WAIVED") for r in results)
     return GateResult(passed, findings, results, list(ctx.notes))
 
 
-def _evaluate_decision(ctx: GateContext, target: Target) -> DecisionResult:
+def _evaluate_decision(
+    ctx: GateContext, target: Target, waiver: dict[str, Any] | None = None
+) -> DecisionResult:
     assert ctx.traced is not None and ctx.plain is not None
     traced = ctx.traced
     entry = target.entry
     did = target.decision_id
     mandatory = _mutation_mandatory(ctx.settings, did)
     result = DecisionResult(did, "FAIL", [], None, ctx.plans.get(did), entry, None, mandatory)
+    result.untraceable_code = ctx.untraceable_codes.get(did)
 
     def fail(reason: str) -> DecisionResult:
         result.reasons.append(reason)
@@ -231,7 +380,17 @@ def _evaluate_decision(ctx: GateContext, target: Target) -> DecisionResult:
     if target.problem is not None:
         return fail(target.problem)
     if did in ctx.untraceable:
-        return fail(f"not traceable: {ctx.untraceable[did]}")
+        if waiver is not None and waivable(ctx, target):
+            result.status, result.waiver = "WAIVED", waiver
+            return result
+        hint = ""
+        if waivable(ctx, target):
+            hint = (
+                f" (waivable: a `waived` record for gap `{did}#trace:{DATABASE_EVALUATED}` with "
+                f"`source_hash` {str(entry['source_hash'])[:12]} and `expires`, see "
+                "docs/how-it-traces.md)"
+            )
+        return fail(f"not traceable: {ctx.untraceable[did]}{hint}")
     plan = ctx.plans.get(did)
     if plan is None:
         return fail("not instrumented: no plan entry for this decision")
@@ -377,6 +536,9 @@ def build_document(ctx: GateContext, gate: GateResult) -> dict[str, Any]:
             "decision_id": d.decision_id,
             "status": d.status,
             "reasons": d.reasons,
+            "untraceable_code": d.untraceable_code,
+            "waiver": d.waiver,
+            "waived_line": d.waived_line(),
             "expression": d.entry.get("expression_text"),
             "conditions": {c["id"]: c["normalized"] for c in d.entry["conditions"]},
             "criterion": d.entry.get("criterion_applied"),
@@ -432,7 +594,7 @@ def build_document(ctx: GateContext, gate: GateResult) -> dict[str, Any]:
         "schema_version": EVIDENCE_SCHEMA_VERSION,
         "schema_status": "provisional",
         "verdict": "PASS" if gate.passed else "FAIL",
-        "mode": "no-waivers",
+        "mode": MODE,
         "coverage_level": COVERAGE_LEVEL,
         "run_id": record["run_id"],
         "tool_version": record["tool_version"],
@@ -441,6 +603,7 @@ def build_document(ctx: GateContext, gate: GateResult) -> dict[str, Any]:
         "criterion": record["criterion"],
         "settings": record["settings"],
         "findings": gate.findings,
+        "summary": gate.counts(),
         "notes": gate.notes,
         "flake": ctx.flake.to_json(),
         "decisions": decisions,

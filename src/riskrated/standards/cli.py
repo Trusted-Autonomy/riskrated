@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -37,6 +38,9 @@ def _check_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also fail while any mapping, id or approver is still UNVERIFIED/PENDING",
     )
+    p.add_argument(
+        "--json", action="store_true", help="print the verdict, problems and counts as JSON"
+    )
     return p
 
 
@@ -51,6 +55,19 @@ def check_main(argv: Sequence[str]) -> int:
     except RiskratedError as exc:
         print(f"rr check standard: {exc}", file=sys.stderr)
         return EXIT_ERROR
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    **verdict.pack.summary(),
+                    "passed": verdict.passed,
+                    "problems": list(verdict.problems),
+                    "warnings": list(verdict.warnings),
+                },
+                indent=2,
+            )
+        )
+        return EXIT_OK if verdict.passed else EXIT_FINDING
     for line in coverage_statement(verdict.pack):
         print(line)
     if passages is not None:
@@ -69,28 +86,57 @@ def check_main(argv: Sequence[str]) -> int:
 def standard_main(argv: Sequence[str]) -> int:
     p = argparse.ArgumentParser(prog="rr standard", description="List or show standard packs.")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("list", help="list the shipped and installed packs")
+    lst = sub.add_parser("list", help="list the shipped and installed packs")
+    lst.add_argument("--json", action="store_true", help="print the packs and their counts as JSON")
     show = sub.add_parser("show", help="print a pack's coverage statement and clause ledger")
     show.add_argument("standard")
+    show.add_argument(
+        "--json", action="store_true", help="print the counts and the clause ledger as JSON"
+    )
     args = p.parse_args(list(argv))
     try:
         if args.cmd == "list":
-            for pack_id in known_pack_ids():
-                pack, problems = parse_pack_dir(resolve_pack_dir(pack_id))
+            rows = [parse_pack_dir(resolve_pack_dir(pack_id)) for pack_id in known_pack_ids()]
+            if args.json:
+                packs = [
+                    {**pack.summary(), "short_title": pack.short_title, "problems": len(problems)}
+                    for pack, problems in rows
+                ]
+                print(json.dumps({"packs": packs}, indent=2))
+                return EXIT_OK
+            for pack, problems in rows:
                 note = "" if not problems else f"  ({len(problems)} ledger problem(s))"
                 print(f"{pack.id}  {pack.version}  {pack.status}  {pack.short_title}{note}")
+                print(f"  {pack.coverage_line()}")
             return EXIT_OK
         pack, problems = parse_pack_dir(resolve_pack_dir(args.standard))
     except RiskratedError as exc:
         print(f"rr standard: {exc}", file=sys.stderr)
         return EXIT_ERROR
+    if args.json:
+        ledger = [
+            {
+                "id": c.id,
+                "title": c.title,
+                "disposition": c.disposition,
+                "nature": c.nature or None,
+                "collectors": [m.collector for m in c.mappings],
+            }
+            for c in pack.clauses
+        ]
+        print(json.dumps({**pack.summary(), "problems": problems, "clauses": ledger}, indent=2))
+        return EXIT_FINDING if problems else EXIT_OK
     for line in coverage_statement(pack):
         print(line)
     for clause in pack.clauses:
         detail = ""
         if clause.mappings:
             detail = " -> " + ", ".join(m.collector for m in clause.mappings)
-        print(f"  {clause.id:8} {clause.disposition or 'NONE':13} {clause.title}{detail}")
+        nature = clause.nature or ("encoded" if clause.disposition == "compiled" else "NONE")
+        print(
+            f"  {clause.id:8} {clause.disposition or 'NONE':13} {nature:18} "
+            f"{clause.title}{detail}"
+        )
     if problems:
         print(f"{len(problems)} ledger problem(s); run `rr check standard {args.standard}`")
         return EXIT_FINDING

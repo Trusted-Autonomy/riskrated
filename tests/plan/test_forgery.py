@@ -269,3 +269,14 @@ def test_a_report_states_that_the_evidence_was_re_derived(
     assert "Evidence re-derived from the project: NO (plan content unverified" in render_report(
         pack, plan, plan_sha256=None
     )
+
+
+def test_the_report_summary_carries_the_code_verifiable_line(env: Env, plan_path: Path) -> None:
+    pack = load_pack(resolve_pack_dir("nist-ssdf"))
+    plan, _ = read_plan(plan_path)
+    assert plan is not None
+    text = render_report(pack, plan, plan_sha256=None)
+    assert f"- Code-verifiable: {pack.coverage_line()}" in text
+    assert (
+        "7 of 20 code-verifiable clauses have an encoded monitor (13 more could be encoded)" in text
+    )

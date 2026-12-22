@@ -27,7 +27,7 @@ from ..decisions.reviews import REVIEWS_DIRNAME
 from ..errors import ConfigError
 from ..failed_tests import FAILING_MARKER, RUN_LINE_PREFIX, RUN_MORE, RUN_UNKNOWN_PREFIX
 from ..register import Register, Row
-from . import baseconfig, cipolicy
+from . import baseconfig, cipolicy, waivers
 from .model import CiReport, Finding, StepResult
 from .settings import STEP_NAMES, CiSettings
 
@@ -386,6 +386,9 @@ def gate_control_files(config: Config, settings: CiSettings) -> frozenset[str]:
     if settings.drift is not None:
         d = settings.drift
         paths += [f"{d.root}/{LOCK_FILENAME}", *(x for x in (d.register, d.dispositions) if x)]
+    # Every dispositions file a gate reads decides what passes (a `waived` record turns a failing
+    # decision into a non-failing one), whichever table names it.
+    paths += waivers.disposition_files(config.config_path, None)
     out = {posixpath.normpath(p) for p in paths}
     try:
         out.add(config.config_path.resolve().relative_to(config.root).as_posix())
@@ -600,6 +603,8 @@ def execute(
     steps = plan_steps(config, settings, mode, base, out_dir, run_suites=run_suites, only=only,
                        policy=policy)
     control = gate_control_changed(diff, config, settings) if diff is not None else []
+    if diff is not None and base is not None:
+        report.new_waivers = [w.to_dict() for w in _new_waivers(config, settings, base)]
     if policy is not None:
         report.steps.append(_config_step(config, base or "", policy, control, progress))
     for step in steps:
@@ -616,6 +621,18 @@ def execute(
         progress(f"rr ci: {step.name}: exit {result.exit_code}, "
                  f"{len(result.findings)} finding(s)")
     return report
+
+
+def _new_waivers(config: Config, settings: CiSettings, base: str) -> list[waivers.Waiver]:
+    """The `waived` records this pull request adds or extends in any dispositions file."""
+    scan = settings.drift.dispositions if settings.drift is not None else None
+    files = waivers.disposition_files(config.config_path, scan)
+
+    def base_text(rel: str) -> str | None:
+        code, out = _git(config.root, "show", f"{base}:./{rel}")
+        return out if code == 0 else None
+
+    return waivers.new_waivers(config.root, files, base_text)
 
 
 def _config_step(config: Config, base: str, policy: PrPolicy, control: list[str],

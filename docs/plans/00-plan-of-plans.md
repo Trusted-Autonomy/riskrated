@@ -1,3 +1,5 @@
+Revision 8 (2026-12-22): adds Phase 10, SQL predicate evaluation (`13-sql-predicate-evaluation.md`; the file number 13 was free because the former plan 13 was folded into plan 11), tracked in `PLAN.md` as `v0.0.0.21`. Plan-file numbers and phase numbers differ (file 09 is phase 7, file 12 is phase 9, file 13 is phase 10); `PLAN.md` phases `v0.0.0.N` are a third, separate sequence.
+
 Revision 7 (2026-12-13): adopts Apache-2.0 for the whole repository, superseding revision 6 (PolyForm Noncommercial plus a commercial license).
 
 ---
@@ -84,6 +86,7 @@ Phase 1 is split in two. Phase 4 is split by language.
 | 7 Standards layer | `09-standards-layer.md` | Constitution and clause ledger, compiler, standard packs (table-valued classification, evidence period, overlays), Trusted Autonomy emitter, agent-assisted report. Schema hooks (7-T0) go into milestone 1.2 | Gate A for the build; 7-T0 before milestone 1.2 |
 | 8 Model-drafted registers and more languages | `11-languages-and-register-drafting.md` (Part A: the staged plan; Part B: the drafting design record, folded in from the former plan 13 on 2026-12-09) | Provider abstraction with Claude first, validated drafts of risk rows, PR reviewer, local-model stages; then decision analysis and tracing for TypeScript, C++, Rust, JavaScript in that order. The Phase 6 start condition was waived for drafting (owner decision L1, 2026-11-22); stage A (`rr draft`) is built | Stage B: now; each language after its own spike |
 | 9 GDPR and personal-data testing | `12-gdpr-and-privacy-testing.md` | Personal-data labels and flow checks in the data map, a candidate finder, test pattern packs for data-subject rights, a `gdpr` pack, personal-data outcomes and a prompt scrubber. Built for evaluation use (P0 to P7, P9); P8, harm-to-people scoring, is not built. Regime-neutral: other privacy laws are added as data. No compliance claim | Built; the pack stays a draft until a reviewer who is not the owner signs it (O14); P8 needs two raters |
+| 10 SQL predicate evaluation | `13-sql-predicate-evaluation.md` | Planned. Evidence for database-evaluated `.where` decisions: coverage from the project's tests, and generated fake-data logic checks. Starts with a 2-day spike. | Phase 4 Python tracer |
 
 ```
  1a --> 1b --> (milestone 1.2) --+--> 2 Python --> 4 Python (no-waivers mode) --> [Gate A]

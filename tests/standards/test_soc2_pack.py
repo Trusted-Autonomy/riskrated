@@ -45,6 +45,7 @@ def test_every_criterion_has_exactly_one_clause() -> None:
 def test_dispositions_are_conservative() -> None:
     p = pack()
     assert p.counts() == {"compiled": 3, "judgment": 46, "out_of_scope": 12, "undisposed": 0}
+    assert (p.coverage()["encoded"], p.coverage()["could_be_encoded"]) == (3, 3)
     assert {c.id for c in p.clauses if c.disposition == "compiled"} == {"CC3.2", "CC4.1", "CC8.1"}
     for c in p.clauses:
         assert len(c.paraphrase) <= 400

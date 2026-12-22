@@ -387,7 +387,7 @@ condition, a pair that depends on an `unknown` vector, an infeasible vector, an 
 * Kinds: `requirement-test-added`, `dead-or-deactivated-code`, `derived-requirement`, `waived` (needs `expires`).
 * Every record names a reviewer, a date, how the reviewer is independent of the code, and a justification.
 * A complete, in-date record for `<decision id>#decision` also answers that decision's `unanalyzable-in-scope` finding. Nothing else clears it.
-* Records whose gap key contains `#authz:` or `#mutant:` belong to `rr check authz` / `rr check mutation` (`docs/how-it-checks-authz.md`, `docs/how-it-mutates-security-decisions.md`) and are not orphans here.
+* Records whose gap key contains `#authz:`, `#mutant:` or `#trace:` belong to `rr check authz` / `rr check mutation` / `rr trace` (`docs/how-it-checks-authz.md`, `docs/how-it-mutates-security-decisions.md`, `docs/how-it-traces.md`) and are not orphans here.
 * The file format is **provisional v1**.
 * Running the scan in CI: `docs/ci/github-actions-drift-scan.md`.
 

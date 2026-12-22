@@ -16,6 +16,10 @@ Each gap needs a disposition record with exactly one kind:
 * ``waived``                  a recorded decision not to close the gap (``expires`` is required, an
                               expired waiver fails again).
 
+The trace gate (`rr trace`) reads the same file and the same record shape for one more key,
+``<decision id>#trace:database-evaluated`` (kind ``waived`` only, plus ``expires`` and
+``source_hash``); see `riskrated.tracing.gate`.
+
 Every record carries ``register_row`` (the register row it is linked to), ``reviewer``, ``date``,
 ``independence`` (what the reviewer says about their independence from the code and tests) and
 ``justification``. File: ``riskrated.dispositions.json``, schema provisional v1:
@@ -68,9 +72,20 @@ MUTANT_FIELDS: dict[str, tuple[str, ...]] = {
 }
 SCAN_FIELDS: dict[str, tuple[str, ...]] = {kind: (name,) for kind, name in _KIND_FIELD.items()}
 # Gap-key fragments owned by the gates that are not `rr scan`: records carrying them are
-# answered by `rr check authz` / `rr check mutation` and are not orphans for `rr scan`.
+# answered by `rr check authz` / `rr check mutation` / `rr trace` and are not orphans for `rr scan`.
 AUTHZ_KEY_FRAGMENT = "#authz:"
 MUTANT_KEY_FRAGMENT = "#mutant:"
+TRACE_KEY_FRAGMENT = "#trace:"
+# Kinds of the trace gate (`rr trace`): the one waivable class is a decision the Python tracer
+# cannot observe because the database evaluates it (`database-evaluated`). The record's key is
+# `<decision id>#trace:database-evaluated`; `source_hash` pins it to the decision's current text.
+TRACE_KINDS = ("waived",)
+TRACE_FIELDS: dict[str, tuple[str, ...]] = {"waived": ("expires", "source_hash")}
+# A waiver may not run further than this many days past the day it is checked, so no waiver can
+# be written once and forgotten; renewing one is a reviewed edit of the dispositions file.
+MAX_WAIVER_DAYS = 180
+# `source_hash` pins are accepted as a prefix of at least this many hex digits.
+MIN_HASH_PIN = 8
 
 
 class DispositionError(ValueError):
@@ -219,8 +234,8 @@ def evaluate_dispositions(
 
 
 def is_foreign_key(key: str) -> bool:
-    """A gap key owned by the authz or mutation gate (not a `rr scan` lock gap)."""
-    return AUTHZ_KEY_FRAGMENT in key or MUTANT_KEY_FRAGMENT in key
+    """A gap key owned by the authz, mutation or trace gate (not a `rr scan` lock gap)."""
+    return TRACE_KEY_FRAGMENT in key or AUTHZ_KEY_FRAGMENT in key or MUTANT_KEY_FRAGMENT in key
 
 
 def evaluate_records(

@@ -103,3 +103,15 @@ Done 2026-12-21, from the owner's decisions on the design list found by the 2026
 7. `rr graph` reports unresolved dynamic calls, resolves string-keyed dispatch tables (`string-table` label, hint only) and warns when an answer may be incomplete.
 Release notes: `CHANGELOG.md`, checked by `release.yml`, published as the GitHub Release by its last job; releases 0.1.0a1 and 0.1.0a2 were back-filled.
 Open: import SCIP indexes as a graph source (one-day experiment in the research note); teach the Java/Kotlin tracers' live runs (no toolchain here); run on a real project with a real register (review-checklist A8).
+
+### v0.0.0.21 — SQL predicate evaluation (planned)
+<!-- status: pending -->
+Plan: `docs/plans/13-sql-predicate-evaluation.md`. SQL `.where` decisions are database-evaluated, so the tracer sees no values and they are untraceable today (a person can waive them: built in 0.1.0a5). Two kinds of evidence to replace the waiver, kept apart: (A) coverage evidence, a hook on SQLAlchemy execution events that probes each leaf per row on the same transaction to learn which truth vectors the project's own tests produced, with NULL as a third value; (B) a generated test that builds fake rows per required MC/DC vector from the project's metadata, runs the real statement on SQLite (then Postgres) and asserts the result matches the boolean model. Ladder: 10.1 SQLAlchemy select/update/delete on SQLite, 10.2 Postgres and more leaf forms, 10.3 raw SQL via a parser, 10.4 other ORMs. Starts with a 2-day spike on one invented app (how many predicates (B) can solve). Nothing built; no database URL from a project is ever used; row data is never logged.
+
+### v0.0.0.22 — Clause natures for the standard packs
+<!-- status: done -->
+Every `judgment` and `out_of_scope` clause in the five packs has a `nature` (`code-checkable`, `system-behaviour`, `process`, `people`, `not-a-requirement`) and a one-sentence note, assigned by AI and unreviewed. `rr standard list|show`, `rr check standard` and the plan report print "N of M code-verifiable clauses have an encoded monitor". Counts at 2026-12-22: 20 encoded, 285 more code-checkable (ASVS 258, SSDF 13, API Top 10 5, GDPR 6, SOC 2 3), 207 not code-verifiable (6 people, 106 process, 95 system behaviour). Open: a practitioner review of the natures.
+
+### v0.0.0.23 — Monitors for the code-checkable clauses (planned)
+<!-- status: pending -->
+Build encoded monitors for the 13 code-checkable SSDF clauses first, then the 258 ASVS clauses, so the N in "N of M" rises. Each monitor is a check over the repository (source, tests, configuration, CI files) with positive and negative invented fixtures; it gives partial evidence only. See `docs/plans/09-standards-layer.md` for the collector model.

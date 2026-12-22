@@ -261,6 +261,7 @@ def trace_run(
         # Rewrite
         plans: list[DecisionPlan] = []
         untraceable: dict[str, str] = {}
+        untraceable_codes: dict[str, str] = {}
         sources: dict[str, dict[str, str]] = {}
         manifest_files: dict[str, str] = {}
         ordered_ids = sorted(t.decision_id for t in resolved.targets)
@@ -278,9 +279,12 @@ def trace_run(
             except Untraceable as exc:
                 for d in decisions:
                     untraceable[d.id] = str(exc)
+                    if exc.code:
+                        untraceable_codes[d.id] = exc.code
                 continue
             plans.extend(replace(p, file=rel) for p in rewritten.plans)
             untraceable.update(rewritten.untraceable)
+            untraceable_codes.update(rewritten.untraceable_codes)
             if rewritten.plans:
                 sb.write_text(traced_box, traced_box / rel, rewritten.source)
                 inst_dest = run_dir / ev.INSTRUMENTED_DIR / rel
@@ -384,6 +388,7 @@ def trace_run(
                 t.decision_id: {
                     "problem": t.problem,
                     "untraceable": untraceable.get(t.decision_id),
+                    "untraceable_code": untraceable_codes.get(t.decision_id),
                 }
                 for t in resolved.targets
             },

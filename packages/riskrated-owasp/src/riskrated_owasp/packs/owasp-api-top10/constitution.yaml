@@ -20,6 +20,9 @@ clauses:
     source_sha256: "832891fe1ebb5d52bce97b70be09e93dd884db9230d7503a010500f2be75a836"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Tests where one account requests another account's object and is refused are repository tests that give real evidence on the main obligation."
+    candidate_monitor: "Check that tests per object route use two accounts and assert a 404 for the foreign id; the cross-tenant pattern is applied and wired."
     rubric:
       question: "For every route that takes an object id, is there a per-object authorization check, and is there a test in which one account tries to use another account's object and is refused?"
       look_for:
@@ -45,6 +48,9 @@ clauses:
     source_sha256: "0f0fb25e03c6141d50d9ff775827a9539924044316e51f5cea184ef34f5fbc6c"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Tests for expired, tampered, replayed and missing credentials can be found in the repository, though they do not prove every login path is sound."
+    candidate_monitor: "Check that tests cover expired, tampered and absent tokens for each authentication entry point listed in the register."
     rubric:
       question: "Is every way of proving identity (login, token issue, token refresh, password reset, API key) described, and does a test show that bad, expired, replayed and missing credentials are refused?"
       look_for:
@@ -66,6 +72,9 @@ clauses:
     source_sha256: "2241abb8a14f0f04978b3e0921ef62afaf4624216acd6d605b929e25e242a005"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Response models, field allow-lists and tests that send privileged fields in write bodies can be examined in source and tests."
+    candidate_monitor: "Scan handlers for responses built from whole stored records; check tests that post privileged fields and read sensitive fields as an ordinary caller."
     rubric:
       question: "Do responses return only the fields the caller may see, and do write routes accept only the fields the caller may set, with tests that try to read and set the forbidden ones?"
       look_for:
@@ -86,6 +95,8 @@ clauses:
     source_sha256: "789712a24a6b0dbe6be44a0f879fbb5d2d6498ccf6693548b8656dd3153e106a"
     id_status: verified
     disposition: judgment
+    nature: "system-behaviour"
+    nature_note: "Whether limits really hold under load depends on the gateway, infrastructure and third-party billing, which repository tests cannot decide."
     rubric:
       question: "Are there stated limits on request rate, body size, page size, upload size, expensive operations and paid third-party calls, and does a test show each limit is enforced?"
       look_for:
@@ -122,6 +133,8 @@ clauses:
     source_sha256: "61c6d9d02f6e140d79f8e9c2c7b5e87d87c5104c2f82e122433651855aeebd33"
     id_status: verified
     disposition: judgment
+    nature: "process"
+    nature_note: "Deciding which business flows are sensitive and what friction to accept is a product and risk decision made by the organisation."
     rubric:
       question: "Have the business flows that would hurt the business if automated at volume been identified, and is there a control (limit, friction, detection) for each, with a test or an alert?"
       look_for:
@@ -142,6 +155,9 @@ clauses:
     source_sha256: "6e2a896cd2d15c42dd2a7e67f24f08901b12e09958deeff9d54b38b339291936"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Code paths that fetch caller-supplied URLs and tests submitting internal addresses can be inspected in the repository."
+    candidate_monitor: "Find outbound fetches fed by request data and check tests submit loopback, link-local and private addresses and redirects, expecting refusal."
     rubric:
       question: "Which features make the server request a URL that came from the caller (webhooks, imports, previews, redirects), and for each is the destination validated against an allow-list and tested with internal and redirecting addresses?"
       look_for:
@@ -164,6 +180,8 @@ clauses:
     source_sha256: "65509c3d24fb2c64d89e5181c7d678a60d2bbc9c43593051878f4e444737d95c"
     id_status: verified
     disposition: judgment
+    nature: "system-behaviour"
+    nature_note: "Hardening of each deployed environment, debug switches and headers depends on how the running system is configured, beyond repository tests."
     rubric:
       question: "Are the secure settings for each deployment written down and checked (transport security, cross-origin rules, security headers, debug switches, default accounts), and do error responses avoid exposing internals?"
       look_for:
@@ -187,6 +205,8 @@ clauses:
     source_sha256: "37b32c71217929a06e22a113d93425cef9dd0dc7d4feddc547a72fd46f9748e6"
     id_status: verified
     disposition: judgment
+    nature: "system-behaviour"
+    nature_note: "An accurate inventory of deployed hosts and versions concerns what actually runs in production, which the repository cannot show."
     rubric:
       question: "Is there a current inventory of every host, API version and endpoint that is deployed, with owners, and is anything not in the inventory shut off?"
       look_for:
@@ -208,6 +228,9 @@ clauses:
     source_sha256: "d9ee4f861fd689b174ee78ac5cdcefb53d4dd966e7a897dd45c59a03bc5cf77c"
     id_status: verified
     disposition: judgment
+    nature: "code-checkable"
+    nature_note: "Schema validation of upstream responses, callback signature checks, client timeouts and hostile-response tests can be seen in code and tests."
+    candidate_monitor: "Check outbound clients set timeouts, inbound callbacks verify signatures, and tests feed malformed or oversized upstream responses."
     rubric:
       question: "Is data received from each third-party API validated like user input (schema, size, encoding), over verified transport, with timeouts and a defined behaviour when the third party misbehaves?"
       look_for:

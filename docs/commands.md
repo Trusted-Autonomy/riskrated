@@ -16,6 +16,8 @@ rr scan --check .                      fail if decisions changed since the lock
                                        --sample, --census, --impact)
 rr trace run [--language L] [--python P]  run your tests and record which vectors they showed (python, rust, typescript, c, cpp, go, java, kotlin)
 rr trace check|report|mutate           re-verify, re-render or mutation-check a stored trace run
+                                       (--dispositions FILE: waive a SQL predicate the database evaluates,
+                                       by hand-written record; docs/how-it-traces.md section 6)
 rr map                                 which tests exercise which register rows and decisions (test-mapping.json/.md)
 rr run                                 run each layer's suite, write .riskrated/run-record.json (names of failed tests included, when known)
 rr check coverage                      every risk >= min_score cites evidence in every layer
@@ -108,10 +110,10 @@ rr privacy regimes|candidates|where    personal-data regimes (GDPR first), a fin
 
 ## Standards
 
-Nothing these generate is evidence ([standards-and-choices.md](standards-and-choices.md), [adding-a-standard.md](adding-a-standard.md)).
+Nothing these generate is evidence. How it works: [how-it-applies-a-standard.md](how-it-applies-a-standard.md); packs: [standards-and-choices.md](standards-and-choices.md); authoring: [adding-a-standard.md](adding-a-standard.md).
 
 ```
-rr standard list|show|compile           list, show or compile a standard's constitution
+rr standard list|show                   list or show a standard's constitution
 rr plan recommend --standard nist-ssdf  write an editable coverage plan
 rr plan check|apply                     generate failing scaffold stubs and proposed register changes
 rr report --standard nist-ssdf          evidence against each clause

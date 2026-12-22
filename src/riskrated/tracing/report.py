@@ -27,7 +27,10 @@ HOW_TRACED_GATE = """\
 5. **Independence pairs.** For each condition the gate looks for two supplied vectors that differ in
    that condition, have different outcomes, and agree in every other condition under the masking
    rule (a condition that short-circuited away counts as unknown on that side). No pair means
-   `MISSING`, and in this wave a missing pair fails the gate: there are no waivers.
+   `MISSING`, and in this wave a missing pair fails the gate: there are no waivers for it. The one
+   waivable case is a decision the database evaluates (a SQL predicate, `database-evaluated`): a
+   dated, signed-off `waived` record turns it into `WAIVED`. A waived decision is counted apart
+   from `PASS`, has no traced evidence, and is not coverage.
 """
 
 LIMITS_SHARED = """\
@@ -68,6 +71,12 @@ def render_markdown(doc: dict[str, Any], tracer: TracerSupport) -> str:
     w(
         f"**Verdict: {doc['verdict']}** | mode: {doc['mode']} | "
         f"coverage level: {doc['coverage_level']}"
+    )
+    w("")
+    summary = doc["summary"]
+    w(
+        f"Decisions: {summary['passed']} passed, {summary['waived']} waived, "
+        f"{summary['failed']} failed."
     )
     w("")
     git = doc["git_sha"][:12] if doc["git_sha"] else "none (not a git checkout)"
@@ -131,6 +140,16 @@ def render_markdown(doc: dict[str, Any], tracer: TracerSupport) -> str:
         reqs = d.get("requirement_ids") or []
         w(f"Requirement link: {', '.join(reqs) if reqs else 'none in the lock'}")
         w("")
+        if d.get("waived_line"):
+            w(f"**{d['waived_line']}**")
+            wv = d["waiver"]
+            w("")
+            w(
+                f"Waiver by {wv['reviewer']} on {wv['date']} (register row "
+                f"{_code(wv['register_row'])}, predicate hash {_code(wv['source_hash'])}). "
+                "No condition of this decision was observed; it is not coverage."
+            )
+            w("")
         for cid, text in d["conditions"].items():
             w(f"- **{cid}** = {_code(text)}")
         w("")

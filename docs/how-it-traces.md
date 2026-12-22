@@ -26,7 +26,9 @@ How it works, in six steps:
 6. The gate checks, independently of the recorder, that every condition has a pair from qualifying tests.
 
 "No-waivers mode" (in the gate output) and "this wave" (in reasons) mean the same thing: in this
-release a missing pair or an untraceable decision always fails; no record can excuse it. If a run
+release a missing pair or an untraceable decision fails and no record can excuse it, with one
+exception: a SQL predicate the database evaluates can be waived with a dated, signed-off record
+(section 6, "Waiving a database-evaluated decision"). If a run
 fails in the plain pass, the cause (for example `No module named pytest` when `rr` uses an interpreter
 without your test dependencies) is only in `.riskrated/evidence/<run>/logs/plain.log`; pass
 `--python PATH_TO_VENV_PYTHON` and read that log first.
@@ -75,7 +77,12 @@ if __rr_rt__.ob(3, __rr_rt__.cb(3, 0, account is None) or __rr_rt__.cb(3, 1, acc
 * a decision where a literal operand was folded away together with a non-literal operand it swallowed (`a and (b or True) and c`: `b` is in no condition of the lock). The reason says the condition is not one of the lock's conditions and mentions the folded literal. Plain literal operands (`a and True`, `a ?? ''`) are traced, see "Literal operands the scan folded away" in section 4;
 * files that already use the reserved name `__rr_rt__`.
 
-They show in the report as "not traceable" and the gate fails them. There is no waiver route.
+They show in the report as "not traceable" and the gate fails them. There is no waiver route, except
+for SQL predicates (next paragraph).
+
+**SQL predicates** (`sql-where`, the `::sql` ids) are untraceable with the machine code
+`database-evaluated`, stored in the run record (`targets.<id>.untraceable_code`) and in the
+evidence JSON (`untraceable_code`). Only this code can be waived: see section 6.
 
 A chained comparison (`0 <= percent <= 100`) is traced since 2026-12-16: each link is one condition and
 a temporary variable keeps the middle operand evaluated once, in order, with the original
@@ -252,6 +259,52 @@ Configuration is the `[tracing]` table of `riskrated.toml`: `lock`, `test_args`,
 The effective settings are stored in the run record, so a loosened run stays visibly loosened in its
 report. The criterion comes from the lock, not from `[tracing]`.
 
+### Waiving a database-evaluated decision
+
+The trace gate reads the same dispositions file as `rr scan`, `rr check authz` and
+`rr check mutation` (`riskrated.dispositions.json`, `[tracing] dispositions = "..."` or
+`--dispositions FILE`; format in `docs/how-it-scans.md` 5.4). Its key is
+`<decision id>#trace:database-evaluated`. No command writes the record; a failing decision's reason
+prints the key and the `source_hash` to use. Write it by hand:
+
+```json
+{"gap": "app/queries.py::active_licenses::sql1#trace:database-evaluated",
+ "kind": "waived",
+ "register_row": "REQ-1",
+ "reviewer": "ana",
+ "date": "2026-12-21",
+ "independence": "did not write the query",
+ "justification": "row filter is covered by the database integration suite",
+ "expires": "2027-03-01",
+ "source_hash": "c198867f088e"}
+```
+
+The `reviewer` is the approver and `justification` the reason. A waiver is accepted only when all of
+these hold; otherwise the decision fails with the finding named here.
+
+| Rule | Finding when broken |
+|---|---|
+| the decision exists in the run's lock; a record for one that does not is an orphan | `orphaned-disposition` (gate-level) |
+| the decision is untraceable with code `database-evaluated`: not a traceable one, not one untraceable for another reason, not another `#trace:` class | `invalid-disposition` |
+| `reviewer`, `date`, `independence`, `justification`, `register_row`, `expires` and `source_hash` are present, dates are ISO (`YYYY-MM-DD`), one record per decision | `invalid-disposition` |
+| `expires` is no more than 180 days after the day the gate runs (`MAX_WAIVER_DAYS`) | `invalid-disposition` |
+| `expires` is not in the past; the gate re-reads the file on every `rr trace check`, so a waiver ends on its date without a new run | `expired-waiver` |
+| `source_hash` is a prefix (8+ hex digits) of the decision's current hash in the lock; editing the predicate changes the hash, so the waiver is stale until a person re-reviews and re-waives | `stale-waiver` |
+
+The register row is not looked up in a register by the trace gate (`rr scan --check` does that for
+its own records). Mutation checks do not run for a waived decision. A decision that is waived shows
+in the report and the JSON as `WAIVED (database-evaluated) until YYYY-MM-DD: <justification>`; the
+gate prints `decisions: N passed, M waived, K failed`, the evidence JSON has `summary` with the three
+counts, and the gate exits 0 when nothing else fails. A valid waiver excuses its own decision only.
+`rr scan --check` ignores `#trace:` records (they are not orphans there).
+
+`rr ci pr`: any dispositions file named by `[ci.scan]`, `[tracing]`, `[authz]` or `[mutation]` is a
+gate-control file, so a pull request that edits it blocks every unaccepted finding as touched
+(`docs/ci/rr-ci.md`). The PR comment and `ci-result.json` list the `waived` records the change adds
+or extends (a new key, a later `expires`, a new `source_hash`) as `new waivers: N`. Reviewers
+should require a code owner on the dispositions file. The reviewer name is self-declared and not
+authenticated. [UNVERIFIED: no pipeline run against a hosted pull request]
+
 ### A `sitecustomize` in the traced interpreter
 
 Python runs `sitecustomize` (and `usercustomize`) at start-up, before pytest and before riskrated's
@@ -291,9 +344,9 @@ the `python` Docker image (`[tracing] python = "PATH"` or `--python PATH`).
 | CPython only (Python tracer) | the runtime uses `sys._getframe` |
 | executed is not asserted | unless the mutation check is on; it is a single small operator with no equivalent-mutant detection |
 | hash bindings are not signatures | section 5 |
-| SQLAlchemy `or_`/`and_`, multi-argument `where` and the other non-`and`/`or` forms in `docs/how-it-scans.md` | not decisions, so nothing to trace |
+| SQL predicates (`sql-where` and the `::sql` forms: SQLAlchemy `or_`/`and_`, multi-argument and chained `.where`) | **are** decisions in the scan and the lock, but **not traceable**: the database evaluates each condition per row, so no Python value exists to record, and `rr trace` does not read the data the tests put in the database. The gate fails each one (code `database-evaluated`) unless it carries a valid waiver, which shows as `WAIVED`, is counted apart from `PASS` and is never coverage. A waiver says a person accepted the gap until a date; it is not evidence about the predicate |
 
-**Not done in this wave:** waivers and gap dispositions that excuse a gap; the plan's mutation tier policy
+**Not done in this wave:** waivers for anything but `database-evaluated` decisions, and gap dispositions that excuse a missing pair; evaluating SQL predicates (a waiver is the stopgap); the plan's mutation tier policy
 for critical-authorization decisions (`rr check mutation` is a separate gate over stored results,
 `docs/how-it-mutates-security-decisions.md`); a mutation result cache; the control-baseline hash
 (recorded as `null`); retagging an existing suite with `req` markers; a CI recipe and PR-time budget

@@ -68,6 +68,9 @@ class CiReport:
     enforced: bool = True
     problems: list[str] = field(default_factory=list)  # tool-level problems (exit 2 reasons)
     version: str = ""
+    # PR mode only: the `waived` records this change adds or extends (None: not a PR run), each
+    # {gap, expires, source_hash, reviewer, reason, file}. Listed so a reviewer sees them.
+    new_waivers: list[dict[str, str]] | None = None
 
     @property
     def findings(self) -> list[Finding]:
@@ -104,6 +107,8 @@ class CiReport:
             "accepted": sum(1 for f in self.findings if f.accepted),
             "other": sum(1 for f in self.findings if not f.blocking and not f.accepted),
         }
+        if self.new_waivers is not None:
+            d["counts"]["new_waivers"] = len(self.new_waivers)
         for step, raw in zip(self.steps, d["steps"], strict=True):
             raw["errored"] = step.errored
             raw["findings"] = [

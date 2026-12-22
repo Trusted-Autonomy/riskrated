@@ -216,6 +216,7 @@ def render_report(
         "",
         f"- Clauses: {len(pack.clauses)} (compiled {counts[COMPILED]}, judgment "
         f"{counts[JUDGMENT]}, out_of_scope {counts[OUT_OF_SCOPE]})",
+        f"- Code-verifiable: {pack.coverage_line()}",
         "- Evidence state: " + ", ".join(f"{k} {states[k]}" for k in sorted(states)),
         "- Plan actions: "
         + (", ".join(f"{k} {action_status[k]}" for k in sorted(action_status)) or "none"),

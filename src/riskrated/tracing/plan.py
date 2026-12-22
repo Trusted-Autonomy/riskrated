@@ -12,9 +12,20 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+# Stable machine codes for the untraceable reasons a disposition may answer. Only these are ever
+# waivable; every other reason has no code and the gate refuses a waiver for it.
+DATABASE_EVALUATED = "database-evaluated"
+
 
 class Untraceable(Exception):
-    """A decision cannot be traced faithfully; the message is shown in the report."""
+    """A decision cannot be traced faithfully; the message is shown in the report.
+
+    `code` is set only for a reason with a stable machine code (see `DATABASE_EVALUATED`); the
+    gate decides on the code, never on the message text."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 # A positions tree: ["c", pos] | ["not", t] | ["and", [t...]] | ["or", [t...]] over leaf positions
@@ -107,3 +118,4 @@ class RewriteResult:
     source: str
     plans: list[DecisionPlan] = field(default_factory=list)
     untraceable: dict[str, str] = field(default_factory=dict)  # decision id -> reason
+    untraceable_codes: dict[str, str] = field(default_factory=dict)  # decision id -> machine code

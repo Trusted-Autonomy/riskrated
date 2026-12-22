@@ -8,7 +8,7 @@ timestamp: 2026-12-02
 
 # RiskRated: what it is and isn't, and how to use it
 
-> **Status.** pre-release (0.1.0a4). Reviewed by AI only; no human practitioner has reviewed it. The GDPR and privacy features are a proof of concept, untested beyond invented examples.
+> **Status.** pre-release (0.1.0a5). Reviewed by AI only; no human practitioner has reviewed it. The GDPR and privacy features are a proof of concept, untested beyond invented examples.
 
 > **License.** Apache-2.0.
 
@@ -104,19 +104,23 @@ riskrated gathers evidence. It does not assess compliance.
 
 ### Standards it understands today
 
-| Pack | Clauses | Disposition | Status |
-|---|---|---|---|
-| NIST SSDF 1.1 (SP 800-218) | 42 | 7 compiled, 30 judgment, 5 out of scope | unreviewed draft, 50 mappings UNVERIFIED |
-| OWASP ASVS 5.0.0 | 345 | 345 judgment | unreviewed draft, written by AI, 347 context mappings UNVERIFIED |
-| OWASP API Security Top 10 (2023) | 10 | 1 compiled, 9 judgment | unreviewed draft, 15 mappings UNVERIFIED |
-| SOC 2 Trust Services Criteria (AICPA 2017, points of focus 2022) | 61 | 3 compiled, 46 judgment, 12 out of scope | unreviewed draft, written by AI, 82 mappings UNVERIFIED; most criteria are organisational, and a Type 2 report covers a period, which riskrated does not show; not affiliated with or endorsed by the AICPA |
-| GDPR, Regulation (EU) 2016/679, selected articles | 54 | 9 compiled, 42 judgment, 3 out of scope | unreviewed draft, 43 mappings UNVERIFIED; not reviewed by a data protection officer or counsel |
+Applying a standard means riskrated takes each clause of it, runs the checks it has for that clause on your risk register, tests and decisions, proposes the register rows and test stubs that would fill the gaps, and reports per clause what evidence it found and what still needs a person, so you see where your code base has no evidence against the standard, never whether you comply. How it works, step by step: [how-it-applies-a-standard.md](how-it-applies-a-standard.md).
 
-Counts from `rr standard show gdpr` (or another pack id; the id is required): NIST SSDF and OWASP 2026-11-22, `gdpr` 2026-12-01 (VERIFIED). The `gdpr` clause ids were compared with an unofficial transcription only, not the official text.
+| Pack | Clauses | Disposition | Code-verifiable: encoded of total | Status |
+|---|---|---|---|---|
+| NIST SSDF 1.1 (SP 800-218) | 42 | 7 compiled, 30 judgment, 5 out of scope | 7 of 20 | unreviewed draft, 50 mappings UNVERIFIED |
+| OWASP ASVS 5.0.0 | 345 | 345 judgment | 0 of 258 | unreviewed draft, written by AI, 347 context mappings UNVERIFIED |
+| OWASP API Security Top 10 (2023) | 10 | 1 compiled, 9 judgment | 1 of 6 | unreviewed draft, 15 mappings UNVERIFIED |
+| SOC 2 Trust Services Criteria (AICPA 2017, points of focus 2022) | 61 | 3 compiled, 46 judgment, 12 out of scope | 3 of 6 | unreviewed draft, written by AI, 82 mappings UNVERIFIED; most criteria are organisational, and a Type 2 report covers a period, which riskrated does not show; not affiliated with or endorsed by the AICPA |
+| GDPR, Regulation (EU) 2016/679, selected articles | 54 | 9 compiled, 42 judgment, 3 out of scope | 9 of 15 | unreviewed draft, 43 mappings UNVERIFIED; not reviewed by a data protection officer or counsel |
+
+Counts from `rr standard show gdpr` (or another pack id; the id is required): NIST SSDF and OWASP 2026-11-22, `gdpr` 2026-12-01 (VERIFIED). The `gdpr` clause ids were compared with an unofficial transcription only, not the official text. The code-verifiable counts come from `rr standard list` (2026-12-21).
 
 * **compiled:** automated checks give *partial* evidence, never evidence the practice is carried out.
 * **judgment:** a person assesses it; riskrated supplies the question and context.
 * **out of scope:** not assessed, with a reason and an approver.
+
+Each `judgment` and `out of scope` clause also says what kind of thing it asks for. "Code-verifiable" counts the clauses with an encoded monitor plus those a check over the repository could decide or give real evidence on, but that have no monitor yet. The rest depend on people, organisational process or how the running system behaves, and no test over a repository can decide them. The classification is an unreviewed draft, like the packs. See [standards-and-choices.md](standards-and-choices.md).
 
 Every clause must be given one of those three outcomes; a clause with none (undisposed) fails the pack check, so a pack cannot quietly skip a clause. Packs store a paraphrase and a fingerprint of the official wording, never the copyrighted text.
 

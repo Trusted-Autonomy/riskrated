@@ -4,7 +4,7 @@ The package is `riskrated` and the command is `rr`.
 
 RiskRated checks that the risks you say matter are backed by tests that exist and pass, and it finds every compound decision in your code (conditions joined with and/or) and shows which test cases each one needs. You keep a risk register; RiskRated re-checks it against your tests on every change.
 
-Status: pre-release (0.1.0a4). Reviewed by AI only; no human practitioner has reviewed it. What a person has to check: [docs/review-checklist.md](docs/review-checklist.md).
+Status: pre-release (0.1.0a5). Reviewed by AI only; no human practitioner has reviewed it. What a person has to check: [docs/review-checklist.md](docs/review-checklist.md).
 
 License: Apache-2.0 ([licences of what it installs](docs/third-party-licences.md)). Authorship: [below](#license-and-authorship).
 
@@ -41,7 +41,7 @@ A first traced run is often red. That is normal: the report (`.riskrated/.../rep
 rr ci template github --out .github/workflows/riskrated.yml   # also gitlab, circleci, buildkite, azure, bitbucket, jenkins, codebuild, generic
 ```
 
-Set the repository variable `RISKRATED_INSTALL` to your install command (for example `pip install "riskrated==0.1.0a4"`), commit, open a pull request. `rr ci pr` re-runs the checks, labels each finding touched or not, and fails only on touched ones; `rr ci gate` checks the whole repository before you publish. It runs plain code with no model. Only `rr ci publish github --comment` calls the GitHub API, with your `GITHUB_TOKEN`.
+Set the repository variable `RISKRATED_INSTALL` to your install command (for example `pip install "riskrated==0.1.0a5"`), commit, open a pull request. `rr ci pr` re-runs the checks, labels each finding touched or not, and fails only on touched ones; `rr ci gate` checks the whole repository before you publish. It runs plain code with no model. Only `rr ci publish github --comment` calls the GitHub API, with your `GITHUB_TOKEN`.
 
 `rr ci` needs a `riskrated.toml` with `schema_version = 1`, a `[register]` with at least one row, and a layer (without these it exits 2, and the message prints the lines to add). `rr init` writes a working minimal `riskrated.toml` and `risk_register.yaml` in one command. Working example: [usage-guide](docs/usage-guide.md) section 1 and 6.1.
 
@@ -91,7 +91,8 @@ Exit codes: `0` pass, `1` a gate failed, `2` configuration, register or run-reco
 NIST SSDF. Edit it, then `rr plan check` and `rr plan apply` generate failing scaffold stubs and
 *proposed* register changes. `rr report --standard nist-ssdf` reports evidence against each clause.
 Nothing it generates is evidence. The shipped packs (`nist-ssdf`, `soc2-tsc`, `gdpr`) and the separate CC BY-SA `riskrated-owasp` package (`owasp-asvs` and `owasp-api-top10`; `pip install "riskrated[owasp]"`) are unreviewed
-drafts (all mappings UNVERIFIED); `gdpr` is also a proof of concept, untested beyond invented examples. See [docs/standards-and-choices.md](docs/standards-and-choices.md)
+drafts (all mappings UNVERIFIED); `gdpr` is also a proof of concept, untested beyond invented examples. How it works, clause by clause: [docs/how-it-applies-a-standard.md](docs/how-it-applies-a-standard.md).
+See also [docs/standards-and-choices.md](docs/standards-and-choices.md)
 and [docs/adding-a-standard.md](docs/adding-a-standard.md).
 
 ## Developing

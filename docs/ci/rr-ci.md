@@ -21,7 +21,7 @@ Technical detail below.
 rr ci template github --out .github/workflows/riskrated.yml
 ```
 
-Set the repository variable `RISKRATED_INSTALL` to the command that installs riskrated, for example `pip install "riskrated==0.1.0a4"` (an organisation may use a mirror or a pinned git URL instead). Commit, open a pull request, and read the comment and the job summary.
+Set the repository variable `RISKRATED_INSTALL` to the command that installs riskrated, for example `pip install "riskrated==0.1.0a5"` (an organisation may use a mirror or a pinned git URL instead). Commit, open a pull request, and read the comment and the job summary.
 
 To use another platform, list the files with `rr ci template` and print one with `rr ci template NAME`. Names: `github`, `gitlab`, `circleci`, `buildkite`, `azure`, `bitbucket`, `jenkins`, `codebuild`, `generic`.
 
@@ -69,7 +69,7 @@ Each step is an `rr` command you can also run by hand.
 | `baseline` | `rr check baseline --base-ref BASE` | `pr` mode, a base ref is found and the baseline file exists on the base ref or at the head (a base that has one forces it, even when `[ci] steps` omits it) |
 | `vv` | `rr check vv` | `[vv]` is configured |
 
-`[ci].steps` picks a subset. Selecting a step that cannot run is an error (exit 2), not a skip. `[ci].extra_steps` adds any other `rr` command line, for example `"check standard --standard NAME"`.
+`[ci].steps` picks a subset. Selecting a step that cannot run is an error (exit 2), not a skip. `[ci].extra_steps` adds any other `rr` command line, for example `"check standard NAME"`.
 
 **MC/DC tracing is not a built-in step.** The decision scan above only checks drift. To run the trace in CI add it yourself:
 
@@ -78,7 +78,7 @@ Each step is an `rr` command you can also run by hand.
 extra_steps = ["trace run --pythonpath src --allow-untagged-tests"]
 ```
 
-A reviewer ran this step and it worked as a step. Known limits: the trace gate has no waivers, so a decision inside a macro, an `assert(...)`, an `ALL_CAPS(...)` operand, a merged `ok = a && b; if (ok)` or a chained comparison such as `0 <= x <= 100` stays red ("not traceable"), and that finding names no file or row. `rr ratchet init` did not cover it, so `rr ci gate` stayed red. A trace run also writes instrumented copies into `.riskrated/`; `rr scan` does not skip that folder, so give the drift step and any manual `rr scan --check` an explicit `--include 'src/**/*.ext'`.
+A reviewer ran this step and it worked as a step. Known limits: the trace gate has no waivers except for SQL predicates (`database-evaluated`, a dated record in the dispositions file, `docs/how-it-traces.md` section 6), so a decision inside a macro, an `assert(...)`, an `ALL_CAPS(...)` operand, a merged `ok = a && b; if (ok)` or a chained comparison such as `0 <= x <= 100` stays red ("not traceable"), and that finding names no file or row. `rr ratchet init` did not cover it, so `rr ci gate` stayed red. A trace run also writes instrumented copies into `.riskrated/`; `rr scan` does not skip that folder, so give the drift step and any manual `rr scan --check` an explicit `--include 'src/**/*.ext'`.
 
 ## Which findings fail a pull request
 
@@ -123,7 +123,7 @@ A removed step, an extra command the head dropped, and a suite run the head swit
 
 An intended removal needs an approved change record: `rr baseline update --base-ref BASE --approver NAME --reason TEXT`. Beside the baseline's own components it records a component `ci`, the digest of the head's `[ci]`, `[ci.scan]` and `[authz]` policy; `rr baseline diff --base-ref BASE` lists it. The record covers the removal only when it is new in the head's baseline (it is not already in the base's) and its digest equals the head policy, so an earlier approval cannot be reused and any later edit needs a new one. The approver is self-declared; CODEOWNERS on `riskrated.baseline.json` is the control.
 
-When a pull request changes any file that decides what the gate requires (`riskrated.toml`, the baseline, the ratchet, the decision lock or its review records, the dispositions file, the requirements file, and CI definition files such as `.github/`, `.circleci/`, `.gitlab-ci.yml` and `Jenkinsfile`), no finding is treated as untouched: every unaccepted finding blocks, including those that name a path the change does not edit, and the findings that a changed gate file causes (`config-changed`, `removed-decision`, `[loosening]`, baseline and `ci-config-loosened` findings) are never demoted. The risk register is not one of those files: a register edit is judged row by row, as above. A project whose main branch has unaccepted findings should run `rr ratchet init` first, or the first pull request that edits a gate file fails on them.
+When a pull request changes any file that decides what the gate requires (`riskrated.toml`, the baseline, the ratchet, the decision lock or its review records, every dispositions file the config names (`[ci.scan]`, `[tracing]`, `[authz]`, `[mutation]`), the requirements file, and CI definition files such as `.github/`, `.circleci/`, `.gitlab-ci.yml` and `Jenkinsfile`), no finding is treated as untouched: every unaccepted finding blocks, including those that name a path the change does not edit, and the findings that a changed gate file causes (`config-changed`, `removed-decision`, `[loosening]`, baseline and `ci-config-loosened` findings) are never demoted. The risk register is not one of those files: a register edit is judged row by row, as above. A project whose main branch has unaccepted findings should run `rr ratchet init` first, or the first pull request that edits a gate file fails on them.
 
 ## Configuration
 
@@ -197,7 +197,7 @@ JSON schema `riskrated-ci-goal/1` (field `schema_version`; provisional, like the
 {
   "schema_version": "riskrated-ci-goal/1",
   "source": {"run_schema": "riskrated-ci/1", "mode": "pr", "base": "main", "commit": "...",
-             "verdict": "FAIL", "complete": true, "riskrated": "0.1.0a4"},
+             "verdict": "FAIL", "complete": true, "riskrated": "0.1.0a5"},
   "selection": "touched",
   "skipped": {"accepted": 0, "not_touched": 19},
   "acceptance": "rr ci pr --base main --config riskrated.toml",

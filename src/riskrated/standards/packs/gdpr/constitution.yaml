@@ -20,6 +20,8 @@ clauses:
   source_sha256: d7127933aec7baf55c4a596692807396dbd55a1383fc4d4f70b4fe32533f4a12
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Lawful, fair and transparent handling is a legal and organisational judgement about grounds and notices, not something source or tests can settle."
   rubric:
     question: Can the organisation show, for the processing the data map describes, that it has a lawful
       ground, that the processing is not unexpected or unfair to the people concerned, and that people
@@ -95,6 +97,9 @@ clauses:
   source_sha256: 5ef9123340a04ed3d1595d53d67fdc5a142f28cea2afe74aa401043c912bc745
   id_status: verified
   disposition: judgment
+  nature: "code-checkable"
+  nature_note: "Collected fields being limited to purpose can be compared with the data map and schema."
+  candidate_monitor: "Compare schema and data-map fields against declared purposes to flag undeclared personal-data fields"
   rubric:
     question: For each personal-data system, is every personal field collected needed for a stated purpose,
       and has anyone checked for fields that are not?
@@ -126,6 +131,8 @@ clauses:
   source_sha256: 3282c4d9565ef8e6dfb2154c54eb30a46bdb5659ada06b7a90b47b0ba199c1f5
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Whether stored personal data is actually accurate and kept current depends on live data and user behaviour."
   rubric:
     question: Is there a way inaccurate personal data is found and corrected or erased promptly, in every
       system that holds it?
@@ -197,6 +204,8 @@ clauses:
   source_sha256: 23f93730e9cc154bf1592f3624b3a75d2d2c4b66ff72f43316d83dc3dd3ac548
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Protection against unauthorised access and loss depends on how the deployed system and infrastructure behave in operation."
   rubric:
     question: Are the technical and organisational measures that protect each personal-data system appropriate
       for the risk, and is there evidence they work?
@@ -238,6 +247,8 @@ clauses:
   source_sha256: b77fc0e96670b35d6848341394089545839b0bfa741049adf061a96d6c14cffb
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Being able to demonstrate compliance is an organisational accountability duty about records and evidence handling across the whole organisation."
   rubric:
     question: Can the controller produce, on request, evidence for each principle in Art.5(1), and does
       a named owner keep it current?
@@ -270,6 +281,9 @@ clauses:
   source_sha256: 63c4cf7573b998af31445212dafdc51cf6e381a7e0c6efba1043db60142986e4
   id_status: verified
   disposition: judgment
+  nature: "code-checkable"
+  nature_note: "Each processing activity needs a recorded legal ground, which the data map can carry as a pointer."
+  candidate_monitor: "Check every personal-data entry in the data map names a legal-basis pointer that resolves to an existing file"
   rubric:
     question: For each personal-data system and purpose, has a lawful ground been chosen by a person,
       recorded, and is it the right one for what the system does?
@@ -304,6 +318,8 @@ clauses:
   source_sha256: f33457671825de429bab3984264547f8d50f9dcbb1433c9d63d76f9eebaa362e
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Compatibility assessment before reusing data for a new purpose is a documented organisational decision."
   rubric:
     question: When the project reuses data for a new purpose, is there a recorded compatibility check,
       and does the purpose-limitation test cover the new purpose?
@@ -333,6 +349,9 @@ clauses:
   source_sha256: 42199d44a406f9c9aca5a3b699c36724f6afaf7a86ba82d735372bb3cc2f688c
   id_status: verified
   disposition: judgment
+  nature: "code-checkable"
+  nature_note: "Showing consent needs stored consent records, whose presence and tests of recording logic can be inspected in code."
+  candidate_monitor: "Look for consent-record storage fields and tests that assert who, when and what were saved on consent"
   rubric:
     question: Where consent is the basis, can the organisation show for a given person when and to what
       they consented?
@@ -352,6 +371,8 @@ clauses:
   source_sha256: 8ddab1acec1f028eacd4322619267701a55d8b2171c0e2a6218bb19c767c5e10
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Whether a consent request is visibly distinct and in plain language depends on the rendered user interface and wording."
   rubric:
     question: Is each consent request visibly separate from other terms and written in plain language?
     look_for:
@@ -395,6 +416,8 @@ clauses:
   source_sha256: 4d3baa600beb4fd2970533e926339b7086c01eb61d4eced7f39fc0edaa42e0d4
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Judging whether consent was freely given involves business and legal assessment of service conditions."
   rubric:
     question: Is any service conditional on consent to processing that the service does not require?
     look_for:
@@ -412,6 +435,9 @@ clauses:
   source_sha256: 28d5c976ac40068f21a8a6b7c555329e4de7f38f12d7c32ce10805efab813457
   id_status: verified
   disposition: judgment
+  nature: "code-checkable"
+  nature_note: "Special-category data can be identified by labels in the data map and flagged where processed."
+  candidate_monitor: "Check data-map labels mark special-category fields and that each flagged field has a recorded exception under paragraph 2"
   rubric:
     question: Has every system that holds special-category data been identified, and is each labelled
       in the data map with the categories it holds?
@@ -444,6 +470,8 @@ clauses:
   source_sha256: 757cdf0d9c9a36440b560d2d2217323d6b38470e36f3180835f11288953ac616
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Choosing and documenting an exception that permits special-category processing is a legal determination by the organisation."
   rubric:
     question: For each special-category system, which listed exception applies, and is that recorded by
       a person?
@@ -473,6 +501,8 @@ clauses:
   source_sha256: dede42bed2b00059030762919d036f5c8af29f9bb116cd0ba86c881dad906ff0
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Whether information given to people is concise, intelligible and accessible depends on actual notices and delivery to users."
   rubric:
     question: Is the information given to people clear, plain and easy to reach?
     look_for:
@@ -490,6 +520,8 @@ clauses:
   source_sha256: c505e3fa248404395836b388030a5dbbfe167fc8ab2c72683370c9711788404c
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Ease of exercising rights depends on how the deployed channels and workflows actually work for users."
   rubric:
     question: Is there a working route for a person to make each right request, and a register row and
       tests behind each one the data map names?
@@ -530,6 +562,8 @@ clauses:
   source_sha256: 0e53054a2023d6016fd5e255f36fde1fbc8a591ed84fc1c57ad0010ed162503b
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Meeting the one-month response deadline is a matter of how request handling is run and tracked in practice."
   rubric:
     question: Is there a tracked deadline for each rights request, and is there evidence that requests
       are answered in time?
@@ -550,6 +584,8 @@ clauses:
   source_sha256: 4c65e7ca803d6241d2fbbf05783ef79c14f482e5d309827f15b288d204122fb7
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Information given at collection is judged on the live notices shown to users, not repository contents."
   rubric:
     question: Does the notice at each collection point state these items accurately for what the system
       does?
@@ -580,6 +616,8 @@ clauses:
   source_sha256: 53fcb46e8afe459e95cf8f2afd82f53a8c976b5056802e95b8a7739310b15be5
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Whether the further required information is shown to users depends on deployed notices and wording."
   rubric:
     question: Does the notice state the retention period or criteria, the rights, the withdrawal right
       and the complaint right, consistent with the data map?
@@ -608,6 +646,8 @@ clauses:
   source_sha256: 56fada8e38e48f0adf6cc2914e19a7f3f06ab3f90904adaa385adeba5a9a8673
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Informing people whose data came from elsewhere depends on how notices are actually delivered at runtime."
   rubric:
     question: For data received from other sources, is the person informed with these items, and is the
       source recorded?
@@ -626,6 +666,8 @@ clauses:
   source_sha256: c6dc3ad9dc94ebf29d0aeec0779f48226449ec5b90cb36100be24860454d4b5e
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "The additional information duty depends on notices actually delivered to people in operation."
   rubric:
     question: Is this further information given, including the source of the data?
     look_for:
@@ -642,6 +684,8 @@ clauses:
   source_sha256: ebd7a48a775c0be99499e0a84a1c3d5bc8d241c227a8fbda3faf080afcd0bf30
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Providing access and related information on request depends on the running system answering real requests."
   rubric:
     question: Can the organisation find all of one person's data across the systems the data map lists
       and give the required information with it?
@@ -762,6 +806,8 @@ clauses:
   source_sha256: 521e5f6a1e31bbc1860c9f42cc60dbb47ea02a0d472a3159e3095c9e3b8a960e
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Informing other controllers about erasure requests is an organisational communication step with third parties."
   rubric:
     question: If personal data was published or passed to other controllers, is there a way to pass on
       an erasure request?
@@ -806,6 +852,8 @@ clauses:
   source_sha256: db0a98af74514c8a47f65e9d08f1d754049290dffb1cc585104b1ba8132582ee
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Notifying recipients of corrections, erasure or restriction is an operational duty carried out by the organisation."
   rubric:
     question: Are recipients (vendors and others) told when data is corrected, erased or restricted, and
       can the organisation list them for a person who asks?
@@ -887,6 +935,8 @@ clauses:
   source_sha256: 67bca677e7c27fb705ba68e5d6347ac77c4644c4cebd3d05778b18a5168204ee
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Honouring objections to direct marketing depends on how the running system handles marketing flags and users."
   rubric:
     question: Can a person object to direct marketing at any time, and does an objection stop marketing
       and profiling for marketing?
@@ -914,6 +964,8 @@ clauses:
   source_sha256: d58ec6ec417bc621c949f64aeb55928befd0e367ad2b2383763959611619cd70
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Stopping marketing processing after an objection is observable only in runtime behaviour of the deployed system."
   rubric:
     question: After an objection to direct marketing, is the data excluded from every marketing use, including
       lists exported to vendors?
@@ -932,6 +984,8 @@ clauses:
   source_sha256: ff659e1e9ce272adea65ea015692c5897375a77e1685a74a28a53e946197943c
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Whether significant decisions are made solely by automated means depends on how the system is really used."
   rubric:
     question: Does any system make a solely automated decision that significantly affects a person, and
       if so which exception applies?
@@ -951,6 +1005,8 @@ clauses:
   source_sha256: c8a67f70e88a860f5afc9d43a223bef5efa3be556022e7c6311636691ac05916
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Safeguards such as human intervention and contesting a decision exist in operating workflows, not only in code."
   rubric:
     question: Where automated decisions are permitted, can a person obtain human intervention, give their
       view and contest the decision?
@@ -970,6 +1026,8 @@ clauses:
   source_sha256: 5fa3613ce97ffab22a711cbec3abe7a0a85a6674c8df26fd04d5b3be33e047e1
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Choosing suitable measures and demonstrating compliance is an organisational risk-based responsibility of the controller."
   rubric:
     question: Are the measures proportionate to the risks of the processing, reviewed on a schedule, and
       recorded so they can be shown?
@@ -1001,6 +1059,9 @@ clauses:
   source_sha256: ddfd7a174c8d5690d789a1d21653b7984b9e2f61c904ed2790f7082a5f493f4d
   id_status: verified
   disposition: judgment
+  nature: "code-checkable"
+  nature_note: "Measures like pseudonymisation applied in design can leave evidence in source and tests."
+  candidate_monitor: "Search source and tests for pseudonymisation or minimisation controls on data-map personal fields and check tests exercise them"
   rubric:
     question: Were data protection measures considered at design time, and can the team show what was
       chosen for each personal-data system?
@@ -1029,6 +1090,8 @@ clauses:
   source_sha256: 91e76fd1ad90d0484f4f92b40911cdcb565335dbd928195863746b694b63f520
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Default limits on amount, retention and accessibility of data depend on deployed configuration and actual behaviour."
   rubric:
     question: 'Are the defaults the most protective ones: minimal fields, short retention, no wide visibility
       without the person''s action?'
@@ -1058,6 +1121,8 @@ clauses:
   source_sha256: 6b74897fe3e59bcceeb02a3a5b03c206272525dd3352b03dde35d638741fa027
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Selecting processors with sufficient guarantees is a vendor due-diligence decision by the organisation."
   rubric:
     question: For every outside processor in the data map, was its suitability assessed and is the assessment
       recorded?
@@ -1090,6 +1155,8 @@ clauses:
   source_sha256: c5cdb8de0a7c511564734090490b5fcefd8ec0dbc3046d42b6d4369a83736a7a
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "A binding processor contract is a legal agreement; a repository can at most point to it."
   rubric:
     question: For each processor that receives personal data, is there a contract with these terms, and
       does the data map point to it?
@@ -1122,6 +1189,9 @@ clauses:
   source_sha256: 513a83ff0edf5b0db6a624f0d9431d126ee01e7bb3fd886713262fe4108bbff2
   id_status: verified
   disposition: judgment
+  nature: "code-checkable"
+  nature_note: "The obligation is keeping a written processing record, which the data map can serve and be checked for required fields."
+  candidate_monitor: "Check the data map lists purposes, data categories, recipients, transfers and retention for each processing activity"
   rubric:
     question: Does a current record of processing exist, and is the data map consistent with it?
     look_for:
@@ -1154,6 +1224,8 @@ clauses:
   source_sha256: 0817b409c5a2863cc5d64cb5e2663a4cd6206f36b0c64d15677236dffe3ced6b
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Security fitting the risk depends on deployed controls, infrastructure and operations, needing runtime or penetration-test evidence."
   rubric:
     question: Is the security level appropriate to the risk of the personal data, and is there regular
       testing that shows it?
@@ -1195,6 +1267,8 @@ clauses:
   source_sha256: 3227cca086276e204e65f55991a351b2214cc7c53e93e08ba6897e5fb62cd67a
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Notifying the authority within 72 hours is an incident-handling duty carried out by people under time pressure."
   rubric:
     question: Is there a tested incident process that decides within the deadline whether to notify and
       who does it?
@@ -1214,6 +1288,8 @@ clauses:
   source_sha256: d5b89c21f1d3bf14769b12df258b094413d1d03c5969447c86c79b2e42688e48
   id_status: verified
   disposition: out_of_scope
+  nature: "process"
+  nature_note: "The content of a breach notification is prepared case by case as part of incident handling."
   reason: This is a document written by people during an incident. No file, test or check in a repository
     can show it is adequate.
   approver: PENDING
@@ -1225,6 +1301,8 @@ clauses:
   source_sha256: 270ec89f21046e69502f6ee375989a207085309c8779bc560526227db2a79c1d
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Documenting every breach is an organisational record-keeping duty arising from incident handling."
   rubric:
     question: Does a breach register exist and is every incident recorded in it, including those not notified?
     look_for:
@@ -1254,6 +1332,8 @@ clauses:
   source_sha256: 9150d9622ad393f277523e9afaed24660a72d3bd77215d5244302ec895b82c5f
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Telling affected people about a high-risk breach is an incident communication decision for the organisation."
   rubric:
     question: Is there a way to identify the affected people and tell them quickly when a breach is high
       risk?
@@ -1284,6 +1364,8 @@ clauses:
   source_sha256: 92195832a13ab8e13b96e7aafe8f18df2aeb7ada6d23b1ed993154269a542ec8
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Carrying out an impact assessment before processing is an organisational risk review whose quality needs human judgement."
   rubric:
     question: For processing likely to be high risk, was an impact assessment done before launch, and
       does the data map point to it (`assessment_ref`)?
@@ -1317,6 +1399,8 @@ clauses:
   source_sha256: 41db66409cc37d1e0af6189536e4672ea7dcc76a2e7d3919fa13ecd5e836155d
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Deciding whether processing falls in the listed high-risk cases is an assessment made by the organisation."
   rubric:
     question: Has each system been checked against these cases, and are the outcomes recorded?
     look_for:
@@ -1346,6 +1430,8 @@ clauses:
   source_sha256: f527b70294f92999b9f368173efe97b2b73ad5a9d6f644eb0504d45eda279b32
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "The assessment content is a reasoned document about necessity and risks, judged by people."
   rubric:
     question: Does each assessment contain these four parts, and do the measures it lists exist in the
       code and tests?
@@ -1364,6 +1450,8 @@ clauses:
   source_sha256: 8696377b25577eb622fe17d9354a159fd5273010ec85917d7b7db9b9b38d2a61
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Deciding whether an officer must be designated and designating one is an organisational and legal decision."
   rubric:
     question: Has someone determined whether a data protection officer is required, and if so is one designated?
     look_for:
@@ -1380,6 +1468,8 @@ clauses:
   source_sha256: deb67e1af3d636599bcac071120a0e1419a03ed80f4e6f96558ad3702e5e8eb8
   id_status: verified
   disposition: out_of_scope
+  nature: "people"
+  nature_note: "Choice of officer rests on professional qualities and expert knowledge of the person appointed."
   reason: This is about a person's qualifications and appointment. Software cannot speak to it.
   approver: PENDING
 - id: Art.37(7)
@@ -1390,6 +1480,8 @@ clauses:
   source_sha256: aaa15652fe117bcce0d27d9d314f762d2cbff22462ba9d9d68f9d7c38835e34e
   id_status: verified
   disposition: out_of_scope
+  nature: "process"
+  nature_note: "Publishing the officer contact and informing the authority are organisational communications."
   reason: Publication and notification to an authority are organisational acts outside the repository.
   approver: PENDING
 - id: Art.44
@@ -1401,6 +1493,8 @@ clauses:
   source_sha256: 0c51e1c471058d32bbc810871b13a1aaf64037eb5d2d04f66b14d5281c4734a4
   id_status: verified
   disposition: judgment
+  nature: "system-behaviour"
+  nature_note: "Whether personal data actually leaves the region depends on deployed infrastructure and data flows at runtime."
   rubric:
     question: For every flow of personal data to a recipient or system outside the allowed regions, is
       a transfer mechanism recorded?
@@ -1432,6 +1526,8 @@ clauses:
   source_sha256: dc1df9fca6ce23eca65082f3063bc0afe8d74bb661a31991cbec183130063010
   id_status: verified
   disposition: judgment
+  nature: "process"
+  nature_note: "Providing appropriate safeguards for transfers is a contractual and legal arrangement outside the repository."
   rubric:
     question: Where there is no adequacy decision, which safeguard covers each transfer, and was its effectiveness
       for the destination assessed?

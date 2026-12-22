@@ -15,8 +15,15 @@ rr trace run --language rust                                      # trace one la
 The author of the analyzers labelled all corpora.
 
 riskrated reports evidence against checks you state. It is not a compliance or certification tool.
-Status: built, small fixtures only, v1.0 claims for Rust, TypeScript, C, C++, Java, Go and Kotlin withheld. Every
-language here has a tracer; each ran only on small invented fixtures.
+Status: alpha. No language has a measured miss rate or labelling by anyone but the author, and v1.0 claims are withheld for all of them. What differs is how much real code each has met:
+
+| Language | State today | In one line |
+|---|---|---|
+| Python | **Reference.** Scan, lock, gate, tracer and mutation check run on this repository and on a real non-public service. | Start here. |
+| TypeScript | **Scanned on real projects** (open-source libraries and two non-public web projects). Tracer run only on an invented project. | Reads and gates well; tracing real code is untried. |
+| Rust | **Scanned on real projects** (two open-source tools and several non-public ones); one traced run on a real non-public project did not pass the gate (see the table in section 7). | Reads real code; tracing needs care (macros, tests that read git state). |
+| Go, Java, Kotlin, C, C++ | **Built and tested on small invented examples only.** Java and Kotlin tracing could not be run again after the latest changes (no Java runtime on the test machine). | Try it on a small project first and tell us what breaks. |
+| Shell, PowerShell, C#, Swift, Erlang, SQL files | **Not read.** The scan lists them as "not analysed". | |
 
 Known limits that decide whether a language works for you:
 

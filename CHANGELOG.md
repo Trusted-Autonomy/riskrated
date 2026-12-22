@@ -6,6 +6,28 @@ One section per release, newest first. The section for a version is the text of 
 Every release so far is an alpha. **Reviewed by AI only; no human practitioner has reviewed it.** It reports evidence
 against checks you state; it is not a compliance or certification tool.
 
+## 0.1.0a5 (2026-12-22)
+
+Changes since 0.1.0a4. **Release notes now carry an AI-generated notice; SQL predicates can be waived in the trace gate; every standard pack clause says whether code can verify it.** If you use `rr trace`, regenerate nothing: the run record gains fields and older records still load.
+
+### Changed
+- Every GitHub Release now begins with a notice that its notes were drafted by AI and not reviewed by a person, until a named person adds a `Human-reviewed-by: NAME` line to that version's CHANGELOG section (RELEASING.md, "AI-drafted release notes"). The notices on 0.1.0a1 to 0.1.0a4 were added by editing those releases.
+- `rr trace` says why an SQL predicate (`sql-where`, `.where(a, b)`, `or_`/`and_`) is untraceable: the database evaluates it row by row, so Python never sees the condition values. The old text, "no compound expression found at the decision's recorded span", read like an internal error. docs/how-it-traces.md no longer says these are "not decisions".
+- `rr trace` gate: summary is now `N passed, M waived, K failed`, and a waived decision prints `WAIVED (database-evaluated) until DATE: REASON`. The trace gate reads the shared dispositions file (`riskrated.dispositions.json`); its old private `records` format is removed.
+- `rr ci pr`: every dispositions file named by `[ci.scan]`, `[tracing]`, `[authz]` or `[mutation]` is a gate-control file.
+
+### Fixed
+- `docs/commands.md` and the `rr` help text listed `rr standard compile`, which does not exist (`rr standard` has `list` and `show`). `docs/ci/rr-ci.md` gave `check standard --standard NAME` as a CI step; the working form is `check standard NAME`.
+- `docs/languages.md` says per language what has met real code (Python, TypeScript, Rust) and what has only met small invented examples (Go, Java, Kotlin, C, C++).
+
+### Added
+- docs/how-it-applies-a-standard.md: how `rr standard`, `rr plan` and `rr report --standard` apply a standard, per clause, from a run on an invented project; linked from the overview, start-here, README and commands. `rr standard compile` was documented but never existed; the command table and help text now say `list|show`.
+- Waiver for SQL predicates in `rr trace`: a `waived` record under `<decision id>#trace:database-evaluated` (reviewer, justification, `expires` within 180 days, `source_hash` pin) turns that decision from FAIL to WAIVED. A waiver on a traceable decision, one untraceable for another reason, an expired one, or one whose predicate changed (`stale-waiver`) fails. Waived is not coverage and skips the mutation check. See `docs/how-it-traces.md` section 6.
+- `rr ci pr` lists waivers a pull request adds or extends as `new waivers: N` (comment and `ci-result.json`).
+- Run record `targets.<id>.untraceable_code` and evidence JSON `untraceable_code`, `waiver`, `summary`.
+- Every `judgment` and `out_of_scope` clause in the standard packs now has a `nature` (`code-checkable`, `system-behaviour`, `process`, `people` or `not-a-requirement`) and a one-sentence `nature_note`; a `code-checkable` clause may carry a `candidate_monitor`. The pack format (schema_version 1, still provisional) gained these fields: `rr check standard` fails on a missing or unknown `nature`, a note outside 10 to 30 words, or a `nature` on a `compiled` clause. The natures were assigned by AI agents and have not been reviewed by a person.
+- `rr standard list`, `rr standard show`, `rr check standard` and the plan report say how many code-verifiable clauses of a pack have an encoded monitor, how many more could, and how many depend on people, process or system behaviour. `--json` on the first three prints the same numbers.
+
 ## 0.1.0a4 (2026-12-22)
 
 Changes since 0.1.0a3. **A pull request could loosen the gate through its own config change and still pass `rr ci pr`; this release closes that (first Fixed item). If you use `rr ci pr`, upgrade.**
