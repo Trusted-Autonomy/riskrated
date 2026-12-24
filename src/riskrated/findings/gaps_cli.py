@@ -3,9 +3,12 @@
     rr gaps [--format t-sec|markdown|json] [--out FILE] [--no-probe] [--strict]
             [--config F] [--root DIR]
 
-All gap types of `rr check findings`, plus register rows below the coverage threshold when a
-run record exists. `rr findings import` reads the t-sec format back. Exit 0 whatever the gaps
-(this lists them; `rr check findings` gates); `--strict` exits 1 when any gap is listed.
+All gap types of `rr check findings`, plus the register rows that fail the coverage gate, but
+only when a run record exists: those rows come from the run record's view of the register, and
+`rr check coverage` does not need one. Without a run record, `rr gaps` says on stderr how many
+rows `rr check coverage` would fail, and lists none of them. `rr findings import` reads the t-sec
+format back. Exit 0 whatever the gaps (this lists them; `rr check findings` gates); `--strict`
+exits 1 when any gap is listed.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ import sys
 from pathlib import Path
 
 from ..errors import RiskratedError
+from ..gates import coverage_failures
 from . import gaplist
 from . import verifications as vf
 from .analysis import analyse
@@ -29,7 +33,14 @@ from .context import (
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="rr gaps", description="List the current gaps.")
+    p = argparse.ArgumentParser(
+        prog="rr gaps",
+        description=(
+            "List the current gaps: findings without a row or a test, and (when a run record "
+            "exists) rows that fail the coverage gate. `rr check coverage` is the coverage gate "
+            "itself and needs no run record."
+        ),
+    )
     p.add_argument("--format", choices=gaplist.FORMATS, default="t-sec")
     p.add_argument("--out", default=None, help="write here instead of stdout ('-' = stdout)")
     p.add_argument("--no-probe", action="store_true",
@@ -54,6 +65,17 @@ def main(argv: list[str]) -> int:
         emit_warnings([*ctx.data.warnings, *analysis.warnings])
         record_path = ctx.config.resolve(ctx.config.record_path)
         include_uncovered = record_path.is_file()
+        if not include_uncovered:
+            failing, _ = coverage_failures(
+                ctx.register.rows, ctx.config.layers, ctx.config.min_score
+            )
+            if failing:
+                print(
+                    f"rr gaps: note: {len(failing)} register row(s) fail `rr check coverage` and "
+                    f"are not listed here (no run record at {ctx.config.record_path}); run "
+                    f"`rr check coverage` for them",
+                    file=sys.stderr,
+                )
         gl = gaplist.build(
             ctx.config, ctx.register, analysis, ctx.data, include_uncovered=include_uncovered
         )

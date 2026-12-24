@@ -141,7 +141,7 @@ copy of the project; the original is never touched), under `request.settings.tim
 scrubbed environment (drop anything that could inject code: preload variables, startup hooks, option
 variables of the test runner).
 
-* Use `proc.run_process(command, cwd, env, timeout, log_path)`: it kills the whole process group on timeout and writes output to `<run>/logs/<role>.log`.
+* Use `proc.run_process(command, cwd, env, timeout, log_path)`: it kills the whole process group on timeout, when the command exits (children it left running) and when rr is interrupted, and writes output to `<run>/logs/<role>.log`.
 * Return `RunOutcome(exit_code, seconds, command, timed_out)`. `command` is stored in the run record, so it must contain no absolute local paths.
 
 `RunRequest` carries: `settings`, `project_root`, `sandbox`, `run_dir`, `runtime_dir` (the digest-checked
@@ -308,7 +308,7 @@ in `limits`.
 ### Flush, crash and size
 
 * **Flush every line**, or at least before the next test starts and at exit. Use unbuffered or flush-per-line writes; do not rely on an exit hook that a kill skips.
-* **Write `end` on the way out**, including on a failing run. A file with no valid `end` line (killed, crashed, lost the buffer) is **truncated**: the reader still merges its complete lines so the report can show what was seen, but it reports a problem and the gate fails. A trailing partial line is the same.
+* **Write `end` on the way out**, including on a failing run. A file with no valid `end` line (killed, crashed, lost the buffer) is **truncated**: the reader still merges its complete lines so the report can show what was seen, but it reports a problem and the gate fails. A trailing partial line is the same. The one exception is a process the project lists in `[tracing] force_terminated` (a test kills it on purpose): for a file that has no other problem, `jsonl.collect` still merges the complete lines, drops the half line, and returns the file in `RunData.ignored` instead of a problem; a stale entry is a gate finding. Nothing for a new tracer to implement: it comes with `jsonl.collect`.
 * **Never skip the digest.** An `end` whose `lines` or `digest` do not match the bytes before it, a second `end`, or data after `end` rejects the whole file.
 * **Size limits** (enforced by `jsonl.collect`): at most `jsonl.MAX_LINE_BYTES` (1 MiB) per line and `jsonl.MAX_FILE_BYTES` (64 MiB) per file; a larger file is refused outright. Write one `obs` line per distinct `(test, k, token)` with a `count`, not one per evaluation. A runtime that cannot bound its output should stop recording, emit an `anomaly`, and still write `end`. [UNVERIFIED] the limits were chosen, not measured against a large real suite.
 * **No repair.** A line that is not valid JSON, has the wrong shape, or is of an unknown type rejects the rest of that file with a problem.

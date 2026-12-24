@@ -4,11 +4,39 @@ The package is `riskrated` and the command is `rr`.
 
 RiskRated checks that the risks you say matter are backed by tests that exist and pass, and it finds every compound decision in your code (conditions joined with and/or) and shows which test cases each one needs. You keep a risk register; RiskRated re-checks it against your tests on every change.
 
-Status: pre-release (0.1.0a5). Reviewed by AI only; no human practitioner has reviewed it. What a person has to check: [docs/review-checklist.md](docs/review-checklist.md).
+It also reads the reports of security scanners you choose, and checks a project against the clauses of a standard. It lists the gaps it can see: risks with no test, scan findings no risk covers, and process evidence a standard asks for. On one real service (2026-12-23) it surfaced one of four real gaps a manual review found; the other three were things that are absent from the code, which it cannot see `[UNVERIFIED beyond that one run]`. A person still decides what is a risk and what is fixed.
+
+**Three ways to find gaps, one register, and draft mode for finding risks** ([how they fit together](docs/how-to-baseline-three-ways.md))
+
+| Path | Asks | Brings |
+|---|---|---|
+| Tests and trace | Did a test run this risk, and this decision, every way that matters? | Proof a test exists and reached the code |
+| Scanners you choose (SARIF, bandit, pip-audit) | Did a tool that knows common bug patterns look, recently, and find nothing new? | Knowledge you did not have to write. RiskRated never runs a scanner and ships no rules |
+| Standards and the register | What would an auditor expect to see, and where is it? | A checklist of process and config that people forget, and proposed register rows from what the other two find |
+| Draft mode (optional, uses a model: `rr draft`) | What could go wrong in this code that my register does not mention yet? | Draft risk rows, each with a recommended test, for risks nobody has written down. Provisional: a person reviews each one, and no gate counts it as evidence until promoted |
+
+Draft mode is how a project with no register, or a thin one, finds the risks that need tests in the first place. Scanner findings (`rr scans propose`) arrive as the same kind of proposal file as draft mode (read with `rr draft show`, applied with `rr draft apply`, rows added as provisional). Standard gaps (`rr plan apply`) write their own proposed rows, marked `UNRATED`, plus failing test stubs. In every case a person reviews before a row counts. Tests then decide whether each accepted row is backed.
+
+None of these can see what is missing, such as a missing size limit or a missing refusal test. A person reviewing the register has to ask.
+
+Status: pre-release (0.1.0a6). Reviewed by AI only; no human practitioner has reviewed it. What a person has to check: [docs/review-checklist.md](docs/review-checklist.md).
 
 License: Apache-2.0 ([licences of what it installs](docs/third-party-licences.md)). Authorship: [below](#license-and-authorship).
 
 It reports evidence against checks you state. It is not a compliance or certification tool.
+
+## How this helps a team
+
+Most teams already have tests. The usual weakness is the risks that have none. In plain terms:
+
+1. **It names the risks that have no test.** You list what could go wrong (a risk register), such as "a refund is paid twice". RiskRated tells you which of those has no test, or points at a test that was deleted.
+2. **It shows the case nobody tried.** For code like `if amount > limit and not approved`, it lists the exact true/false combinations a test must show. Bugs tend to hide in the combination nobody tried.
+3. **It brings in outside knowledge.** Security scanners find known bug patterns and vulnerable libraries. RiskRated records whether they ran, whether the results are recent, and which findings nobody has answered.
+4. **It finds the boring gaps.** A standard is a checklist of things that are easy to skip, such as a file saying how to report a security hole, or a lock file for dependencies. Many can become a simple test.
+5. **It keeps quality from drifting.** It runs on every pull request. A deleted test or a new unanswered finding turns the check red.
+6. **People stay in charge.** A person accepts every risk row. Nothing a model writes counts as evidence.
+
+It does not tell you your tests are good or your register is complete, and it cannot see what is missing from the code. Pre-release; see the status line above.
 
 **Words you will meet** ([glossary](docs/glossary.md))
 * **decision**: code that joins conditions with `and`/`or`, such as `if a and b:`.
@@ -41,7 +69,7 @@ A first traced run is often red. That is normal: the report (`.riskrated/.../rep
 rr ci template github --out .github/workflows/riskrated.yml   # also gitlab, circleci, buildkite, azure, bitbucket, jenkins, codebuild, generic
 ```
 
-Set the repository variable `RISKRATED_INSTALL` to your install command (for example `pip install "riskrated==0.1.0a5"`), commit, open a pull request. `rr ci pr` re-runs the checks, labels each finding touched or not, and fails only on touched ones; `rr ci gate` checks the whole repository before you publish. It runs plain code with no model. Only `rr ci publish github --comment` calls the GitHub API, with your `GITHUB_TOKEN`.
+Set the repository variable `RISKRATED_INSTALL` to your install command (for example `pip install "riskrated==0.1.0a6"`), commit, open a pull request. `rr ci pr` re-runs the checks, labels each finding touched or not, and fails only on touched ones; `rr ci gate` checks the whole repository before you publish. It runs plain code with no model. Only `rr ci publish github --comment` calls the GitHub API, with your `GITHUB_TOKEN`.
 
 `rr ci` needs a `riskrated.toml` with `schema_version = 1`, a `[register]` with at least one row, and a layer (without these it exits 2, and the message prints the lines to add). `rr init` writes a working minimal `riskrated.toml` and `risk_register.yaml` in one command. Working example: [usage-guide](docs/usage-guide.md) section 1 and 6.1.
 
@@ -79,7 +107,7 @@ Plain code: the same input gives the same output, with no model. That includes e
 * [docs/usage-guide.md](docs/usage-guide.md): a 15-minute worked example, day to day, adoption, CI.
 * [docs/what-is-riskrated.md](docs/what-is-riskrated.md) ([PDF](docs/what-is-riskrated.pdf)): what it is and what it does not prove.
 * [docs/commands.md](docs/commands.md): every command (`rr --help` lists every group). [docs/glossary.md](docs/glossary.md): the words.
-* [docs/ci/rr-ci.md](docs/ci/rr-ci.md): pull request and release pipelines.
+* [docs/ci/rr-ci.md](docs/ci/rr-ci.md): pull request and release pipelines. [docs/how-to-baseline-three-ways.md](docs/how-to-baseline-three-ways.md): find gaps with tests, scanners and standards, and which to require. [docs/ci/scanners.md](docs/ci/scanners.md): CI steps for Semgrep, osv-scanner, Bandit, pip-audit, gitleaks, gosec, Trivy.
 * [docs/domains.md](docs/domains.md): risk domains and the optional TypedAsk check. [docs/how-it-drafts.md](docs/how-it-drafts.md): how drafting works and what is sent.
 * [examples/seatwise](examples/seatwise/README.md): a small invented project wired to every command, with a gate that fails on purpose.
 
@@ -90,6 +118,8 @@ Exit codes: `0` pass, `1` a gate failed, `2` configuration, register or run-reco
 `rr plan recommend --standard nist-ssdf` scans a project and writes an editable coverage plan for
 NIST SSDF. Edit it, then `rr plan check` and `rr plan apply` generate failing scaffold stubs and
 *proposed* register changes. `rr report --standard nist-ssdf` reports evidence against each clause.
+A current, clean scan record you made with `rr scans record` can satisfy the few clauses that ask "is a scan run" ([how](docs/how-it-handles-scans.md)).
+`rr scans propose` turns scan findings no register row covers into proposed rows.
 Nothing it generates is evidence. The shipped packs (`nist-ssdf`, `soc2-tsc`, `gdpr`) and the separate CC BY-SA `riskrated-owasp` package (`owasp-asvs` and `owasp-api-top10`; `pip install "riskrated[owasp]"`) are unreviewed
 drafts (all mappings UNVERIFIED); `gdpr` is also a proof of concept, untested beyond invented examples. How it works, clause by clause: [docs/how-it-applies-a-standard.md](docs/how-it-applies-a-standard.md).
 See also [docs/standards-and-choices.md](docs/standards-and-choices.md)

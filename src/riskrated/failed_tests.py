@@ -171,6 +171,27 @@ def _parse_cargo(output: str, exit_code: int | None) -> FailedTests:
     return _bounded(found)
 
 
+_CARGO_COUNTS = re.compile(
+    r"^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;"
+)
+
+
+def cargo_summary(output: str) -> str | None:
+    """`1298 passed, 4 failed, 0 ignored` summed over every `test result:` line of `cargo test`
+    output (one per test binary and for the doc tests), or None when there is no such line (a
+    build error)."""
+    totals = [0, 0, 0]
+    seen = False
+    for raw in output.splitlines():
+        if match := _CARGO_COUNTS.match(raw.rstrip()):
+            seen = True
+            for i in range(3):
+                totals[i] += int(match.group(i + 1))
+    if not seen:
+        return None
+    return f"{totals[0]} passed, {totals[1]} failed, {totals[2]} ignored"
+
+
 # -------------------------------------------------------------------------------------- go
 
 _GO_FAIL = re.compile(r"^\s*--- FAIL: (\S+)")

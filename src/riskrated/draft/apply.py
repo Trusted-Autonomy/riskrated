@@ -46,6 +46,9 @@ Each section explains one row that `rr draft apply` added to the register. The t
 that every quote below appears verbatim in the file and line named. It did not check that the
 risk is real, that the domain is right, or that the rating suggestion is sensible. Promote a row
 only after a person has read the code.
+
+A section that says "Drafted by `rr scans propose`" was written from scan findings by fixed rules,
+not by a model. It has no quotes: nothing about the code was checked.
 """
 
 
@@ -150,7 +153,44 @@ def _bullets(label: str, items: Sequence[object]) -> list[str]:
     return [f"**{label}:**", "", *(f"- {inline(i)}" for i in items), ""]
 
 
+SCAN_ORIGIN = "scan-findings"
+
+
+def _scan_section(proposal: Mapping[str, Any], row_id: str, run_id: str) -> str:
+    """The explained section of a row `rr scans propose` drafted: no model, no quotes."""
+    primary, secondary = signals.effective_domains(proposal)
+    test = proposal.get("recommended_test") or {}
+    lines = [
+        f"## {row_id}: {inline(title_of(proposal))}", "",
+        "Provisional. Drafted by `rr scans propose` from scan findings. Not evidence.",
+        "Source: " + code_span(run_id + "/" + str(proposal["id"])), "",
+        f"**What the risk is:** {inline(title_of(proposal))}", "",
+        f"**Class:** {inline(proposal.get('outcome'))}", "",
+        f"**Domain:** {inline(primary or 'none')}. {inline(proposal.get('domain_reason'))}", "",
+    ]
+    if secondary:
+        lines += [f"**Secondary domain:** {inline(secondary)}. "
+                  f"{inline(proposal.get('secondary_reason'))}", ""]
+    lines += [
+        f"**What the scan reported:** {inline(proposal.get('mechanism'))}", "",
+        f"**Damage:** {inline(proposal.get('damage'))}", "",
+        "**Recommended test (a suggestion; none exists yet):** "
+        f"{code_span(test.get('name'))}: {inline(test.get('asserts'))}", "",
+        "**Rating:** none. Impact and likelihood are left for a person; the row has no score.",
+        "",
+        "The row cites the scan(s) that reported the findings. A scan citation is evidence only "
+        "while its record is current, versioned and free of new findings; it does not show the "
+        "risk is controlled.", "",
+    ]
+    lines += _bullets("Assumptions", proposal.get("assumptions") or [])
+    lines += _bullets("Open questions", proposal.get("open_questions") or [])
+    lines += _bullets("Warnings", proposal.get("warnings") or [])
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
 def section(proposal: Mapping[str, Any], row_id: str, run_id: str) -> str:
+    if proposal.get("origin") == SCAN_ORIGIN:
+        return _scan_section(proposal, row_id, run_id)
     primary, secondary = signals.effective_domains(proposal)
     status = proposal.get("domain_status")
     sig = proposal.get("domain_signals") or {}
@@ -225,9 +265,14 @@ def section(proposal: Mapping[str, Any], row_id: str, run_id: str) -> str:
 
 
 def _select(doc: Mapping[str, Any], only: Sequence[str]) -> list[Mapping[str, Any]]:
-    proposals = list(doc.get("proposals") or [])
+    # only `add_row` items are rows to add; a citation suggestion (`add_covering_test`) changes an
+    # existing row, which apply never edits
+    listed = list(doc.get("proposals") or [])
+    proposals = [p for p in listed if p.get("kind", "add_row") == "add_row"]
     if not proposals:
-        raise DraftError("the drafts file has no proposals")
+        raise DraftError("the drafts file has no proposals" if not listed
+                         else "the drafts file has no row proposals to apply (the rest change "
+                              "existing rows; make them by hand)")
     if not only:
         return proposals
     chosen: list[Mapping[str, Any]] = []
@@ -247,7 +292,13 @@ def _row_doc(proposal: Mapping[str, Any], source: str, row_id: str) -> dict[str,
         row["domain"] = domain
     row["description"] = str(draft_row["description"])
     row["implementation"] = [str(x) for x in draft_row.get("implementation") or []]
-    row["covering_tests"] = []  # a model never cites tests as evidence
+    # a model never cites tests as evidence; rows drafted from scan findings cite the scan that
+    # found them (`scan:<name>`), which the scan gate then holds to account
+    cited = draft_row.get("covering_tests") or []
+    row["covering_tests"] = (
+        [str(c) for c in cited if str(c).startswith("scan:")]
+        if proposal.get("origin") == SCAN_ORIGIN else []
+    )
     row["provisional_source"] = source
     return row
 
@@ -375,7 +426,8 @@ def new_register_bytes(existing: bytes | None, plan: ApplyPlan) -> bytes:
             raise DraftError("nothing to write")
         return existing
     rows = [r.yaml_row for r in plan.add]
-    note = f"# Drafted by `rr draft apply` from run {plan.run_id}. Model written, provisional.\n"
+    note = (f"# Drafted by `rr draft apply` from run {plan.run_id}. Provisional: model written, or "
+            f"drafted by `rr scans propose` from scan findings.\n")
     if existing is None:
         return (REGISTER_HEADER + "\n" + note + _rows_text(rows, "")).encode("utf-8")
     text = existing.decode("utf-8")

@@ -223,6 +223,58 @@ with `the suite does not pass uninstrumented`. `[tracing] copy_git = true` copie
 (default `false`). The copy is a plain copy of the directory: tests that write to the repository write to the
 copy, never to yours. `.git` stays out of the tree digests, so a new commit does not make a record stale.
 A `.git` that is a file (a linked worktree) is copied as that file and still points at the original repository `[UNVERIFIED]`. The setting is written to the run record only when `true`.
+When the plain run fails, the finding names the failing tests (up to 10, then `and N more`) and, with `copy_git` off, says that tests which read git state need `[tracing] copy_git = true`; with it on, it only points at `logs/plain.log`. `rr` cannot tell that a failure came from git state, so the hint is advice, not a diagnosis. The plain pass must still pass before anything is traced: `copy_git` changes what the sandbox holds, never that rule. A copied `.git` is copied in full into each of the two sandboxes (a 6 GB `.git` costs about 12 GB of disk for the run).
+
+**Processes a test run leaves behind.** Each test run (plain, traced, each rerun) starts in its own process group. When the runner exits, times out or `rr trace run` is interrupted (Ctrl-C, SIGTERM, SIGHUP), the whole group is killed, so a stand-in daemon a test started and never stopped (a failed assertion before its `kill()`) does not outlive the run. A process that starts its own session or process group is out of reach and stays.
+
+**A test that kills a process it started (`force_terminated`).** A process the instrumented code runs in
+(a daemon, a server a test starts) writes its own trace file and closes it with an `end` line when it
+exits. If a test kills it, the file has no `end` line, and the gate fails with `trace file ... has no end
+line`. That stays the default, for the plain reason that rr cannot tell a kill the test meant from a crash
+or a lost write. When the kill is the point of the test, say so in `riskrated.toml`:
+
+```toml
+[tracing]
+force_terminated = [
+  { process = "worker_daemon", reason = "the restart test kills the worker it starts" },
+  { test = "tests::kill_*",    reason = "these tests SIGKILL a child" },
+]
+```
+
+* Each entry needs a `reason` and exactly one of `process` or `test`; both are `fnmatch` patterns. Anything
+  else in the entry, a missing reason or a bad type is a config error (exit 2) that names the entry.
+* **`process`** is matched against the worker name in the file name `process-<role>-<worker>-<pid>.jsonl`,
+  which is what the finding prints. For Rust it is the executable's name (`worker_daemon` for
+  `src/bin/worker_daemon.rs`). A trace file does not name the test that started the process, so this is the
+  key to use for a daemon.
+* **`test`** is matched against the test ids that the file's own lines name (`<outside-test>` is not one).
+  The file is covered only if it names at least one test and every test it names matches. A process that
+  records under no test cannot be reached this way; use `process`.
+* **What it changes.** A covered file with no `end` line, or with a half-written last line, is no longer a
+  finding. It is a note in the report and in `trace-evidence.json` (`force_terminated.ignored`):
+  `ignored: force-terminated (<reason>): process `x`, 4 trace files (traced 1, rerun-1 1, ...); 12 complete lines kept as evidence; 1 half-written last line dropped`.
+  The complete lines before the kill are still read and still count; the half-written line is dropped
+  (the reader discards it with or without an entry). The Rust runtime writes a process's observations only
+  when it exits, so a killed Rust process leaves its header and nothing else: it adds no evidence and no
+  decision can pass on it. [UNVERIFIED] for the other runtimes on a real kill; the reader itself is tested with
+  cut files for all of them.
+* **What it does not change.** It covers only the missing `end` line and the half-written last line of the
+  file. A malformed or edited file, a file of another run, a hash mismatch, a file that has an `end` line
+  with trailing data, an untraceable or tainted decision, a missing independence pair, a failing test and a
+  differing exit status all stay findings. A process that writes its `end` line (it exited, even with an
+  error) is not touched. A process that crashes cuts its file the same way a kill does, so an entry for
+  `worker_daemon` also covers a crash of `worker_daemon`: name only processes you kill on purpose.
+* **A stale entry is a finding.** An entry that covered no file in any role of the run
+  (`stale-force-terminated: ... matched no cut-short trace file in this run`) fails the gate, so entries
+  are removed when the kill goes away and cannot be left to hide a later one. An entry counts as used when
+  it covers a file in the traced run or in any rerun; a process that sometimes exits cleanly makes the
+  run where it did fail on the stale entry.
+* The entries are part of the settings stored in the run record, so adding one after a run is refused
+  like any edited setting; run again. They apply to the JSON-lines runtimes (Rust, Go, TypeScript, Java and
+  Kotlin, C and C++). The Python tracer writes one file at the end of the process, so a killed Python
+  process leaves no file and there is nothing to cover.
+* There is no marker in the test source (no pytest marker, no Rust attribute): the config is the one place
+  that lists them, so a reviewer reads the list in one diff.
 
 **Portable evidence.** `run-record.json`, `plan.json` and `traces/process-*.json` do not record local
 absolute paths (project root, interpreter, sandbox and junit locations are tokens or names).
@@ -255,7 +307,8 @@ rr trace mutate --decision ID   # run the mutation check on a stored run
 
 Configuration is the `[tracing]` table of `riskrated.toml`: `lock`, `test_args`, `python`, `pythonpath`,
 `copy_exclude`, `copy_git`, `flake_reruns`, `require_req_tag`, `mutation`, `mutation_decisions`, `timeout_seconds`,
-`dispositions`, `allowed_sitecustomize`, `evidence_dir`. Every key can be overridden on the command line.
+`dispositions`, `allowed_sitecustomize`, `evidence_dir`, `force_terminated`. Every key except `force_terminated`
+can be overridden on the command line.
 The effective settings are stored in the run record, so a loosened run stays visibly loosened in its
 report. The criterion comes from the lock, not from `[tracing]`.
 

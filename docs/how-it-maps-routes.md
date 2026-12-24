@@ -8,7 +8,7 @@ rr check routes --base-ref origin/main
 
 - **Reads:** the `[routes]` table, the register, file names (from `git ls-files`), and optionally a git diff against `--base-ref`.
 - **Passes** when every route file in scope has a security row at or above the gate score (or a recorded acceptance), and no row cites a route file that is gone.
-- **Does not prove** that the row describes the route's real risk. It never opens a route file. See [What the gate does NOT prove](#what-the-gate-does-not-prove).
+- **Does not prove** that the row describes the route's real risk. It never opens a route file. It works per route *file*, not per route: one row covers every handler in a file. See [What the gate does NOT prove](#what-the-gate-does-not-prove).
 
 Off unless `riskrated.toml` has a `[routes]` table; without it nothing runs.
 
@@ -50,9 +50,18 @@ Non-security rows covering a file are named but do not satisfy the gate. Baselin
 
 - That the **row describes the route's real risk**: a row `SEC-99` scored 20 satisfies the gate for any file it lists.
 - That the file **defines routes** (or all of them). Matching is by file name. A route in a file the globs miss is invisible. A handler added to an already-mapped file is not new.
+- That **each route in a mapped file** has a row, a test or a check. The gate sees files. A file with one security row passes with ten handlers, and a handler added to it later changes nothing. What a single row hides: a route nothing tests, a route with its own risk the row does not name.
+- That a **low score is a problem or a high score is safe**. The gate compares the honest score of the row with `[gate] min_score`: a low honest score can make a route file fail while a high score passes. The score is not a reason to change; fix the row, or record why a low score is intended (`rr routes accept --low-score`).
 - That the **score is right**, or that the row is covered by tests. That is the coverage and trace gates.
 - That an **acceptance reason is good**, only that it exists.
 - Compliance with any standard.
+
+To see what the file-level pass hides, without changing the gate's result:
+
+- `rr check routes` prints one `note:` when a passing file's security rows cite no test at all (the note lists the files; it never changes the exit code, and it never lists a file the gate already fails). It cannot say which routes, or whether a test exists that no row cites.
+- `rr check coverage` shows rows that lack evidence in a layer; `rr gaps` lists them when a run record exists ([commands](commands.md)).
+- `rr scans propose` proposes rows for scan findings no row covers, per file and finding class, which is finer than the route file.
+- A route with its own risk gets its own row: name the handler in `implementation:` (`routes/reports.py::delete_all`). The gate still counts the file once; the row is for the person reading the register.
 
 ## Worked example
 

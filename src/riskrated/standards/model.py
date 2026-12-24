@@ -57,6 +57,8 @@ ROLE_REQUIRED = "required"
 ROLE_SUPPORTING = "supporting"
 ROLES = (ROLE_REQUIRED, ROLE_SUPPORTING)
 
+GROUP_RE = re.compile(r"[a-z][a-z0-9-]*\Z")
+
 PENDING_APPROVER = "PENDING"
 MAX_PARAPHRASE_CHARS = 420
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -69,7 +71,12 @@ class StandardError(RiskratedError):
 
 @dataclass(frozen=True)
 class MappingSpec:
-    """One compiled mapping: a clause is evidenced against by one collector's result."""
+    """One compiled mapping: a clause is evidenced against by one collector's result.
+
+    `group` (YAML `any_of_group`) names alternative routes to one obligation: the required
+    mappings of a clause that share a group are satisfied when any one of them is. Empty: the
+    mapping stands alone, and every standing-alone required mapping must be satisfied.
+    """
 
     id: str
     collector: str
@@ -78,6 +85,7 @@ class MappingSpec:
     verification: str
     rationale: str
     params: dict[str, Any] = field(default_factory=dict)
+    group: str = ""
 
 
 @dataclass(frozen=True)

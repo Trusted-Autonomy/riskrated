@@ -20,9 +20,21 @@ from riskrated.assurance.reqlinks import check_requirement_links
 from riskrated.patterns.apply import is_unwired, parse_header
 from riskrated.runrecord import check_record
 from riskrated.skipdirs import FolderPolicy
+from riskrated.standards import monitors
 from riskrated.standards.collector_specs import COLLECTOR_SPECS
+from riskrated.standards.monitorkit.files import FileStore
+from riskrated.standards.monitorkit.run import (
+    EVIDENCE,
+    FINDING,
+    FINDINGS_CAP,
+    NOT_READ_CAP,
+    Outcome,
+    scan_rule,
+)
+from riskrated.standards.monitorkit.run import UNAVAILABLE as UNAVAILABLE_RESULT
 
 from .facts import Guard, ProjectFacts
+from .scanview import ScanJudged, scan_view
 
 OK = "ok"
 GAP = "gap"
@@ -728,6 +740,202 @@ def pattern_applied(facts: ProjectFacts, params: Mapping[str, Any]) -> Collector
     )  # fmt: skip
 
 
+def _judged_text(j: ScanJudged) -> str:
+    rec = j.record
+    tool = f"{rec.tool_name} {rec.tool_version}" if rec.tool_version else rec.tool_name
+    return (
+        f"{rec.name} ({tool}, ran {rec.ran_on}, expires {j.assessment.expires}, "
+        f"{len(rec.findings)} finding(s))"
+    )
+
+
+def _scan_hint(kind: str) -> str:
+    return (
+        f"`rr scans record --name <name> --kind {kind} --tool <tool> --report <file>` after "
+        f"running the scanner"
+    )
+
+
+def scan_evidence(facts: ProjectFacts, params: Mapping[str, Any]) -> CollectorResult:
+    """Does the project hold a current, clean scan record for each named kind?
+
+    Reads what `rr scans record` wrote and judges it with the code `rr check scans` uses. A kind
+    is satisfied when it has at least one record and every record of that kind counts (current,
+    versioned, complete, nothing above the baseline); `match: any` needs one satisfied kind. It
+    says a scan was recorded, not that the scanner was good or the code is secure.
+    """
+    name = "scan_evidence"
+    kinds = [str(k) for k in params["kinds"]]
+    match_any = params.get("match", "all") == "any"
+    label = str(params.get("label") or "recorded " + " and ".join(kinds) + " scan")
+    view = scan_view(facts)
+    data: dict[str, Any] = {"label": label, "kinds": kinds, "match": "any" if match_any else "all"}
+    if view.problem is not None:
+        data["problem"] = view.problem
+        if view.unreadable:
+            suggestion = _need_input("Repair the scan records", view.problem)
+            return CollectorResult(
+                name, f"{label}: records unreadable", UNAVAILABLE, NONE, view.problem, data, (), 0,
+                (suggestion,),
+            )
+        suggestion = _need_input(
+            "Add a [scans] table and record the scan",
+            f"{view.problem}. Use {_scan_hint(kinds[0])}.",
+        )
+        return CollectorResult(
+            name, f"{label}: no record", GAP, NONE, view.problem, data, (), 0, (suggestion,)
+        )
+    satisfied: list[str] = []
+    missing: list[str] = []
+    failing: list[tuple[str, list[ScanJudged]]] = []
+    shown: list[dict[str, Any]] = []
+    for kind in kinds:
+        records = view.of_kind(kind)
+        bad = [j for j in records if not j.counts]
+        if not records:
+            missing.append(kind)
+        elif bad:
+            failing.append((kind, bad))
+        else:
+            satisfied.append(kind)
+        for j in records:
+            shown.append({
+                "name": j.record.name, "kind": j.kind, "tool": j.record.tool_name,
+                "tool_version": j.record.tool_version, "ran": str(j.record.ran_on),
+                "expires": str(j.assessment.expires), "findings": len(j.record.findings),
+                "counts": j.counts, "reasons": list(j.reasons),
+            })
+    data["records"] = shown
+    data["directory"] = view.directory
+    met = bool(satisfied) if match_any else len(satisfied) == len(kinds)
+    links = tuple(
+        Link("scan", j.record.name, f"{j.kind}: {'counts' if j.counts else ', '.join(j.reasons)}")
+        for kind in kinds for j in view.of_kind(kind)
+    )[:LINK_CAP]
+    total = sum(len(view.of_kind(k)) for k in kinds)
+    caveat = "(a scan was recorded; this is not a verdict on the code)"
+    if met:
+        counted = [j for k in satisfied for j in view.of_kind(k)]
+        listed = "; ".join(_judged_text(j) for j in counted[:LINK_CAP])
+        return CollectorResult(
+            name, f"{label}: recorded", OK, PARTIAL,
+            f"current, versioned, complete scan record(s) with nothing above the baseline: "
+            f"{listed} {caveat}", data, links, total,
+        )  # fmt: skip
+    parts: list[str] = []
+    for kind, bad in failing:
+        parts.append(
+            f"{kind}: " + "; ".join(f"{j.record.name} {', '.join(j.reasons)}" for j in bad)
+        )
+    for kind in missing:
+        parts.append(f"{kind}: no record in {view.directory}")
+    suggestions: list[Suggestion] = []
+    for kind, bad in failing:
+        suggestions.append(_need_input(
+            f"Fix or re-record the {kind} scan: " + ", ".join(j.record.name for j in bad),
+            " ".join(t for j in bad for t in j.detail)[:600],
+        ))
+    for kind in missing:
+        suggestions.append(_need_input(
+            f"Run a {kind} scan and record it", f"No scan record of kind {kind} exists. "
+            f"Use {_scan_hint(kind)}. A record says a scan ran, not that the code is secure.",
+        ))
+    summary = "no current, clean scan record: " + "; ".join(parts)
+    strength = PARTIAL if failing else NONE
+    return CollectorResult(
+        name, f"{label}: not recorded" if not failing else f"{label}: recorded, not current",
+        GAP, strength, summary, data, links, total, tuple(suggestions),
+    )  # fmt: skip
+
+
+def _rule_result(name: str, outcome: Outcome, args: Mapping[str, Any]) -> CollectorResult:
+    rule = outcome.rule
+    files = len(outcome.files_read)
+    data: dict[str, Any] = {
+        "rule": rule.id,
+        "kind": rule.kind,
+        "result": outcome.result,
+        "languages_read": dict(outcome.read),
+        "languages_present_but_not_read": dict(outcome.present_unread),
+        "files_read": files,
+        "files_sample": list(outcome.files_read[:NOT_READ_CAP]),
+        "files_not_read": [
+            {"file": f, "reason": r} for f, r in outcome.not_read[:NOT_READ_CAP]
+        ],
+        "files_not_read_total": len(outcome.not_read),
+        "blind_spots": rule.blind_spots,
+    }  # fmt: skip
+    if args:
+        data["args"] = dict(args)
+    if outcome.notes:
+        data["notes"] = list(outcome.notes[:FINDINGS_CAP])
+    read = ", ".join(f"{lang} {n}" for lang, n in outcome.read) or "none"
+    tail = f"; read: {read}"
+    if outcome.present_unread:
+        tail += "; present but not readable by this rule: " + ", ".join(
+            f"{lang} {n}" for lang, n in outcome.present_unread
+        )
+    if outcome.not_read:
+        tail += f"; {len(outcome.not_read)} file(s) could not be read"
+    if outcome.notes:
+        tail += "; " + "; ".join(outcome.notes[:3])
+    tail += f"; blind spots: {rule.blind_spots}"
+    if outcome.result == UNAVAILABLE_RESULT:
+        return CollectorResult(name, rule.title, UNAVAILABLE, NONE, outcome.reason + tail, data)
+    findings = [f.text() for f in outcome.findings]
+    data["findings"] = findings[:FINDINGS_CAP]
+    data["findings_total"] = len(findings)
+    if outcome.result == EVIDENCE:
+        links, total = _links("file", list(outcome.files_read), "read by the rule (a fact)")
+        return CollectorResult(
+            name, rule.title, OK, PARTIAL,
+            f"no violating construct or missing artefact found in {files} file(s)" + tail,
+            data, links, total,
+        )  # fmt: skip
+    assert outcome.result == FINDING
+    located = [f for f in outcome.findings if f.file]
+    links = tuple(
+        Link("file", f"{f.file}:{f.line}" if f.line > 0 else f.file, f.message[:160])
+        for f in located[:LINK_CAP]
+    )
+    suggestions: tuple[Suggestion, ...] = ()
+    if rule.remedy:
+        suggestions = (_need_input(rule.remedy, "; ".join(findings[:3])),)
+    return CollectorResult(
+        name, rule.title, GAP, PARTIAL,
+        f"{len(findings)} finding(s): {findings[0]}" + tail, data, links, len(located), suggestions,
+    )  # fmt: skip
+
+
+def _run_rule(name: str, facts: ProjectFacts, params: Mapping[str, Any]) -> CollectorResult:
+    rule = monitors.get(str(params["rule"]))
+    if rule is None:  # the pack validator rejects this; a hand-built mapping can still reach here
+        return _unavailable(name, f"no monitor rule named {params['rule']!r}")
+    try:
+        paths = _repo_files(facts)
+    except OSError as exc:
+        return _unavailable(name, f"the repository file list could not be read: {exc.strerror}")
+    if facts.monitor_files is None:
+        facts.monitor_files = FileStore(facts.root)
+    args = params.get("args") or {}
+    return _rule_result(name, scan_rule(rule, args, facts.root, paths, facts.monitor_files), args)
+
+
+def source_rule(facts: ProjectFacts, params: Mapping[str, Any]) -> CollectorResult:
+    return _run_rule("source_rule", facts, params)
+
+
+def config_rule(facts: ProjectFacts, params: Mapping[str, Any]) -> CollectorResult:
+    return _run_rule("config_rule", facts, params)
+
+
+def test_rule(facts: ProjectFacts, params: Mapping[str, Any]) -> CollectorResult:
+    return _run_rule("test_rule", facts, params)
+
+
+test_rule.__test__ = False  # type: ignore[attr-defined]  # not a pytest test, whatever imports it
+
+
 COLLECTORS: dict[str, Collector] = {
     "register_rows": register_rows,
     "gate_configured": gate_configured,
@@ -744,6 +952,10 @@ COLLECTORS: dict[str, Collector] = {
     "run_record": run_record,
     "files_present": files_present,
     "pattern_applied": pattern_applied,
+    "scan_evidence": scan_evidence,
+    "source_rule": source_rule,
+    "config_rule": config_rule,
+    "test_rule": test_rule,
 }
 
 

@@ -15,21 +15,12 @@ clauses:
     paraphrase: "Write down what security the organisation's development infrastructure and processes must provide, and keep that list current."
     source_sha256: "9d7cab26aeca01c3d5226f3f7b2b8145d198d40f3333ad7864b8106861b14dba"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "The obligation is to have a maintained document of development-environment security requirements; a policy file with recent history is repository evidence."
-    candidate_monitor: "Check a development security policy file exists in the repository and was modified within a set period."
-    rubric:
-      question: "Is there a maintained statement of the security requirements that the build, test, release and hosting infrastructure and the development process must meet?"
-      look_for:
-        - "a security policy or requirements document for the development environment, with an owner and a review date"
-        - "evidence the document was updated after a change in tooling or threat picture"
-      gap_signs:
-        - "requirements exist only for the product, none for how it is built and released"
-        - "the document is older than the last major tooling change"
-      reviewer_role: "security lead or engineering manager"
-    context:
-      - {id: PO.1.1.c1, collector: files_present, verification: unverified, rationale: "A security policy file is a fact worth showing the reviewer; its presence says nothing about its quality.", params: {label: "security policy or process docs", any_of: ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md", "docs/*security*policy*", "docs/*development*security*"]}}
+    disposition: compiled
+    automated_scope: "Shows a document for development-environment security requirements exists at one of the listed paths (docs/*development*security*, docs/*secure*development*, docs/*security*requirements*, docs/security/*). Presence only: its content, its owner and whether it is current are not checked, because a file date does not survive a checkout and git history is not read."
+    human_review: "Whether the document states real requirements for the build, test, release and hosting infrastructure and the development process, who owns it, and whether it was reviewed after the last change in tooling."
+    mappings:
+      - {id: PO.1.1.m1, collector: files_present, role: required, suggest: true, verification: unverified, rationale: "The obligation is to have a written statement of the security requirements for the development environment and process; the file is that statement. This checks that it exists, not what it says.", params: {label: "development security policy or requirements document", any_of: ["docs/*development*security*", "docs/*secure*development*", "docs/*security*requirements*", "docs/security/*"]}}
+      - {id: PO.1.1.m2, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "A security policy file is a fact worth showing the reviewer; its presence says nothing about its quality.", params: {label: "security policy or process docs", any_of: ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md", "docs/*security*policy*", "docs/*development*security*"]}}
   - id: PO.1.2
     practice: PO.1
     title: "Security requirements for the software being developed"
@@ -95,22 +86,16 @@ clauses:
     paraphrase: "Decide which tools or kinds of tool each toolchain must or should include to reduce identified risks, and how they fit together."
     source_sha256: "d2d852ec02437eddeab8415fdf191e8d87aa650de39ccc871c652379dcd0e534"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "Which security tools the toolchain includes and how they are wired together is visible in CI and configuration files."
-    candidate_monitor: "Parse CI workflows and tool configuration for required security tool stages such as scanners, linters and dependency checks."
-    rubric:
-      question: "Is it written down which tools (analysis, testing, dependency checks, signing) each toolchain must include, tied to the risks they address?"
-      look_for:
-        - "a toolchain specification or CI definition that names the required checks"
-        - "a link from each required tool to a risk it mitigates"
-      gap_signs:
-        - "tools were added ad hoc with no statement of what risk each addresses"
-        - "CI runs checks that are not the ones the organisation said it needs"
-      reviewer_role: "engineering manager or build/release engineer"
-    context:
-      - {id: PO.3.1.c1, collector: files_present, verification: unverified, rationale: "CI configuration is where the toolchain is declared in code.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
-      - {id: PO.3.1.c2, collector: files_present, verification: unverified, rationale: "Pinned dependency lock files show part of the toolchain is controlled.", params: {label: "dependency lock files", any_of: ["uv.lock", "poetry.lock", "Pipfile.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "go.sum"]}}
+    disposition: compiled
+    automated_scope: "Shows a static-analysis tool and a dependency vulnerability scanner from a known list are run, each by either route: a CI step the CI configuration files read run directly or through a repository script (one level), or a recorded scan of that kind (rr scans record) that is current, versioned, complete and has no findings above the baseline. Whether the tools are the right ones for the risks, how they fit together, and whether a failing run blocks a merge are not checked. A recorded scan shows a scan was recorded, not that the code is secure."
+    human_review: "Whether the chosen tool kinds reduce the identified risks for this software, how the tools fit together, and whether tools missing from the known list or run outside CI cover the gaps."
+    mappings:
+      - {id: PO.3.1.m1, collector: config_rule, role: required, any_of_group: sast, suggest: true, verification: unverified, rationale: "The toolchain is declared in CI configuration; this checks that the CI files run a static-analysis tool (enforced or not), directly or through a repository script.", params: {rule: "ci.tools-run", args: {categories: ["sast"], enforced: false}}}
+      - {id: PO.3.1.m4, collector: scan_evidence, role: required, any_of_group: sast, suggest: true, verification: unverified, rationale: "A recorded static-analysis scan is another route to the same obligation, for a tool that runs outside CI.", params: {kinds: ["sast"], label: "recorded static-analysis scan"}}
+      - {id: PO.3.1.m5, collector: config_rule, role: required, any_of_group: dependency, suggest: true, verification: unverified, rationale: "The toolchain is declared in CI configuration; this checks that the CI files run a dependency vulnerability scan (enforced or not), directly or through a repository script.", params: {rule: "ci.tools-run", args: {categories: ["dependency-vulnerability"], enforced: false}}}
+      - {id: PO.3.1.m6, collector: scan_evidence, role: required, any_of_group: dependency, suggest: true, verification: unverified, rationale: "A recorded dependency-audit scan is another route to the same obligation, for a tool that runs outside CI.", params: {kinds: ["dependency-audit"], label: "recorded dependency-audit scan"}}
+      - {id: PO.3.1.m2, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "CI configuration is where the toolchain is declared in code.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
+      - {id: PO.3.1.m3, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "Pinned dependency lock files show part of the toolchain is controlled.", params: {label: "dependency lock files", any_of: ["uv.lock", "poetry.lock", "Pipfile.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "go.sum"]}}
   - id: PO.3.2
     practice: PO.3
     title: "Secure deployment and operation of tools"
@@ -137,21 +122,13 @@ clauses:
     paraphrase: "Configure the tools so they leave artefacts showing they took part in the secure development practices the organisation defined."
     source_sha256: "1f0edb0dfe200b6cab0311f3a3a10b019e09fef2ab5a90845f8f7f8a81d81733"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "Tools leaving artefacts that prove their security checks ran can be seen in CI upload and report steps."
-    candidate_monitor: "Check CI workflows publish reports or artefacts from security tool steps, and that expected report files are produced."
-    rubric:
-      question: "Do the tools leave retained, attributable records (run results, logs, reports) of the secure-development checks they performed?"
-      look_for:
-        - "run records or build logs kept for each release or merge"
-        - "the records identify the source revision and the check that produced them"
-      gap_signs:
-        - "results exist only as transient CI console output"
-        - "records cannot be tied to a specific revision"
-      reviewer_role: "build/release engineer"
-    context:
-      - {id: PO.3.3.c1, collector: run_record, verification: unverified, rationale: "A riskrated run record is one such artefact; the reviewer sees whether it exists and is current.", params: {}}
+    disposition: compiled
+    automated_scope: "Shows each CI job that runs a security tool from the known list also uploads or keeps an artefact or SARIF result (a job with no upload step is listed), or that a scan record (rr scans record) exists: a record keeps the report's sha256 and is held to the same currency, version, completeness and baseline checks. That the artefact is the tool report, is non-empty or is kept long enough is not checked."
+    human_review: "Whether the retained artefacts actually show the practices ran (not just that something was uploaded), where they are stored, who can alter them, and for how long they are kept."
+    mappings:
+      - {id: PO.3.3.m1, collector: config_rule, role: required, any_of_group: reports, suggest: true, verification: unverified, rationale: "A tool that leaves no artefact cannot show it took part. This checks that each CI job that runs a security tool also keeps a report.", params: {rule: "ci.tool-reports-retained"}}
+      - {id: PO.3.3.m3, collector: scan_evidence, role: required, any_of_group: reports, suggest: true, verification: unverified, rationale: "A scan record names the tool, the report file and its sha256, so it is an artefact of the tool's activity. This checks that a current, complete record of any scan kind exists.", params: {kinds: ["sast", "dependency-audit", "secret-scan", "api-fuzz"], match: "any", label: "recorded scan"}}
+      - {id: PO.3.3.m2, collector: run_record, role: supporting, suggest: false, verification: unverified, rationale: "A riskrated run record is one such artefact; the reviewer sees whether it exists and is current.", params: {}}
   # ---------------------------------------------------------------- PO.4
   - id: PO.4.1
     practice: PO.4
@@ -236,21 +213,12 @@ clauses:
     paraphrase: "Give anyone who acquires the software the information they need to verify it has not been altered (for example hashes or signatures)."
     source_sha256: "61212b92cbd03ade28d1b497c456251d86888403963d446088c0169ced07d847"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "Providing integrity information such as hashes or signatures can be seen in release scripts and CI signing or checksum steps."
-    candidate_monitor: "Check release workflow or scripts generate checksums or signatures and publish them with each release artefact."
-    rubric:
-      question: "Can a recipient verify a release artefact is the one the organisation built (signature, published hash, signed provenance)?"
-      look_for:
-        - "published checksums or signatures for each release, and a documented way to verify them"
-        - "signing keys held under the organisation's control, with a rotation process"
-      gap_signs:
-        - "releases carry no integrity information"
-        - "signing key stored where any developer or CI job can read it"
-      reviewer_role: "release engineer"
-    context:
-      - {id: PS.2.1.c1, collector: files_present, verification: unverified, rationale: "Checksum or signature files are the visible trace of release integrity information.", params: {label: "checksum or signature files", any_of: ["*.sig", "*.asc", "*.sha256", "SHA256SUMS*", "checksums*.txt"]}}
+    disposition: compiled
+    automated_scope: "Shows every CI workflow that builds a release (triggered by a release or a tag, or running a publish command) contains a step that generates checksums or signatures. That the output is published with the release and that anyone verifies it are not checked."
+    human_review: "Whether acquirers can find the checksums or signatures, whether the signing keys are protected, and whether the verification instructions are published."
+    mappings:
+      - {id: PS.2.1.m1, collector: config_rule, role: required, suggest: true, verification: unverified, rationale: "Integrity information has to be produced when the release is made; this checks that each release workflow has a step that writes checksums or signs.", params: {rule: "release.integrity-info"}}
+      - {id: PS.2.1.m2, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "Checksum or signature files are the visible trace of release integrity information.", params: {label: "checksum or signature files", any_of: ["*.sig", "*.asc", "*.sha256", "SHA256SUMS*", "checksums*.txt"]}}
   # ---------------------------------------------------------------- PS.3
   - id: PS.3.1
     practice: PS.3
@@ -276,20 +244,12 @@ clauses:
     paraphrase: "Collect, protect, keep up to date and share provenance data for every component in each release, for example as a software bill of materials."
     source_sha256: "d7413b289c2b4ff36da273c02e3d0dce238261eb7e3cd7bc6a71ef0bde61c397"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "Producing provenance data such as an SBOM for each release can be checked via generation steps in build configuration."
-    candidate_monitor: "Check CI or build config generates an SBOM or provenance attestation for release artefacts."
-    rubric:
-      question: "Is there a component inventory (such as an SBOM) for each release, generated by tooling and shared where appropriate?"
-      look_for:
-        - "a machine-readable component list produced in the release pipeline"
-        - "the list matches what was actually shipped"
-      gap_signs:
-        - "no inventory, or one maintained by hand and out of date"
-      reviewer_role: "release engineer"
-    context:
-      - {id: PS.3.2.c1, collector: files_present, verification: unverified, rationale: "SBOM files are the visible trace of provenance data.", params: {label: "SBOM files", any_of: ["sbom*.json", "*.cdx.json", "*.spdx.json", "bom.json", "sbom/*"]}}
+    disposition: compiled
+    automated_scope: "Shows every CI workflow that builds a release contains a step that generates an SBOM or build provenance. That the data is complete, protected, kept up to date or shared with acquirers is not checked."
+    human_review: "Whether the generated SBOM or provenance covers every component, is kept up to date, is protected from alteration, and is shared with acquirers."
+    mappings:
+      - {id: PS.3.2.m1, collector: config_rule, role: required, suggest: true, verification: unverified, rationale: "Provenance data has to be generated in the build; this checks that each release workflow has a step that generates an SBOM or build provenance.", params: {rule: "release.provenance-generated"}}
+      - {id: PS.3.2.m2, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "SBOM files are the visible trace of provenance data.", params: {label: "SBOM files", any_of: ["sbom*.json", "*.cdx.json", "*.spdx.json", "bom.json", "sbom/*"]}}
   # ---------------------------------------------------------------- PW.1
   - id: PW.1.1
     practice: PW.1
@@ -331,18 +291,11 @@ clauses:
     paraphrase: "Where it makes sense, build in support for standard security features and services (logging, identity, access control, vulnerability management) rather than inventing proprietary ones."
     source_sha256: "fd97f27d175f86d8158771983cd63307bbaac2d05a63e5ffaf5348b60871c389"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "Using standard security services rather than custom ones shows in dependencies and code, for example established auth and logging libraries."
-    candidate_monitor: "Scan dependency manifests and source for use of standard authentication, authorisation and logging libraries versus hand-rolled equivalents."
-    rubric:
-      question: "For security functions such as authentication, authorisation, logging and cryptography, does the software use established libraries and services rather than custom implementations?"
-      look_for:
-        - "named, maintained libraries or platform services for each security function"
-        - "a recorded reason where a custom implementation was chosen"
-      gap_signs:
-        - "custom cryptography, custom session handling or hand-rolled authentication with no recorded reason"
-      reviewer_role: "security architect"
+    disposition: compiled
+    automated_scope: "Shows no Python or JavaScript/TypeScript source file contains the published constants of a hand-written MD5, SHA-1, SHA-2, AES, Blowfish or ChaCha implementation. It does not check authentication, authorisation or logging, custom protocols built from library parts, or other languages: the clause is wider than this one slice."
+    human_review: "Whether authentication, authorisation, logging, identity and vulnerability management use standard services and libraries rather than custom ones, and whether any flagged file is a vendored library."
+    mappings:
+      - {id: PW.1.3.m1, collector: source_rule, role: required, suggest: true, verification: unverified, rationale: "Reimplementing a hash or cipher is the clearest case of inventing a proprietary security feature, and it leaves the published constants in the source. This checks that no source file holds them.", params: {rule: "crypto.no-reimplemented-primitives"}}
   # ---------------------------------------------------------------- PW.2
   - id: PW.2.1
     practice: PW.2
@@ -372,23 +325,14 @@ clauses:
     paraphrase: "Acquire, and keep up to date, well-secured third-party components (libraries, modules, frameworks) for the software to reuse."
     source_sha256: "4b9d52e90ab1b28635e38b8e9dbc7a55dda6da85d3d4eb1b52d4c320b6e43ba7"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "Keeping well-secured third-party components current can be evidenced by dependency pinning, update automation and vulnerability audit of manifests."
-    candidate_monitor: "Check dependency manifests are pinned, update automation is configured, and a dependency audit reports no known-vulnerable components."
-    rubric:
-      question: "Are third-party components chosen with security in mind and kept patched, with a way to know what is in use?"
-      look_for:
-        - "pinned dependency versions with a lock file"
-        - "an automated or scheduled process that proposes dependency updates"
-        - "a way to find all uses of a vulnerable component"
-      gap_signs:
-        - "unpinned dependencies"
-        - "components abandoned upstream and still used"
-      reviewer_role: "engineering lead"
-    context:
-      - {id: PW.4.1.c1, collector: files_present, verification: unverified, rationale: "Lock files show versions are controlled.", params: {label: "dependency lock files", any_of: ["uv.lock", "poetry.lock", "Pipfile.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "go.sum"]}}
-      - {id: PW.4.1.c2, collector: files_present, verification: unverified, rationale: "An update bot configuration shows updates are proposed automatically.", params: {label: "dependency update automation", any_of: [".github/dependabot.yml", ".github/dependabot.yaml", "renovate.json", ".renovaterc*"]}}
+    disposition: compiled
+    automated_scope: "Shows Python and npm manifests pin versions or have a committed lock file, and that Dependabot or Renovate configuration covers each manifest ecosystem. Other ecosystems are not read. It does not check that updates are merged, that the components are well secured, or that a dependency audit is clean."
+    human_review: "Whether the components chosen are well secured and maintained, whether update pull requests are reviewed and merged promptly, and whether ecosystems the monitors do not read are covered."
+    mappings:
+      - {id: PW.4.1.m1, collector: config_rule, role: required, suggest: true, verification: unverified, rationale: "Controlled versions are the base of keeping components up to date; this checks that manifests pin versions or have a committed lock file.", params: {rule: "deps.versions-locked"}}
+      - {id: PW.4.1.m2, collector: config_rule, role: required, suggest: true, verification: unverified, rationale: "Keeping components up to date needs a routine; this checks that Dependabot or Renovate is configured for each manifest ecosystem.", params: {rule: "deps.update-automation"}}
+      - {id: PW.4.1.m3, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "Lock files show versions are controlled.", params: {label: "dependency lock files", any_of: ["uv.lock", "poetry.lock", "Pipfile.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "go.sum"]}}
+      - {id: PW.4.1.m4, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "An update bot configuration shows updates are proposed automatically.", params: {label: "dependency update automation", any_of: [".github/dependabot.yml", ".github/dependabot.yaml", "renovate.json", ".renovaterc*"]}}
   - id: PW.4.2
     practice: PW.4
     title: "In-house reusable components built securely"
@@ -412,22 +356,15 @@ clauses:
     paraphrase: "Check that acquired commercial, open-source and other third-party components meet the organisation's requirements throughout their life."
     source_sha256: "40cab7331f779fb9fd36cdbaa4b3798fe05c29feadefb1aa1fae0e2b7d18b75f"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "Verifying third-party components against requirements can be partly checked by licence and vulnerability scans of manifests in CI."
-    candidate_monitor: "Check CI runs dependency vulnerability and licence checks against an allow-list of acceptable components."
-    rubric:
-      question: "Are third-party components checked against the organisation's requirements when adopted and again over their life?"
-      look_for:
-        - "a record of the check made when a component is added"
-        - "recurring checks for vulnerabilities, licence and maintenance status"
-      gap_signs:
-        - "components added with no review"
-        - "no recurring check"
-      reviewer_role: "security lead"
-    context:
-      - {id: PW.4.4.c1, collector: files_present, verification: unverified, rationale: "Lock files are where adopted components become visible.", params: {label: "dependency lock files", any_of: ["uv.lock", "poetry.lock", "Pipfile.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "go.sum"]}}
-      - {id: PW.4.4.c2, collector: files_present, verification: unverified, rationale: "An SBOM lists adopted components.", params: {label: "SBOM files", any_of: ["sbom*.json", "*.cdx.json", "*.spdx.json", "bom.json", "sbom/*"]}}
+    disposition: compiled
+    automated_scope: "Shows a dependency vulnerability scanner from a known list runs in a CI step that can fail the build (directly or through a repository script), or that a recorded dependency-audit scan (rr scans record) is current, versioned, complete and has no findings above the baseline; and that CI runs a licence checker from a known list in a step that can fail the build. A scan with no recorded licence kind cannot show the licence check. The organisation's allow-list and whether the licence check passes are not checked."
+    human_review: "What the organisation's requirements for components are (licence allow-list, vulnerability thresholds), whether the tools are configured with them, and whether current results meet them."
+    mappings:
+      - {id: PW.4.4.m1, collector: config_rule, role: required, any_of_group: vulnerability, suggest: true, verification: unverified, rationale: "Checking components throughout their life needs a recurring check; this checks that CI runs a dependency vulnerability scan, and that a failure can fail the build.", params: {rule: "ci.tools-run", args: {categories: ["dependency-vulnerability"], enforced: true}}}
+      - {id: PW.4.4.m4, collector: scan_evidence, role: required, any_of_group: vulnerability, suggest: true, verification: unverified, rationale: "A recorded dependency-audit scan is another route to the vulnerability check, for a scanner that runs outside CI.", params: {kinds: ["dependency-audit"], label: "recorded dependency-audit scan"}}
+      - {id: PW.4.4.m5, collector: config_rule, role: required, suggest: true, verification: unverified, rationale: "The licence check has no scan kind, so it stays a CI check; this checks that CI runs a licence checker in a step that can fail the build.", params: {rule: "ci.tools-run", args: {categories: ["dependency-licence"], enforced: true}}}
+      - {id: PW.4.4.m2, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "Lock files are where adopted components become visible.", params: {label: "dependency lock files", any_of: ["uv.lock", "poetry.lock", "Pipfile.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "go.sum"]}}
+      - {id: PW.4.4.m3, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "An SBOM lists adopted components.", params: {label: "SBOM files", any_of: ["sbom*.json", "*.cdx.json", "*.spdx.json", "bom.json", "sbom/*"]}}
   # ---------------------------------------------------------------- PW.5
   - id: PW.5.1
     practice: PW.5
@@ -435,21 +372,15 @@ clauses:
     paraphrase: "Follow the secure coding practices that fit the languages and environment used, so the organisation's requirements are met."
     source_sha256: "5de91a77e9edcc10c500af42ec7e979535102c3c42dc96a4fef9575e47bcf2ec"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "Following secure coding practice can be evidenced by lint and static security rules enforced in configuration and CI."
-    candidate_monitor: "Check linter and static-analysis security rule sets are configured, enforced in CI, and pass on the code."
-    rubric:
-      question: "Is there a written secure-coding standard for the languages in use, and is it enforced by review or tooling?"
-      look_for:
-        - "a coding standard that names the language-specific risks (injection, unsafe deserialisation, memory safety, secrets handling)"
-        - "linters or analysers configured to enforce parts of it"
-      gap_signs:
-        - "no written standard"
-        - "a standard exists but no check enforces any part of it"
-      reviewer_role: "engineering lead or security champion"
-    context:
-      - {id: PW.5.1.c1, collector: files_present, verification: unverified, rationale: "Linter and hook configuration shows parts of a standard are enforced by tooling.", params: {label: "linter or hook configuration", any_of: [".pre-commit-config.yaml", "ruff.toml", ".ruff.toml", ".flake8", ".eslintrc*", "eslint.config.*", ".bandit", "bandit.yaml", ".semgrep*", "semgrep.yml"]}}
+    disposition: compiled
+    automated_scope: "Shows a security rule set is configured for the Python and JavaScript/TypeScript sources found, and that CI runs a linter or static-analysis tool in a step that can fail the build; either can instead be shown by a recorded static-analysis scan (rr scans record) that is current, versioned, complete and has no findings above the baseline. A record does not show which rules the scanner used. That the configured rules are the ones the organisation requires, and that the code passes them, are not checked."
+    human_review: "Whether the secure coding practices the organisation requires are all covered by the configured rules, whether the code currently passes, and what the practices are for languages the monitors do not read."
+    mappings:
+      - {id: PW.5.1.m1, collector: config_rule, role: required, any_of_group: rules, suggest: true, verification: unverified, rationale: "Secure coding practices that tools can enforce start with the tool having a security rule set; this checks that ruff S rules, bandit, Semgrep or an ESLint security plugin is configured.", params: {rule: "lint.security-rules"}}
+      - {id: PW.5.1.m2, collector: config_rule, role: required, any_of_group: run, suggest: true, verification: unverified, rationale: "The configured rules only count if CI runs the linter or analyser in a step that can fail the build, directly or through a repository script.", params: {rule: "ci.tools-run", args: {categories: ["sast", "lint"], any_of: true, enforced: true}}}
+      - {id: PW.5.1.m4, collector: scan_evidence, role: required, any_of_group: rules, suggest: true, verification: unverified, rationale: "A recorded static-analysis scan shows an analyser ran over the code; it can stand in for the configuration check when the analyser is run outside CI.", params: {kinds: ["sast"], label: "recorded static-analysis scan"}}
+      - {id: PW.5.1.m5, collector: scan_evidence, role: required, any_of_group: run, suggest: true, verification: unverified, rationale: "A recorded static-analysis scan is another route to showing the analyser runs, for an analyser run outside CI.", params: {kinds: ["sast"], label: "recorded static-analysis scan"}}
+      - {id: PW.5.1.m3, collector: config_rule, role: supporting, suggest: false, verification: unverified, rationale: "Linter and hook configuration shows parts of a standard are enforced by tooling; this looks for ruff, flake8, pylint, bandit, ESLint, Semgrep or pre-commit configuration at any depth, including a [tool.ruff] table in a pyproject.toml.", params: {rule: "lint.linter-config"}}
   # ---------------------------------------------------------------- PW.6
   - id: PW.6.1
     practice: PW.6
@@ -457,39 +388,24 @@ clauses:
     paraphrase: "Use compilers, interpreters and build tools that offer features which improve the security of what they produce."
     source_sha256: "e51a61e6a7710c1279172ffc9cb1fdae3dcfda9eac877beeba68a2dd38853f17"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "Use of compilers and build tools with security features is visible in build configuration and tool versions."
-    candidate_monitor: "Check build configuration pins toolchain versions that support hardening features, such as strict modes and safe flags."
-    rubric:
-      question: "Do the chosen compilers, interpreters and build tools provide security-relevant features (hardening flags, reproducible builds, type and bounds checking)?"
-      look_for:
-        - "a record of the toolchain choice and why it was chosen"
-      gap_signs:
-        - "end-of-life compiler or interpreter versions in use"
-      reviewer_role: "build/release engineer"
-    context:
-      - {id: PW.6.1.c1, collector: files_present, verification: unverified, rationale: "CI and build definitions show which tools are used.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
+    disposition: compiled
+    automated_scope: "Shows toolchain versions are pinned: Dockerfile base images carry a version tag or digest, setup actions give a fixed version, or a toolchain pin file exists. That a pinned version is current, supports the hardening features the organisation wants, or is the version the build actually uses is not checked."
+    human_review: "Whether the pinned compilers, interpreters and build tools offer the security features the organisation wants, whether they are still supported and patched, and whether build systems the monitor does not read are covered."
+    mappings:
+      - {id: PW.6.1.m1, collector: config_rule, role: required, suggest: true, verification: unverified, rationale: "Using build tools with security features means knowing which version is used; this checks that base images, language toolchains and setup actions are pinned.", params: {rule: "build.toolchain-pinned"}}
+      - {id: PW.6.1.m2, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "CI and build definitions show which tools are used.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
   - id: PW.6.2
     practice: PW.6
     title: "Approved configurations of build tool features"
     paraphrase: "Decide which build-tool security features to use and how to configure each, then implement and keep using the approved configuration."
     source_sha256: "a1cf287d1033b89136c2e10c91d50953fae754a5bd03688253efb2e6d6d5649c"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "The approved build-tool security settings can be checked as flags and options present in build and compiler configuration."
-    candidate_monitor: "Check build configuration enables the listed hardening flags and strict options and that CI uses that configuration."
-    rubric:
-      question: "Is there an approved configuration for the build tools' security features, and do builds actually use it?"
-      look_for:
-        - "the configuration is in version control and used by the release build"
-        - "a change to it needs review"
-      gap_signs:
-        - "release builds use locally chosen flags that differ from the approved set"
-      reviewer_role: "build/release engineer"
-    context:
-      - {id: PW.6.2.c1, collector: files_present, verification: unverified, rationale: "CI and build definitions show the configuration builds use.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
+    disposition: compiled
+    automated_scope: "Shows the listed options are enabled in build configuration for each ecosystem present: TypeScript strict mode, mypy or pyright strict, and C/C++ hardening flags (stack protector, fortify, full RELRO, PIE). That the organisation approved this set, that CI builds with it, and options outside the list are not checked."
+    human_review: "Whether the approved configuration was decided and is the right set, whether CI and release builds use it, and whether ecosystems or flags outside the list matter."
+    mappings:
+      - {id: PW.6.2.m1, collector: config_rule, role: required, suggest: true, verification: unverified, rationale: "Approved settings have to be present in the build configuration; this checks the listed strict-mode and hardening options for the ecosystems the repository uses.", params: {rule: "build.hardening-options", args: {require: ["ts-strict", "py-strict-types", "c-hardening"]}}}
+      - {id: PW.6.2.m2, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "CI and build definitions show the configuration builds use.", params: {label: "CI/CD configuration", any_of: [".github/workflows/*.yml", ".github/workflows/*.yaml", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", "azure-pipelines.yml", ".buildkite/*.yml"]}}
   # ---------------------------------------------------------------- PW.7
   - id: PW.7.1
     practice: PW.7
@@ -525,6 +441,7 @@ clauses:
       - {id: PW.7.2.m1, collector: decision_scan, role: required, suggest: true, verification: unverified, rationale: "A clean decision scan shows the code was analysed for its branching logic."}
       - {id: PW.7.2.m2, collector: guards_in_register_scope, role: required, suggest: true, verification: unverified, rationale: "A guard no register row covers has not been through risk rating."}
       - {id: PW.7.2.m3, collector: decision_lock_current, role: supporting, suggest: false, verification: unverified, rationale: "A current lock shows analysed decisions are tracked against change."}
+      - {id: PW.7.2.m4, collector: scan_evidence, role: supporting, suggest: false, verification: unverified, rationale: "A recorded static-analysis scan is a second analysis of the code. Whether its findings were triaged is not checked.", params: {kinds: ["sast"], label: "recorded static-analysis scan"}}
   # ---------------------------------------------------------------- PW.8
   - id: PW.8.1
     practice: PW.8
@@ -561,6 +478,7 @@ clauses:
       - {id: PW.8.2.m2, collector: citations_resolve, role: required, suggest: true, verification: unverified, rationale: "A cited test that does not exist or does not touch the code is not testing."}
       - {id: PW.8.2.m3, collector: rows_have_tests, role: required, suggest: true, verification: unverified, rationale: "A gated row with no discovered tests has had no executable testing found for it."}
       - {id: PW.8.2.m4, collector: guards_tested, role: supporting, suggest: true, verification: unverified, rationale: "Guard decisions are where a missing test most often hides a defect."}
+      - {id: PW.8.2.m5, collector: scan_evidence, role: supporting, suggest: false, verification: unverified, rationale: "A recorded API fuzz run is executable-code testing of a kind the register does not cite. Whether its findings were triaged is not checked.", params: {kinds: ["api-fuzz"], label: "recorded API fuzz run"}}
   # ---------------------------------------------------------------- PW.9
   - id: PW.9.1
     practice: PW.9
@@ -587,21 +505,13 @@ clauses:
     paraphrase: "Ship the secure default settings and document each one for the people who administer the software."
     source_sha256: "90502a343a7d3368cba33639cf96c8deb1ff243b7f1d95ab140c7275bd507502"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "Shipping secure default settings can be checked in default configuration files and documentation of each setting."
-    candidate_monitor: "Check shipped default configuration files set the listed security options securely and that docs mention each such setting."
-    rubric:
-      question: "Does the shipped software use the secure defaults, and is each setting documented for administrators?"
-      look_for:
-        - "a test or check that the shipped defaults match the baseline"
-        - "administrator documentation listing each security setting and its effect"
-      gap_signs:
-        - "shipped defaults differ from the documented baseline"
-        - "settings undocumented"
-      reviewer_role: "security architect or technical writer with security review"
-    context:
-      - {id: PW.9.2.c1, collector: files_present, verification: unverified, rationale: "Configuration and administrator docs show where settings are documented.", params: {label: "configuration or administrator docs", any_of: [".env.example", "config/*.example", "docs/*configuration*", "docs/*settings*", "docs/*admin*"]}}
+    disposition: compiled
+    automated_scope: "Shows the shipped default configuration files (default, example, sample and config/ files) set none of a fixed list of security options insecurely (debug, TLS verification, cookies, CSRF, auth switches, wildcard CORS, well-known default credentials), and that each security-named setting appears in a documentation file. Defaults set in code, settings outside the list, and whether the documentation explains them are not checked."
+    human_review: "Whether the defaults are secure for settings the list does not name, whether defaults set in code are secure, and whether the documentation explains each setting and its default to administrators."
+    mappings:
+      - {id: PW.9.2.m1, collector: config_rule, role: required, suggest: true, verification: unverified, rationale: "Secure defaults have to be what ships; this checks the shipped default configuration files for known insecure values.", params: {rule: "defaults.no-insecure-values"}}
+      - {id: PW.9.2.m2, collector: config_rule, role: required, suggest: true, verification: unverified, rationale: "Each security setting needs documentation for administrators; this checks every security-named setting in the default files is mentioned in the docs.", params: {rule: "defaults.settings-documented"}}
+      - {id: PW.9.2.m3, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "Configuration and administrator docs show where settings are documented.", params: {label: "configuration or administrator docs", any_of: [".env.example", "config/*.example", "docs/*configuration*", "docs/*settings*", "docs/*admin*"]}}
   # ---------------------------------------------------------------- RV.1
   - id: RV.1.1
     practice: RV.1
@@ -625,6 +535,7 @@ clauses:
     context:
       - {id: RV.1.1.c1, collector: files_present, verification: unverified, rationale: "A security policy file is where a reporting route is usually published.", params: {label: "security policy", any_of: ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"]}}
       - {id: RV.1.1.c2, collector: files_present, verification: unverified, rationale: "An update bot configuration shows advisories on components are watched automatically.", params: {label: "dependency update automation", any_of: [".github/dependabot.yml", ".github/dependabot.yaml", "renovate.json", ".renovaterc*"]}}
+      - {id: RV.1.1.c3, collector: scan_evidence, verification: unverified, rationale: "A recorded dependency-audit scan shows known vulnerabilities in components were looked up against an advisory database on a date.", params: {kinds: ["dependency-audit"], label: "recorded dependency-audit scan"}}
   - id: RV.1.2
     practice: RV.1
     title: "Review, analyse and test code for undiscovered vulnerabilities"
@@ -638,27 +549,19 @@ clauses:
       - {id: RV.1.2.m1, collector: guards_tested, role: required, suggest: false, verification: unverified, rationale: "A guard no test reaches is code where a vulnerability can go unnoticed. Actions for this gap are under PW.8.2."}
       - {id: RV.1.2.m2, collector: guards_in_register_scope, role: supporting, suggest: false, verification: unverified, rationale: "Guards outside the register are not part of the rated risk picture. Actions are under PW.7.2."}
       - {id: RV.1.2.m3, collector: decision_scan, role: supporting, suggest: false, verification: unverified, rationale: "The decision scan is the analysis whose coverage is being reported."}
+      - {id: RV.1.2.m4, collector: scan_evidence, role: supporting, suggest: false, verification: unverified, rationale: "A recorded static-analysis or API fuzz run is analysis or testing aimed at undiscovered vulnerabilities. Whether findings were triaged is not checked.", params: {kinds: ["sast", "api-fuzz"], match: "any", label: "recorded analysis or fuzz scan"}}
   - id: RV.1.3
     practice: RV.1
     title: "Vulnerability disclosure and remediation policy"
     paraphrase: "Have a policy covering how vulnerabilities are disclosed and fixed, and put in place the roles, responsibilities and processes it needs."
     source_sha256: "e74de91ba7aa1338b63ce76c09dadfb4fbeba7a48ca6a7edfb85cc98bc613a2d"
     id_status: verified
-    disposition: judgment
-    nature: "code-checkable"
-    nature_note: "A published vulnerability disclosure and remediation policy is an artefact whose presence in the repository is the obligation itself."
-    candidate_monitor: "Check a security policy file with a reporting contact and response timeline exists in the repository."
-    rubric:
-      question: "Is there a published vulnerability disclosure and remediation policy with named owners and target timelines?"
-      look_for:
-        - "a policy stating how to report, what happens next and expected response times"
-        - "named roles responsible for triage and fixes"
-      gap_signs:
-        - "a policy exists with no owner"
-        - "response times promised but never measured"
-      reviewer_role: "product security contact or operations auditor"
-    context:
-      - {id: RV.1.3.c1, collector: files_present, verification: unverified, rationale: "A security policy file is where such a policy is usually published.", params: {label: "security policy", any_of: ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"]}}
+    disposition: compiled
+    automated_scope: "Shows a SECURITY file exists at the root, in .github/ or in docs/ and that it states a reporting contact (an address or reporting link) and a response or fix timeline. That the address works, the timeline is kept, and the roles and processes behind the policy exist are not checked."
+    human_review: "Whether the policy covers disclosure and fixing as the organisation intends, whether the named roles and processes exist and are staffed, and whether the commitments are kept."
+    mappings:
+      - {id: RV.1.3.m1, collector: config_rule, role: required, suggest: true, verification: unverified, rationale: "A disclosure policy is a published document; this checks that a SECURITY file exists and states a reporting contact and a response timeline.", params: {rule: "docs.disclosure-policy"}}
+      - {id: RV.1.3.m2, collector: files_present, role: supporting, suggest: false, verification: unverified, rationale: "A security policy file is where such a policy is usually published.", params: {label: "security policy", any_of: ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"]}}
   # ---------------------------------------------------------------- RV.2
   - id: RV.2.1
     practice: RV.2

@@ -19,7 +19,7 @@ from riskrated.config import load_config
 from riskrated.errors import RiskratedError
 from riskrated.provisional import load_register_noticed
 from riskrated.standards.loader import load_pack
-from riskrated.standards.model import COMPILED, JUDGMENT, ROLE_REQUIRED, Pack, StandardError
+from riskrated.standards.model import COMPILED, JUDGMENT, Pack, StandardError
 from riskrated.standards.registry import trusted_pack_dir
 
 from .collectors import ACTION_KINDS, GAP, OK, UNAVAILABLE
@@ -39,7 +39,8 @@ from .planfile import (
     file_sha256,
     read_plan,
 )
-from .recommend import DEFAULT_MAX_TARGETS, recommend
+from .recommend import DEFAULT_MAX_TARGETS, clause_state, recommend
+from .scanview import scan_records_fingerprint
 
 RECORD_NAME = "plan-check.json"
 REDERIVED_NO = (
@@ -161,13 +162,7 @@ def _check_evidence_against_pack(plan: Plan, pack: Pack, problems: list[str]) ->
                     )
             derived.append((spec, entry["status"]))
         if clause.disposition == COMPILED and len(derived) == len(specs):
-            required = [s for sp, s in derived if sp.role == ROLE_REQUIRED]
-            if any(s == UNAVAILABLE for s in required):
-                expected_state = "input-missing"
-            elif any(s == GAP for s in required):
-                expected_state = "gap"
-            else:
-                expected_state = "evidence-found"
+            expected_state = clause_state(derived)
             if pc.evidence_state != expected_state:
                 problems.append(
                     f"{where}: evidence_state {pc.evidence_state!r} does not follow from its "
@@ -210,6 +205,8 @@ def _rederive(
         stale.append("rr map result")
     if plan.inputs.get("scan_sha256") != scan_fingerprint(facts):
         stale.append("decision scan")
+    if plan.inputs.get("scan_records_sha256") != scan_records_fingerprint(facts):
+        stale.append("scan records")
     raw_limit = plan.limits.get("max_targets_per_action", DEFAULT_MAX_TARGETS)
     limit = raw_limit if isinstance(raw_limit, int) and raw_limit >= 1 else DEFAULT_MAX_TARGETS
     fresh = {c.id: c for c in recommend(pack, facts, max_targets=limit).clauses}

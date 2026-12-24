@@ -218,6 +218,8 @@ def latest_run(out_dir: Path) -> Path | None:
 def stale_reasons(doc: dict[str, Any], *, current_model: str | None) -> list[str]:
     """Why an older drafts file should no longer be trusted as current."""
     run = doc.get("run", {})
+    if run.get("origin") == "scan-findings":
+        return []  # no prompts and no model: written from scan records by fixed rules
     reasons = []
     if run.get("prompt_set_sha256") != PROMPT_SET_SHA256:
         reasons.append("the prompts changed since this run (prompt_set_sha256 differs)")
@@ -296,10 +298,12 @@ def _metrics_line(m: dict[str, Any]) -> str:
 def render_show(doc: dict[str, Any], *, reveal: bool, stale: Sequence[str]) -> str:
     run = doc["run"]
     vocab = doc.get("domains")  # absent in a file written before domains existed
+    origin = run.get("origin") == "scan-findings"
     lines = [
-        f"Drafts run {run['id']} (provider {run['provider']}, model "
-        f"{', '.join(run['model_ids']) or 'unknown'}"
-        f"{' as claimed by the host agent' if run.get('model_claimed_by_host') else ''})",
+        f"Drafts run {run['id']} ("
+        + ("written by `rr scans propose` from scan findings; no model)" if origin else
+           f"provider {run['provider']}, model {', '.join(run['model_ids']) or 'unknown'}"
+           f"{' as claimed by the host agent' if run.get('model_claimed_by_host') else ''})"),
         "PROPOSED, not evidence, not ratings. A person reviews each one.",
     ]
     status = run.get("status")
@@ -308,7 +312,8 @@ def render_show(doc: dict[str, Any], *, reveal: bool, stale: Sequence[str]) -> s
             f"RUN STATUS: {status}. This file holds what had been answered so far; resume with "
             f"`rr draft run --resume {run['id']}`."
         )
-    lines += render_coverage(doc.get("coverage"))
+    if not origin:
+        lines += render_coverage(doc.get("coverage"))
     metrics = run.get("metrics")
     if metrics:
         lines.append(_metrics_line(metrics))
@@ -331,9 +336,15 @@ def render_show(doc: dict[str, Any], *, reveal: bool, stale: Sequence[str]) -> s
             "  decide with: rr draft resolve DRAFT_ID --domain CODE [--secondary CODE]",
         ]
     for p in ordered:
+        if p.get("kind", "add_row") != "add_row":
+            lines += ["", f"{p['id']}  [{p['kind']}]  {p['row']}: add `{p['entry']}`  (by hand)",
+                      f"  {p['note']}"]
+            continue
         row = p["draft_row"]
         flag = "  NEEDS A PERSON: domain" if p.get("domain_status") == NEEDS_HUMAN else ""
-        lines += ["", f"{p['id']}  [{p['outcome']}]  confidence {p['confidence']}{flag}"]
+        confidence = (f"confidence {p['confidence']}" if p.get("confidence")
+                      else "from scan findings")
+        lines += ["", f"{p['id']}  [{p['outcome']}]  {confidence}{flag}"]
         if p.get("domain"):
             lines += _domain_lines(p)
         lines += [
@@ -352,15 +363,18 @@ def render_show(doc: dict[str, Any], *, reveal: bool, stale: Sequence[str]) -> s
             lines.append(f"  question: {a}")
         for w in p["warnings"]:
             lines.append(f"  warning: {w}")
+        test = p.get("recommended_test")
+        if test:
+            lines.append(f"  test to write: {test['name']}: {test['asserts']}")
         if p.get("enriches"):
             lines.append(f"  fills in plan proposal {p['enriches']}")
-        if reveal:
+        if reveal and p.get("suggested_rating"):
             s = p["suggested_rating"]
             lines.append(
                 f"  suggested: impact {s['impact_class']}, likelihood {s['likelihood']} "
                 f"({s['rationale']})"
             )
-    if not reveal and doc["proposals"]:
+    if not reveal and doc["proposals"] and not origin:
         lines += ["", "Suggested ratings are hidden so you rate first; use --reveal after rating."]
     if doc["rejected"]:
         lines += ["", f"{len(doc['rejected'])} draft(s) rejected by the checks:"]
@@ -370,6 +384,6 @@ def render_show(doc: dict[str, Any], *, reveal: bool, stale: Sequence[str]) -> s
     for f in doc["failures"]:
         lines.append(f"FAILED {f['request']}: {f['error']}")
     if doc["open_questions"]:
-        lines += ["", "Open questions from the model:"]
+        lines += ["", "Notes:" if origin else "Open questions from the model:"]
         lines += [f"  - {q}" for q in doc["open_questions"]]
     return "\n".join(lines)

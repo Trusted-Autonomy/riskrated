@@ -6,7 +6,7 @@ schema: rr-standard-pack
 schema_version: 1
 schema_status: provisional
 id: nist-ssdf
-version: "0.1.0"
+version: "0.4.0"
 title: "NIST SP 800-218 Secure Software Development Framework (SSDF) Version 1.1"
 short_title: "NIST SSDF 1.1"
 status: unreviewed-draft

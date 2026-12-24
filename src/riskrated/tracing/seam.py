@@ -118,16 +118,39 @@ def trace_env(request: RunRequest) -> dict[str, str]:
     return env
 
 
-def compare_outcomes(plain: RunData, traced: RunData, *, runner_label: str) -> list[str]:
+LOG_HINT = "the plain run's output is in logs/plain.log"
+GIT_HINT = (
+    "if the failing tests read git state (a build script that runs `git rev-parse`, a test that "
+    "runs `git`), they cannot in the sandbox copy, which has no `.git`: set `[tracing] copy_git = "
+    f"true`; {LOG_HINT}"
+)
+SHOWN_FAILED = 10
+
+
+def _failed_names(run: RunData) -> str:
+    """` (failing tests: a, b and N more)` for the tests of `run` that did not pass, else ''."""
+    names = sorted(n for n, r in run.results.items() if not r.passed)
+    if not names:
+        return ""
+    shown = ", ".join(names[:SHOWN_FAILED])
+    more = f" and {len(names) - SHOWN_FAILED} more" if len(names) > SHOWN_FAILED else ""
+    return f"; failing tests: {shown}{more}"
+
+
+def compare_outcomes(
+    plain: RunData, traced: RunData, *, runner_label: str, copy_git: bool = False
+) -> list[str]:
     """The shared identical-pass/fail check (LIB-34): the suite passes uninstrumented, the
     instrumented run ends with the same exit status, and every test has the same outcome in every
-    phase in both runs. `runner_label` names the test runner in messages (``pytest``)."""
+    phase in both runs. `runner_label` names the test runner in messages (``pytest``). When the
+    plain run fails, the message names the failing tests and, unless `copy_git` is already on, says
+    that `[tracing] copy_git = true` is the fix for tests that read git state."""
     findings: list[str] = []
     if max(plain.exit_statuses, default=1) != 0:
         findings.append(
             "the suite does not pass uninstrumented "
-            f"({runner_label} exit status {max(plain.exit_statuses, default='none')}); "
-            "tests that read git state fail in the sandbox copy; see [tracing] copy_git"
+            f"({runner_label} exit status {max(plain.exit_statuses, default='none')})"
+            f"{_failed_names(plain)}; " + (LOG_HINT if copy_git else GIT_HINT)
         )
     if max(traced.exit_statuses, default=1) != max(plain.exit_statuses, default=1):
         findings.append(
@@ -235,9 +258,10 @@ class TracerSupport(Protocol):
         """`settings.to_json()` with machine-specific absolute paths made portable."""
         ...
 
-    def compare_runs(self, plain: RunData, traced: RunData) -> list[str]:
+    def compare_runs(self, plain: RunData, traced: RunData, *, copy_git: bool = False) -> list[str]:
         """(e) Findings when the uninstrumented and instrumented runs differ (empty = identical).
-        Normally `compare_outcomes(plain, traced, runner_label=self.runner_label)`."""
+        Normally `compare_outcomes(plain, traced, runner_label=self.runner_label,
+        copy_git=copy_git)`; `copy_git` is the run's `[tracing] copy_git`."""
         ...
 
     def isolation_findings(self, traced: RunData, settings: TraceSettings) -> list[str]:
@@ -265,8 +289,8 @@ class TracerBase:
     def portable_settings(self, settings: TraceSettings, project_root: Path) -> dict[str, Any]:
         return settings.to_json()
 
-    def compare_runs(self, plain: RunData, traced: RunData) -> list[str]:
-        return compare_outcomes(plain, traced, runner_label=self.runner_label)
+    def compare_runs(self, plain: RunData, traced: RunData, *, copy_git: bool = False) -> list[str]:
+        return compare_outcomes(plain, traced, runner_label=self.runner_label, copy_git=copy_git)
 
     def isolation_findings(self, traced: RunData, settings: TraceSettings) -> list[str]:
         return []

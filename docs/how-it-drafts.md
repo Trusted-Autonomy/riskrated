@@ -263,6 +263,7 @@ It reports recall against a register a person wrote, precision from your labels,
 
 * Does not certify, rate or approve anything.
 * Does not make model output evidence. Evidence is still tests, scans and decisions.
+* `rr scans propose` writes the same proposal file from scan findings, with no model (`origin: scan-findings`); `rr draft show` and `rr draft apply` take it the same way. See [how-it-handles-scans.md](how-it-handles-scans.md#from-findings-to-register-rows).
 * Does not edit the config or any gate input. `rr draft apply` adds provisional rows to the register, and every gate ignores them until a person promotes them.
 * Does not run a model unless you grant it, and does not catch every secret.
 * Does not trace which calls produce outputs or outcomes, or say what they represent. That is a planned follow-up (plan 11).

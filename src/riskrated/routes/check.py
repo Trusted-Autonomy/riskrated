@@ -11,7 +11,10 @@ And for the whole project:
 
 The gate checks that a human wrote a security row (and a score) for each new route file. It does
 not read the route code, so it cannot tell whether the row describes the route's real risk, or
-whether the file defines any route at all.
+whether the file defines any route at all. It works per file: one security row covers every route
+a file defines, today and later, so a file that passes can hold a route nothing tests. The only
+per-route signal here is a report-only note (never a gap, never an exit code) for a passing file
+whose security rows cite no test at all.
 """
 
 from __future__ import annotations
@@ -112,7 +115,35 @@ def evaluate(
         for e in (*baseline.accepted, *baseline.low_score_reasons)
         if not (config.root / e.path).exists()
     ]
+    notes.extend(_untested_notes(subject, route_map, register, gate, set(reasons)))
     return RoutesCheck(scope, route_map, baseline, tuple(subject), tuple(gaps), tuple(notes))
+
+
+def _untested_notes(
+    subject: list[str], route_map: RouteMap, register: Register, gate: int, reasons: set[str]
+) -> list[str]:
+    """A note for mapped route files none of whose security rows cites a test.
+
+    The gate passes such a file, because a row exists; the routes in it are checked by nothing
+    the register records. A note only: it cannot say which routes, or whether any are tested by
+    a test the rows do not cite. A file the gate already fails (every row scores below `gate`
+    and no reason is recorded) is never listed: it is a gap, not a pass."""
+    cited = {row.id: bool(row.covering_tests) for row in register.rows}
+    bare = [
+        path
+        for path in subject
+        if (security := route_map.security_rows(path))
+        and not any(cited.get(c.row_id) for c in security)
+        and (max(c.score for c in security) >= gate or path in reasons)
+    ]
+    if not bare:
+        return []
+    return [
+        f"{len(bare)} route file(s) pass on a security row that cites no test, so the routes in "
+        f"{'them' if len(bare) > 1 else 'it'} are not checked by anything the register records "
+        f"({_ids(bare)}); the gate works per file, not per route. `rr check coverage` and "
+        f"`rr gaps` show rows without tests"
+    ]
 
 
 def _how_security(settings: RoutesSettings) -> str:

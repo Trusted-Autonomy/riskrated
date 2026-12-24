@@ -10,6 +10,7 @@ from collections import Counter
 
 from riskrated.standards.check import check_standard
 from riskrated.standards.loader import load_pack
+from riskrated.standards.monitors import index
 from riskrated.standards.registry import installed_packs, resolve_pack_dir, shipped_pack_ids
 
 # requirements per chapter in ASVS 5.0.0 and per level (70 + 183 + 92)
@@ -42,21 +43,36 @@ def test_every_asvs_requirement_has_exactly_one_clause() -> None:
     assert dict(levels) == LEVELS
 
 
-def test_every_clause_is_a_judgment_with_a_rubric_and_no_compiled_claim() -> None:
+def test_every_clause_is_exactly_one_of_compiled_judgment_or_out_of_scope() -> None:
     p = pack()
-    assert p.counts() == {"compiled": 0, "judgment": 345, "out_of_scope": 0, "undisposed": 0}
-    assert (p.coverage()["encoded"], p.coverage()["could_be_encoded"]) == (0, 258)
+    counts = p.counts()
+    assert counts["undisposed"] == 0
+    assert sum(counts.values()) == len(p.clauses) == 345
+    rules = index()
     for c in p.clauses:
-        assert c.rubric is not None and len(c.rubric.look_for) >= 2 and c.rubric.gap_signs
+        assert c.disposition in ("compiled", "judgment", "out_of_scope")
         assert len(c.paraphrase) <= 400
-        assert not c.mappings
+        if c.disposition == "judgment":
+            assert c.rubric is not None and len(c.rubric.look_for) >= 2 and c.rubric.gap_signs
+            assert c.nature
+            assert not c.mappings
+        elif c.disposition == "compiled":
+            assert c.rubric is None and not c.nature
+            required = [m for m in c.mappings if m.role == "required"]
+            assert required, c.id
+            assert any(m.params.get("rule") in rules for m in required), c.id
+        else:
+            assert c.nature and c.reason
 
 
 def test_the_pack_is_an_unreviewed_draft_and_says_it_certifies_nothing() -> None:
     p = pack()
     assert p.status == "unreviewed-draft"
-    assert len(p.unverified_mappings()) == sum(len(c.context) for c in p.clauses) > 0
+    mapped = sum(len(c.mappings) + len(c.context) for c in p.clauses)
+    assert len(p.unverified_mappings()) == mapped > 0
     assert any("does not certify" in n for n in p.non_claims)
+    assert any("means compliance" in n and "unreviewed" in n for n in p.non_claims)
+    assert not any("Every clause is a judgment clause" in n for n in p.non_claims)
 
 
 def test_context_mappings_never_suggest_and_only_name_known_collectors() -> None:

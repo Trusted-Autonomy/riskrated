@@ -24,7 +24,7 @@ from datetime import date, timedelta
 
 from ..config import Config
 from ..register import Row
-from .baseline import load_baseline
+from .baseline import Baseline, load_baseline
 from .model import SEVERITY_RANK, UNKNOWN, ScanRecord, load_records
 from .settings import SCAN_PREFIX, ScansSettings, valid_scan_name
 from .subject import Subject, changed_files, current_subject, relevant_changes
@@ -54,6 +54,7 @@ class ScanStatus:
     age_days: int | None
     days_to_expiry: int | None
     state: str  # "ok" | "MISSING" | "EXPIRED" | "STALE" | "UNVERSIONED" | "FINDINGS" | ...
+    findings_above: int = 0  # unbaselined findings at or above the scan's threshold
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,12 @@ class ScanCheck:
     @property
     def passed(self) -> bool:
         return not self.failing
+
+    @property
+    def not_expected(self) -> tuple[ScanStatus, ...]:
+        """Recorded scans that no register row cites and `[[scans.scan]]` does not declare: the
+        gate does not look at them."""
+        return tuple(s for s in self.statuses if not s.expected)
 
 
 def citations(rows: Iterable[Row]) -> dict[str, list[str]]:
@@ -162,6 +169,87 @@ def above_threshold(severity: str, threshold: str) -> bool:
     return SEVERITY_RANK[severity] >= SEVERITY_RANK[threshold]
 
 
+@dataclass(frozen=True)
+class RecordAssessment:
+    """What is wrong with one record, whoever asks (`rr check scans`, `rr plan recommend`)."""
+
+    gaps: tuple[Gap, ...]
+    state: str  # "ok" | "EXPIRED" | "STALE" | "UNVERSIONED" | "INCOMPLETE" | "FINDINGS"
+    expires: date
+    age_days: int
+    days_to_expiry: int
+    findings_above: int = 0
+
+
+def assess_record(
+    config: Config,
+    settings: ScansSettings,
+    record: ScanRecord,
+    baseline: Baseline,
+    as_of: date,
+    subject: Subject,
+) -> RecordAssessment:
+    """The gaps of one record as of `as_of`: expiry, stale subject, missing tool or database
+    version, incomplete scan, findings at or above the threshold that no baseline entry covers.
+    The one place these rules live; the kind and declaration checks stay with the caller."""
+    name = record.name
+    gaps: list[Gap] = []
+    state = "ok"
+    expires = effective_expiry(record, settings)
+    age = (as_of - record.ran_on).days
+    to_expiry = (expires - as_of).days
+    if to_expiry < 0:
+        capped = expires < record.expires_on
+        why = (f"ran {record.ran_on}; max_age_days {settings.max_age_for(name)} caps the "
+               f"expiry at {expires}" if capped
+               else f"ran {record.ran_on}; the record's expiry was {expires}")
+        gaps.append(Gap(
+            "scan-expired", name,
+            f"expired {-to_expiry} day(s) ago ({why}); re-run the scan and "
+            f"{_record_hint(name, settings)}",
+        ))
+        state = "EXPIRED"
+    stale = _stale_gap(config, record, settings, subject)
+    if stale is not None:
+        gaps.append(stale)
+        if state == "ok":
+            state = "STALE"
+    missing = _unversioned(record)
+    if missing:
+        gaps.append(Gap(
+            "scan-db-unversioned", name,
+            f"the record has no {' and no '.join(missing)}; re-record with "
+            f"--tool-version / --db-version (a record that cannot say which tool and "
+            f"advisory data it used cannot be reproduced)",
+        ))
+        if state == "ok":
+            state = "UNVERSIONED"
+    if record.errors:
+        gaps.append(Gap(
+            "scan-incomplete", name,
+            f"the tool reported {record.errors} error(s) (inputs it could not scan); fix "
+            f"the scan and re-record",
+        ))
+        if state == "ok":
+            state = "INCOMPLETE"
+    threshold = settings.threshold_for(name)
+    accepted = baseline.active_ids(name, as_of)
+    new = [f for f in record.findings
+           if f.id not in accepted and above_threshold(f.severity, threshold)]
+    if new:
+        listed = "; ".join(f"{f.id} [{f.severity}]" for f in new[:MAX_LISTED])
+        more = f" and {len(new) - MAX_LISTED} more" if len(new) > MAX_LISTED else ""
+        gaps.append(Gap(
+            "scan-findings-above-baseline", name,
+            f"{len(new)} finding(s) at or above {threshold!r} are not in the baseline "
+            f"({settings.baseline}): {listed}{more}; fix them, or accept them with "
+            f"`rr scans baseline --name {name} --reason TEXT --accepted-by NAME`",
+        ))
+        if state == "ok":
+            state = "FINDINGS"
+    return RecordAssessment(tuple(gaps), state, expires, age, to_expiry, len(new))
+
+
 def evaluate(
     config: Config,
     rows: Iterable[Row],
@@ -200,75 +288,32 @@ def evaluate(
             ))
             statuses.append(ScanStatus(name, None, True, by, None, None, None, "MISSING"))
             continue
-        state = "ok"
         decl = settings.decl(name)
+        mismatch: Gap | None = None
         if decl is not None and decl.kind != record.kind:
-            gaps.append(Gap("scan-record-mismatch", name,
-                            f"declared as kind {decl.kind!r} but the record says {record.kind!r}; "
-                            f"re-record it with --kind {decl.kind} or fix [[scans.scan]]"))
-            state = "MISMATCH"
-        expires = effective_expiry(record, settings)
-        age = (as_of - record.ran_on).days
-        to_expiry = (expires - as_of).days
-        if to_expiry < 0:
-            capped = expires < record.expires_on
-            why = (f"ran {record.ran_on}; max_age_days {settings.max_age_for(name)} caps the "
-                   f"expiry at {expires}" if capped
-                   else f"ran {record.ran_on}; the record's expiry was {expires}")
-            gaps.append(Gap(
-                "scan-expired", name,
-                f"expired {-to_expiry} day(s) ago ({why}); re-run the scan and "
-                f"{_record_hint(name, settings)}",
-            ))
-            state = "EXPIRED"
-        stale = _stale_gap(config, record, settings, probe)
-        if stale is not None:
-            gaps.append(stale)
-            if state == "ok":
-                state = "STALE"
-        missing = _unversioned(record)
-        if missing:
-            gaps.append(Gap(
-                "scan-db-unversioned", name,
-                f"the record has no {' and no '.join(missing)}; re-record with "
-                f"--tool-version / --db-version (a record that cannot say which tool and "
-                f"advisory data it used cannot be reproduced)",
-            ))
-            if state == "ok":
-                state = "UNVERSIONED"
-        if record.errors:
-            gaps.append(Gap(
-                "scan-incomplete", name,
-                f"the tool reported {record.errors} error(s) (inputs it could not scan); fix "
-                f"the scan and re-record",
-            ))
-            if state == "ok":
-                state = "INCOMPLETE"
-        threshold = settings.threshold_for(name)
-        accepted = baseline.active_ids(name, as_of)
-        new = [f for f in record.findings
-               if f.id not in accepted and above_threshold(f.severity, threshold)]
-        if new:
-            listed = "; ".join(f"{f.id} [{f.severity}]" for f in new[:MAX_LISTED])
-            more = f" and {len(new) - MAX_LISTED} more" if len(new) > MAX_LISTED else ""
-            gaps.append(Gap(
-                "scan-findings-above-baseline", name,
-                f"{len(new)} finding(s) at or above {threshold!r} are not in the baseline "
-                f"({settings.baseline}): {listed}{more}; fix them, or accept them with "
-                f"`rr scans baseline --name {name} --reason TEXT --accepted-by NAME`",
-            ))
-            if state == "ok":
-                state = "FINDINGS"
-        statuses.append(ScanStatus(name, record, True, by, expires, age, to_expiry, state))
+            mismatch = Gap("scan-record-mismatch", name,
+                           f"declared as kind {decl.kind!r} but the record says {record.kind!r}; "
+                           f"re-record it with --kind {decl.kind} or fix [[scans.scan]]")
+            gaps.append(mismatch)
+        assessed = assess_record(config, settings, record, baseline, as_of, probe)
+        gaps.extend(assessed.gaps)
+        state = "MISMATCH" if mismatch else assessed.state
+        expires, age, to_expiry = assessed.expires, assessed.age_days, assessed.days_to_expiry
+        statuses.append(ScanStatus(name, record, True, by, expires, age, to_expiry, state,
+                                   assessed.findings_above))
 
     listed_names = {s.name for s in statuses}
     for name, record in records.items():
         if name in listed_names:
             continue
         expires = effective_expiry(record, settings)
+        accepted = baseline.active_ids(name, as_of)
+        threshold = settings.threshold_for(name)
+        unbaselined = sum(1 for f in record.findings
+                          if f.id not in accepted and above_threshold(f.severity, threshold))
         statuses.append(ScanStatus(
             name, record, False, (), expires, (as_of - record.ran_on).days,
-            (expires - as_of).days, "uncited",
+            (expires - as_of).days, "uncited", unbaselined,
         ))
     statuses.sort(key=lambda s: s.name)
     return ScanCheck(
@@ -297,11 +342,44 @@ def render_check(result: ScanCheck, settings: ScansSettings) -> str:
         lines.append(f"  - {gap.render()}")
     for item in result.baseline_expired:
         lines.append(f"  - note: accepted baseline entry has expired: {item}")
+    lines.extend(f"  - {text}" for text in unexpected_lines(result))
     lines.append(
         "  (this checks that scans were recorded, are current and have no new findings; it does "
         "not judge the scanner, its configuration, or whether the findings were triaged well)"
     )
     return "\n".join(lines)
+
+
+def unexpected_lines(result: ScanCheck) -> list[str]:
+    """One line saying which recorded scans are not gated, or none when all are expected."""
+    loose = result.not_expected
+    if not loose:
+        return []
+    names = ", ".join(f"{s.name} ({s.findings_above} finding(s) above threshold)" for s in loose)
+    cite = ", ".join(f"scan:{s.name}" for s in loose)
+    return [
+        f"note: {len(loose)} recorded scan(s) not cited or declared (not gated): {names}; "
+        f"cite {cite} in a register row or declare [[scans.scan]]"
+    ]
+
+
+def check_json(result: ScanCheck) -> dict[str, object]:
+    """The result of `rr scans check --json`: gaps, per-scan state, and recorded scans that no
+    row cites and no `[[scans.scan]]` declares (those are not gated)."""
+    return {
+        "as_of": result.as_of.isoformat(),
+        "passed": result.passed,
+        "gaps": [{"code": g.code, "scan": g.scan, "level": g.level, "message": g.message}
+                 for g in result.gaps],
+        "scans": [{"name": s.name, "expected": s.expected, "state": s.state,
+                   "cited_by": list(s.cited_by), "findings_above_threshold": s.findings_above}
+                  for s in result.statuses],
+        "recorded_not_expected": [
+            {"name": s.name, "findings_above_threshold": s.findings_above}
+            for s in result.not_expected
+        ],
+        "baseline_expired": list(result.baseline_expired),
+    }
 
 
 def render_table(result: ScanCheck) -> str:

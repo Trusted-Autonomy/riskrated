@@ -20,14 +20,30 @@ settings are hashed into the run record, so changing one after a run makes the r
     dispositions = ""                        # optional gap-disposition file (provisional v1)
     allowed_sitecustomize = []               # sitecustomize paths accepted by the isolation check
     evidence_dir = ".riskrated/evidence"
+    force_terminated = []                    # tests/processes that are killed on purpose, see below
 
     [tracing.options.rust]                   # free-form table read only by that language's tracer
     cargo = "cargo"
 
 `python`, `pythonpath` and `allowed_sitecustomize` belong to the Python tracer; `test_args` is
-passed to whichever tracer runs. `language`, `options` and `copy_git` are written to the run record
-only when they differ from the defaults, so a Python run's record is the same bytes it always was
-(a record without them is a Python record).
+passed to whichever tracer runs. `language`, `options`, `copy_git` and `force_terminated` are
+written to the run record only when they differ from the defaults, so a Python run's record is the
+same bytes it always was (a record without them is a Python record).
+
+`force_terminated` lists processes that a test starts and kills on purpose. A killed process cannot
+write the closing line of its trace file, and by default that fails the gate ("no end line"). A
+listed process turns that one finding into a note. Each entry has a `reason` and exactly one of
+`test` or `process` (both are `fnmatch` patterns):
+
+    force_terminated = [
+      { process = "poller_daemon", reason = "the restart test kills the daemon it started" },
+      { test = "tests::kill_*",    reason = "these tests SIGKILL a child" },
+    ]
+
+`process` is matched against the worker name in the trace file name
+(`process-<role>-<worker>-<pid>.jsonl`); `test` is matched against the test ids the file's own
+lines name, and every one of them must match. Only the missing end line and a half-written last
+line are covered; see docs/how-it-traces.md.
 """
 
 from __future__ import annotations
@@ -61,7 +77,57 @@ _KEYS = {
     "dispositions",
     "allowed_sitecustomize",
     "evidence_dir",
+    "force_terminated",
 }
+_FORCE_KEYS = {"test", "process", "reason"}
+
+
+@dataclass(frozen=True, slots=True)
+class ForceTerminated:
+    """One `[tracing] force_terminated` entry: a pattern and the reason it is allowed.
+
+    Exactly one of `test` and `process` is set (the config loader refuses anything else)."""
+
+    reason: str
+    test: str = ""
+    process: str = ""
+
+    def describe(self) -> str:
+        return f"test `{self.test}`" if self.test else f"process `{self.process}`"
+
+    def to_json(self) -> dict[str, str]:
+        key, pattern = ("test", self.test) if self.test else ("process", self.process)
+        return {key: pattern, "reason": self.reason}
+
+    @staticmethod
+    def from_table(entry: object, where: str) -> ForceTerminated:
+        """Validate one TOML table; raises `ConfigError` naming `where`."""
+        if not isinstance(entry, Mapping):
+            raise ConfigError(
+                f"{where} must be a table such as "
+                '{ process = "worker_name", reason = "why this process is killed" }'
+            )
+        unknown = sorted(set(entry) - _FORCE_KEYS)
+        if unknown:
+            raise ConfigError(
+                f"unknown key(s) in {where}: {', '.join(unknown)} "
+                f"(allowed: {', '.join(sorted(_FORCE_KEYS))})"
+            )
+        given = [k for k in ("test", "process") if k in entry]
+        if len(given) != 1:
+            raise ConfigError(
+                f"{where} needs exactly one of `test` (a test id pattern) and `process` "
+                "(a trace-file worker name pattern)"
+            )
+        for key in (given[0], "reason"):
+            value = entry.get(key)
+            if not isinstance(value, str) or not value.strip():
+                raise ConfigError(f"{where}.{key} must be a non-empty string")
+        return ForceTerminated(
+            reason=entry["reason"].strip(),
+            test=entry["test"] if "test" in entry else "",
+            process=entry["process"] if "process" in entry else "",
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +148,7 @@ class TraceSettings:
     dispositions: str = ""
     allowed_sitecustomize: tuple[str, ...] = ()
     evidence_dir: str = DEFAULT_EVIDENCE_DIR
+    force_terminated: tuple[ForceTerminated, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -101,6 +168,8 @@ class TraceSettings:
         }
         if self.copy_git:
             out["copy_git"] = True
+        if self.force_terminated:
+            out["force_terminated"] = [f.to_json() for f in self.force_terminated]
         if self.language != DEFAULT_LANGUAGE:
             out["language"] = self.language
         if self.options:
@@ -112,8 +181,12 @@ class TraceSettings:
         fixed: dict[str, Any] = {
             key: tuple(value) if isinstance(value, list) else value
             for key, value in data.items()
-            if key in _KEYS
+            if key in _KEYS and key != "force_terminated"
         }
+        fixed["force_terminated"] = tuple(
+            ForceTerminated.from_table(e, "force_terminated")
+            for e in data.get("force_terminated", ())
+        )
         return replace(TraceSettings(), **fixed)
 
     def with_overrides(self, **overrides: Any) -> TraceSettings:
@@ -178,6 +251,13 @@ def load_settings(config_path: Path | None) -> TraceSettings:
     copy_git = table.get("copy_git", False)
     if not isinstance(copy_git, bool):
         raise ConfigError("[tracing].copy_git must be true or false")
+    forced_raw = table.get("force_terminated", [])
+    if not isinstance(forced_raw, list):
+        raise ConfigError("[tracing].force_terminated must be a list of tables")
+    forced = tuple(
+        ForceTerminated.from_table(e, f"[tracing].force_terminated[{i}]")
+        for i, e in enumerate(forced_raw, start=1)
+    )
     options_raw = table.get("options", {})
     if not isinstance(options_raw, dict) or not all(
         isinstance(k, str) and isinstance(v, dict) for k, v in options_raw.items()
@@ -200,6 +280,7 @@ def load_settings(config_path: Path | None) -> TraceSettings:
         dispositions=text("dispositions", ""),
         allowed_sitecustomize=_strs(table, "allowed_sitecustomize"),
         evidence_dir=text("evidence_dir", DEFAULT_EVIDENCE_DIR),
+        force_terminated=forced,
     )
     settings.validate()
     return settings

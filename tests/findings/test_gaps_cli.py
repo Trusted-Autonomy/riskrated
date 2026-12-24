@@ -214,3 +214,35 @@ def test_gaps_wired_into_the_main_cli(
     project = make_findings()
     assert rr_main(["gaps", "--config", str(project.config)]) == 0
     assert "Gap list" in capsys.readouterr().out
+
+
+BOTH = [F01, "functional:demo/flows.md::claim"]  # one entry in each of the two layers
+
+
+def test_rows_failing_the_coverage_gate_are_pointed_to_when_there_is_no_run_record(
+    make_findings: MakeFindings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = [
+        sec_row("SEC-01", BOTH, {"id": "F-01"}),
+        *[
+            sec_row(f"SEC-0{n}", BOTH, {"id": f"F-0{n}", "state": "accepted-risk"})
+            for n in (2, 3, 4)
+        ],
+        sec_row("SEC-05", []),  # scored at the gate, cites no test in any layer
+    ]
+    project = make_findings(rows=rows)
+    assert gaps_main(project.argv("--strict")) == 0
+    seen = capsys.readouterr()
+    assert "No gaps." in seen.out  # the listing is unchanged: no run record, no uncovered rows
+    assert "1 register row(s) fail `rr check coverage` and are not listed here" in seen.err
+    assert rr_main(["check", "coverage", *project.argv()]) == 1  # and the gate itself does fail
+    gate = capsys.readouterr()
+    assert "SEC-05" in gate.out + gate.err
+
+
+def test_no_pointer_when_every_gated_row_has_its_tests(
+    make_findings: MakeFindings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = [sec_row("SEC-01", BOTH, {"id": "F-01"})]
+    assert gaps_main(make_findings(rows=rows).argv()) == 0
+    assert "rr check coverage" not in capsys.readouterr().err

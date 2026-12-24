@@ -307,3 +307,49 @@ def test_a_renamed_route_file_is_treated_as_added(repo: Repo) -> None:
     commit_all(repo.root, "rename")
     # the row still cites the old name: the new name is unmapped and the old one is dead
     assert repo.rr("check", "--base-ref", "base") == EXIT_GATE_FAILURE
+
+
+def test_a_second_handler_in_a_mapped_file_passes_the_gate_unseen(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The gate works per file: one row covers every handler the file will ever hold.
+    repo.route("reports.py", "def list_reports(): ...\n\ndef delete_all_reports(): ...\n")
+    assert repo.rr("check") == EXIT_OK
+    out = capsys.readouterr().out
+    assert "PASS" in out and "delete_all_reports" not in out
+    assert "note:" not in out  # the row cites a test, so there is nothing to add
+
+
+def test_a_passing_file_whose_security_row_cites_no_test_gets_a_note_and_no_gap(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo.register([sec("SEC-01", "reports.py", covering_tests=[])])
+    assert repo.rr("check") == EXIT_OK
+    out = capsys.readouterr().out
+    assert "PASS" in out
+    assert "note: 1 route file(s) pass on a security row that cites no test" in out
+    assert f"({R}reports.py)" in out
+    repo.register([sec("SEC-01", "reports.py", covering_tests=[]), sec("SEC-02", "reports.py")])
+    assert repo.rr("check") == EXIT_OK  # a second row with a test: the file has a test cited
+    assert "cites no test" not in capsys.readouterr().out
+
+
+def test_the_untested_note_never_lists_a_file_the_gate_already_fails(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo.route("payments.py")
+    repo.register([
+        sec("SEC-01", "reports.py", score=6, covering_tests=[]),
+        sec("SEC-02", "payments.py", score=20, covering_tests=[]),
+    ])
+    assert repo.rr("check") == EXIT_GATE_FAILURE
+    out = capsys.readouterr().out
+    assert f"route-row-below-gate: {R}reports.py" in out
+    assert "note: 1 route file(s) pass on a security row that cites no test" in out
+    assert f"({R}payments.py)" in out and f"({R}reports.py)" not in out
+    # once a reason is recorded the file passes the gate, and the note lists it as passing
+    assert repo.rr("accept", f"{R}reports.py", "--low-score", "--reason", "static only",
+                   "--by", "A. Auditor") == EXIT_OK
+    assert repo.rr("check") == EXIT_OK
+    out = capsys.readouterr().out
+    assert "note: 2 route file(s) pass on a security row that cites no test" in out

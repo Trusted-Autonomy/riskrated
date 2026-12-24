@@ -6,7 +6,8 @@ Committing a scan record moves HEAD past the commit it was taken at, so "the rec
 not HEAD" cannot by itself mean "stale": a record kept in the repository is always at least one
 commit behind. The check therefore asks which files changed between the recorded commit and the
 working tree, leaves out riskrated's own evidence files (the scan records, the baseline, the
-report files the project declared), and calls the record stale only when scanned code changed.
+report files the project declared, the register, the config and the rest of what riskrated reads
+as its own evidence), and calls the record stale only when scanned code changed.
 """
 
 from __future__ import annotations
@@ -15,8 +16,10 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..assurance.settings import DEFAULT_LOCK_PATH
 from ..ci import git_info, tree_fingerprint
 from ..config import Config
+from ..decisions.dispositions import DISPOSITIONS_FILENAME
 from ..pathglob import matches_any, normalize
 
 
@@ -27,12 +30,26 @@ class Subject:
     dirty: bool
 
 
+def _own_files(config: Config) -> list[str]:
+    """Project-relative files and folders riskrated itself reads or writes as evidence: the
+    config, the register, riskrated's working folder, the decisions lock and the dispositions.
+    Editing one (to cite the scan, say) is not a change to the scanned code."""
+    own = [".riskrated", DEFAULT_LOCK_PATH, DISPOSITIONS_FILENAME, config.assurance.lock_path,
+           config.register_path]
+    try:
+        own.append(config.config_path.resolve().relative_to(config.root.resolve()).as_posix())
+    except ValueError:
+        pass
+    return [normalize(p).rstrip("/") for p in dict.fromkeys(own) if p]
+
+
 def evidence_paths(config: Config) -> list[Path]:
     """Files riskrated or the scan tools write: left out of the tree fingerprint and diffs."""
     scans = config.scans
     if scans is None:
         return []
     paths = [config.resolve(scans.dir), config.resolve(scans.baseline)]
+    paths.extend(config.root / own for own in _own_files(config))
     for decl in scans.scans:
         if decl.report:
             paths.extend(p for p in config.root.glob(decl.report) if p.is_file())
@@ -44,7 +61,7 @@ def evidence_prefixes(config: Config) -> tuple[list[str], tuple[str, ...]]:
     scans = config.scans
     if scans is None:
         return [], ()
-    paths = [normalize(scans.dir).rstrip("/"), normalize(scans.baseline)]
+    paths = [normalize(scans.dir).rstrip("/"), normalize(scans.baseline), *_own_files(config)]
     globs = tuple(normalize(d.report) for d in scans.scans if d.report)
     return paths, globs
 

@@ -36,9 +36,9 @@ def _has(directory: Path, text: str) -> None:
 
 def test_a_judgment_clause_without_nature_fails(pack_copy: PackCopy) -> None:
     def edit(cons: Data) -> None:
-        del clause_of(cons, "PO.1.1")["nature"]
+        del clause_of(cons, "PW.1.1")["nature"]
 
-    _has(pack_copy(edit_cons=edit), "clause PO.1.1: has NO nature")
+    _has(pack_copy(edit_cons=edit), "clause PW.1.1: has NO nature")
 
 
 def test_an_out_of_scope_clause_without_nature_or_note_fails(pack_copy: PackCopy) -> None:
@@ -64,7 +64,7 @@ def test_nature_on_a_compiled_clause_fails(pack_copy: PackCopy) -> None:
 
 def test_an_unknown_nature_fails(pack_copy: PackCopy) -> None:
     def edit(cons: Data) -> None:
-        clause_of(cons, "PO.1.1")["nature"] = "vibes"
+        clause_of(cons, "PW.1.1")["nature"] = "vibes"
 
     _has(pack_copy(edit_cons=edit), "nature 'vibes' is not one of")
 
@@ -72,7 +72,7 @@ def test_an_unknown_nature_fails(pack_copy: PackCopy) -> None:
 @pytest.mark.parametrize(("words", "ok"), [(9, False), (10, True), (30, True), (31, False)])
 def test_the_note_must_be_ten_to_thirty_words(pack_copy: PackCopy, words: int, ok: bool) -> None:
     def edit(cons: Data) -> None:
-        clause_of(cons, "PO.1.1")["nature_note"] = " ".join(["word"] * words)
+        clause_of(cons, "PW.1.1")["nature_note"] = " ".join(["word"] * words)
 
     problems = [p for p in _problems(pack_copy(edit_cons=edit)) if "nature_note" in p]
     assert (not problems) is ok, problems
@@ -87,15 +87,15 @@ def test_candidate_monitor_is_only_for_code_checkable(pack_copy: PackCopy) -> No
     _has(pack_copy(edit_cons=edit), "clause PO.1.3: candidate_monitor is only for a code-checkable")
 
     def blank(cons: Data) -> None:
-        clause = clause_of(cons, "PO.1.1")
+        clause = clause_of(cons, "PW.1.1")
         clause.update(nature="code-checkable", candidate_monitor="  ")
 
-    _has(pack_copy(edit_cons=blank), "clause PO.1.1: 'candidate_monitor' is required")
+    _has(pack_copy(edit_cons=blank), "clause PW.1.1: 'candidate_monitor' is required")
 
 
 def test_a_valid_nature_with_or_without_a_candidate_monitor_passes(pack_copy: PackCopy) -> None:
     def edit(cons: Data) -> None:
-        a = clause_of(cons, "PO.1.1")
+        a = clause_of(cons, "PW.1.1")
         a.update(nature="code-checkable", candidate_monitor="Check a policy file is present.")
         b = clause_of(cons, "PO.1.3")
         b["nature"] = "not-a-requirement"
@@ -106,7 +106,7 @@ def test_a_valid_nature_with_or_without_a_candidate_monitor_passes(pack_copy: Pa
 
 def test_counts_line_and_json_keys(pack_copy: PackCopy, capsys: pytest.CaptureFixture[str]) -> None:
     kinds = {
-        "PO.1.1": "code-checkable",
+        "PW.1.1": "code-checkable",
         "PO.1.3": "process",
         "PO.2.1": "people",
         "PO.2.2": "people",
@@ -125,10 +125,10 @@ def test_counts_line_and_json_keys(pack_copy: PackCopy, capsys: pytest.CaptureFi
     directory = pack_copy(edit_cons=edit)
     pack, problems = parse_pack_dir(directory)
     assert problems == []
-    # 35 non-compiled clauses: 1 code-checkable, 2 people, 1 system, 1 not-a-requirement, 30 process
+    # 22 non-compiled clauses: 1 code-checkable, 2 people, 1 system, 1 not-a-requirement, 17 process
     assert pack.coverage_line() == (
-        "7 of 8 code-verifiable clauses have an encoded monitor (1 more could be encoded); "
-        "not code-verifiable: 2 people, 30 process, 1 system behaviour, 1 not a requirement "
+        "20 of 21 code-verifiable clauses have an encoded monitor (1 more could be encoded); "
+        "not code-verifiable: 2 people, 17 process, 1 system behaviour, 1 not a requirement "
         "(total 42)"
     )
     assert check_main([str(directory), "--json"]) == 0
@@ -136,18 +136,18 @@ def test_counts_line_and_json_keys(pack_copy: PackCopy, capsys: pytest.CaptureFi
     assert got["passed"] is True and got["problems"] == []
     assert got["coverage"] == {
         "total": 42,
-        "code_verifiable": 8,
-        "encoded": 7,
+        "code_verifiable": 21,
+        "encoded": 20,
         "could_be_encoded": 1,
         "not_code_verifiable": {
             "people": 2,
-            "process": 30,
+            "process": 17,
             "system_behaviour": 1,
             "not_a_requirement": 1,
         },
         "unclassified": 0,
     }
-    assert got["dispositions"]["compiled"] == 7
+    assert got["dispositions"]["compiled"] == 20
     assert check_main([str(directory)]) == 0
     assert pack.coverage_line() in capsys.readouterr().out
 
@@ -171,7 +171,7 @@ def test_unclassified_clauses_are_counted_not_hidden() -> None:
     directory = resolve_pack_dir("nist-ssdf")
     pack_raw = load_strict_yaml(directory / "pack.yaml")
     cons_raw = load_strict_yaml(directory / CONSTITUTION_FILE)
-    del clause_of(cons_raw, "PO.1.1")["nature"]
+    del clause_of(cons_raw, "PW.1.1")["nature"]
     pack, problems = parse_pack(directory, pack_raw, cons_raw)
     assert problems and pack.coverage()["unclassified"] == 1
     assert "1 without a valid nature" in pack.coverage_line()
@@ -234,7 +234,7 @@ def test_the_soc2_generator_keeps_the_natures_and_builds_a_valid_pack(tmp_path: 
     assert built.coverage() == shipped.coverage()
 
 
-def test_the_asvs_generator_keeps_the_natures_and_builds_a_valid_pack(tmp_path: Path) -> None:
+def test_the_asvs_generator_keeps_compiled_clauses_and_builds_a_valid_pack(tmp_path: Path) -> None:
     script = REPO / "packages" / "riskrated-owasp" / "tools" / "build_asvs_pack.py"
     if not script.exists():
         pytest.skip("generator not in this checkout")
@@ -243,6 +243,13 @@ def test_the_asvs_generator_keeps_the_natures_and_builds_a_valid_pack(tmp_path: 
     pack_dir = tmp_path / "owasp-asvs"
     shutil.copytree(shipped.path, pack_dir)
     gen.PACK_DIR = pack_dir
+    texts = {
+        c.id: f"zqx{i} qqq{i} www{i} eee{i} rrr{i} ttt{i} yyy{i}"
+        for i, c in enumerate(shipped.clauses)
+    }
+    # the stand-in source texts are not the ASVS, so give each its shipped fingerprint
+    by_text = {texts[c.id]: c.source_sha256 for c in shipped.clauses}
+    gen.fingerprint = by_text.__getitem__
     reqs = [
         {
             "id": c.id,
@@ -250,19 +257,68 @@ def test_the_asvs_generator_keeps_the_natures_and_builds_a_valid_pack(tmp_path: 
             "chapter_name": c.practice,
             "section": "s",
             "level": int(c.title.rsplit("(L", 1)[1][0]),
-            "text": f"zqx{i} qqq{i} www{i} eee{i} rrr{i} ttt{i} yyy{i}",
+            "text": texts[c.id],
         }
-        for i, c in enumerate(shipped.clauses)
+        for c in shipped.clauses
     ]
     source = tmp_path / "asvs.json"
     source.write_text("{}", encoding="utf-8")
     pack_raw, cons_raw = gen.build({}, reqs, source)
     built, problems = parse_pack(pack_dir, pack_raw, cons_raw)
     assert problems == []
+    assert built.counts() == shipped.counts()
+    shipped_raw = {c["id"]: c for c in load_strict_yaml(pack_dir / CONSTITUTION_FILE)["clauses"]}
     for a, b in zip(built.clauses, shipped.clauses, strict=True):
-        assert (a.id, a.nature, a.nature_note, a.candidate_monitor) == (
-            b.id,
-            b.nature,
-            b.nature_note,
-            b.candidate_monitor,
-        )
+        assert a.id == b.id
+        if b.disposition == "compiled":
+            # a compiled clause is kept whole: mappings, scope, human review, supporting mappings
+            assert next(c for c in cons_raw["clauses"] if c["id"] == b.id) == shipped_raw[b.id]
+        else:
+            assert a.disposition == "judgment"
+            assert (a.nature, a.nature_note, a.candidate_monitor) == (
+                b.nature,
+                b.nature_note,
+                b.candidate_monitor,
+            )
+    # the written file keeps every kept clause's text, and the shared anchors stay valid
+    old_text = (pack_dir / CONSTITUTION_FILE).read_text(encoding="utf-8")
+    out = tmp_path / "out.yaml"
+    gen.dump_constitution(out, "", cons_raw, old_text)
+    new_text = out.read_text(encoding="utf-8")
+    assert load_strict_yaml(out) == load_strict_yaml(pack_dir / CONSTITUTION_FILE)
+    old_blocks, new_blocks = gen.clause_blocks(old_text), gen.clause_blocks(new_text)
+    for c in shipped.clauses:
+        if c.disposition == "compiled":
+            assert new_blocks[c.id] == old_blocks[c.id]
+
+
+def test_the_asvs_generator_follows_renamed_anchors_in_kept_clauses(tmp_path: Path) -> None:
+    script = REPO / "packages" / "riskrated-owasp" / "tools" / "build_asvs_pack.py"
+    if not script.exists():
+        pytest.skip("generator not in this checkout")
+    gen = _load_script(script)
+    hint = gen.HINTS["validation_tests"]
+    kept = {
+        "id": "V1.1.1",
+        "disposition": "compiled",
+        "context": [{"id": "V1.1.1.c1", "params": hint["params"]}],
+    }
+    other = {
+        "id": "V1.1.2",
+        "disposition": "judgment",
+        "context": [{"id": "V1.1.2.c1", "params": hint["params"]}],
+    }
+    data = {"clauses": [kept, other]}
+    # an old file that spelled the anchor differently and wrapped the kept clause its own way
+    old_text = (
+        "- id: V1.1.1\n  disposition: compiled\n  context:\n  - id: V1.1.1.c1\n    params: &id007\n"
+        f"      label: {hint['params']['label']}\n      any_of:\n"
+        + "".join(f"      - '{g}'\n" for g in hint["params"]["any_of"])
+        + "- id: V1.1.2\n  disposition: judgment\n"
+    )
+    out = tmp_path / "c.yaml"
+    gen.dump_constitution(out, "", data, old_text)
+    text = out.read_text(encoding="utf-8")
+    blocks = gen.clause_blocks(text)
+    assert "&id001" in blocks["V1.1.1"] and "id007" not in text
+    assert "*id001" in blocks["V1.1.2"]

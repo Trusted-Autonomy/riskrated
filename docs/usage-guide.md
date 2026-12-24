@@ -6,7 +6,7 @@ License: Apache-2.0.
 
 It does not run your end-to-end scenarios, judge whether a test is good, or tell you the register is complete. Green means the register and the tests agree with each other.
 
-riskrated reports evidence against checks you state. It is not a compliance or certification tool. Status: pre-release (0.1.0a5). Reviewed by AI only; no human practitioner has reviewed it. The register schema is provisional v1.
+riskrated reports evidence against checks you state. It is not a compliance or certification tool. Status: pre-release (0.1.0a6). Reviewed by AI only; no human practitioner has reviewed it. The register schema is provisional v1.
 
 Which language and which checks (static or traced) fit your project: see the [start-here chapter](start-here.md). Terms such as decision, register, layer, lock, run record and ratchet: [glossary](glossary.md).
 
@@ -319,7 +319,7 @@ You need Python 3.11 or newer, `uv` or `pip`, and a git checkout of the target (
 
 ### 5.1 Pin the version
 
-For CI and reproducible runs, pin the exact version: `pip install "riskrated==0.1.0a5"`; hash pinning with `pip install --require-hashes` is possible. A bump is a reviewed change: edit the version in a pull request and merge it like any dependency change.
+For CI and reproducible runs, pin the exact version: `pip install "riskrated==0.1.0a6"`; hash pinning with `pip install --require-hashes` is possible. A bump is a reviewed change: edit the version in a pull request and merge it like any dependency change.
 
 Alternative (a mirror, or a pinned git commit): depend on the full 40-hex commit SHA, never a branch or tag (a branch moves; a tag can be moved).
 
@@ -353,7 +353,7 @@ The install step (section 6) passes the token to git through `GIT_CONFIG_COUNT` 
 
 ```
 $ rr --version
-riskrated 0.1.0a5
+riskrated 0.1.0a6
 ```
 
 ### 5.5 Hand someone an alpha today (offline bundle)
@@ -429,7 +429,7 @@ A working full example to copy is `docs/examples/quickstart` (section 1). Terms:
 rr ci template github --out .github/workflows/riskrated.yml
 ```
 
-1. Make riskrated installable in CI: set the repository variable `RISKRATED_INSTALL` to your install command (section 5, for example `pip install "riskrated==0.1.0a5"`; an organisation may instead use a mirror or a pinned git URL). The template runs that variable as a shell command, and a repository variable is not secret. It cannot install from a repository that needs a token. In that case edit the template's install step to use the token pattern of section 6.2 (secret, `GIT_CONFIG_COUNT` rewrite). The template also installs nothing of your project: add your own dependency install (for example `pip install -e ".[dev]"`) to the same step. It pins Python 3.13: change `python-version` to yours.
+1. Make riskrated installable in CI: set the repository variable `RISKRATED_INSTALL` to your install command (section 5, for example `pip install "riskrated==0.1.0a6"`; an organisation may instead use a mirror or a pinned git URL). The template runs that variable as a shell command, and a repository variable is not secret. It cannot install from a repository that needs a token. In that case edit the template's install step to use the token pattern of section 6.2 (secret, `GIT_CONFIG_COUNT` rewrite). The template also installs nothing of your project: add your own dependency install (for example `pip install -e ".[dev]"`) to the same step. It pins Python 3.13: change `python-version` to yours.
 2. Keep `.riskrated/` in `.gitignore`. The run record is bound to the files on disk. `rr` does not write the `.gitignore` for you.
 3. Commit a baseline: `rr baseline update`, then commit `riskrated.baseline.json`. It is a setup step, not an extra. Without it a pull request that deletes a gated row gets PASS (observed). With it the same pull request fails with `[loosening] rows: row removed` (observed).
 4. Services your tests need (a database, say) must start in the pipeline before `rr ci`. It runs your suites through `rr run` but does not provision anything. For GitHub, add a `services:` block to the job (snippet below).
