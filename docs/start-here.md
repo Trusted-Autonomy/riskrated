@@ -23,7 +23,7 @@ There are two ways to analyse decisions. **Static**: it reads the code only and 
 your language in the table, then pick a path below.
 
 riskrated reports evidence against checks you state. It is not a compliance or certification tool.
-Status: pre-release (0.1.0a5). Reviewed by AI only; no human practitioner has reviewed it. Neither mode
+Status: pre-release (0.1.0a6). Reviewed by AI only; no human practitioner has reviewed it. Neither mode
 proves your tests assert anything useful, and a model's output is never evidence.
 
 License: Apache-2.0.
@@ -121,13 +121,13 @@ What it does and does not follow:
 
 ## Install
 
-Python 3.11+. `pip install riskrated` installs from PyPI. The current release is an alpha pre-release (0.1.0a5);
+Python 3.11+. `pip install riskrated` installs from PyPI. The current release is an alpha pre-release (0.1.0a6);
 pip installs a pre-release when no stable release exists, so this works today. Once a stable release exists,
 use `--pre` or pin the version. To work on riskrated itself, install from a checkout (contributors only).
 
 ```
 pip install "riskrated[rust]"   # extras: rust, typescript, c, cpp, go, java, kotlin (Python needs none); also typedask, decider (see above) and owasp (OWASP packs; pulls the separate CC BY-SA package riskrated-owasp)
-pip install "riskrated==0.1.0a5"   # CI and reproducible runs: pin the version (hash pinning: pip install --require-hashes)
+pip install "riskrated==0.1.0a6"   # CI and reproducible runs: pin the version (hash pinning: pip install --require-hashes)
 pip install '.[rust]'      # contributors, from a checkout of riskrated itself; or: uv sync --extra rust
 ```
 
@@ -563,8 +563,10 @@ packages into separate jobs to run only the ones whose paths changed.
 | `rr trace: error: no tracer for go: ... this is not a pass` | that language has no tracer | trace one of `c, cpp, go, java, kotlin, python, rust, typescript`, or stay static (Erlang and C# have no tracer) |
 | `rr scan: unknown language 'erlang' (known: c, cpp, go, java, kotlin, python, rust, typescript)` | Erlang (and C#, for now) has no analyzer; it is not a typo | do not pass `erlang` to `--languages`; see [Polyglot and monorepo](#polyglot-and-monorepo) |
 | `0 compound decisions in 0 files`, then `N source files not analysed: ...` | the language is not enabled or has no analyzer; the line names it | `rr draft languages .`, then `--languages` |
-| trace output `the suite does not pass uninstrumented`, `was never loaded from the sandbox copy` | the plain test run failed, often pytest missing from the interpreter `rr` uses | read `.riskrated/evidence/<run>/logs/plain.log`; pass `--python PATH_TO_VENV_PYTHON` |
+| trace output `the suite does not pass uninstrumented`, `was never loaded from the sandbox copy` | the plain test run failed: often pytest missing from the interpreter `rr` uses, or tests that read git state (the sandbox copy has no `.git`; the finding names the failing tests) | read `.riskrated/evidence/<run>/logs/plain.log`; pass `--python PATH_TO_VENV_PYTHON`; or set `[tracing] copy_git = true` |
 | `rr scan --check` reports `new-decision` or `parse-failure` under `.riskrated/` or `target/` | scan does not skip those directories | pass `--include 'src/**/*.ext'` (C and C++: also `rr trace run --evidence-dir ../rr-evidence`, see Polyglot) |
+| trace finding `trace file process-...jsonl has no end line` | a test starts an instrumented process and kills it, so the process could not close its file | let the process exit normally, or list it: `[tracing] force_terminated = [{ process = "NAME", reason = "..." }]` (see [how-it-traces.md](how-it-traces.md), "A test that kills a process it started") |
+| trace finding `stale-force-terminated` | a `force_terminated` entry matched no cut-short trace file in the run | remove the entry, or fix its pattern |
 | `[tracing.options.c]: build is required` | C and C++ need your build command | add `build` and `test` as above |
 | TypeScript run fails in the plain run | Node older than 23.6 cannot run `.ts` | install Node 23.6+ or set `[tracing.options.typescript] node = "/path/node"`. Error text not captured [UNVERIFIED]; see `.riskrated/evidence/<run>/logs` |
 | `cargo` cannot fetch a dependency | the run is `cargo test --offline` | `cargo fetch` or vendor first |
@@ -588,7 +590,9 @@ packages into separate jobs to run only the ones whose paths changed.
 | [how-it-maps-routes.md](how-it-maps-routes.md) | Every route file has a security risk row. |
 | [how-it-checks-authz.md](how-it-checks-authz.md) | Authorization decisions and their vectors. |
 | [how-it-mutates-security-decisions.md](how-it-mutates-security-decisions.md) | Mutation checks on security decisions. |
-| [how-it-handles-scans.md](how-it-handles-scans.md) | bandit, pip-audit and other scans as evidence. |
+| [how-it-handles-scans.md](how-it-handles-scans.md) | SARIF, bandit, pip-audit and other scans as evidence; `rr scans propose`. |
+| [how-to-baseline-three-ways.md](how-to-baseline-three-ways.md) | Find gaps with tests, scanners and standards; which to require. |
+| [ci/scanners.md](ci/scanners.md) | CI steps for Semgrep, osv-scanner, Bandit, pip-audit, gitleaks, gosec, Trivy. |
 | [how-it-handles-findings.md](how-it-handles-findings.md) | External-review findings and fixes. |
 | [how-it-generates-patterns.md](how-it-generates-patterns.md) | Test-scaffold pattern packs. |
 | [scoring-and-baseline.md](scoring-and-baseline.md) | Scores, bands, requirements, baseline. |

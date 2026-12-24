@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 
 from ..config import Config
 from ..register import Register
-from .check import evaluate, render_table
+from .check import evaluate, render_table, unexpected_lines
 
 
 def scan_report_block(config: Config, register: Register, now: datetime | None = None) -> str:
@@ -35,6 +35,9 @@ def scan_report_block(config: Config, register: Register, now: datetime | None =
     else:
         lines.append("No scan gaps: every expected scan has a current, versioned record and no "
                      "new findings above the baseline.")
+    extra = unexpected_lines(result)
+    if extra:
+        lines += ["", *(f"- {text}" for text in extra)]
     lines += [
         "",
         "*A scan record says a tool was run and what it printed. It does not show the tool was "

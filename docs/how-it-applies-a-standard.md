@@ -108,6 +108,7 @@ generated:
     map_usable: true
     decisions_root: .
     scan_sha256: 016feafd...
+    scan_records_sha256: null
     scoring_model: legacy-product
   generation_hash: f5738b63...
 ```
@@ -334,6 +335,7 @@ A `compiled` clause maps to collectors by name. The 15 below are the whole set (
 | `run_record` | A run record exists, is well formed and names the current register and config | `rr run` |
 | `files_present` | A repository file matching one of the given globs exists (a fact, not an assessment). Params: `label`, `any_of` | file names |
 | `pattern_applied` | A generated pattern-pack test file (`rr pattern apply`) is present, untouched since it was generated, and its fixture stub is wired. Params: `pack`, `label` | pattern files |
+| `scan_evidence` | A current, versioned, complete, clean scan record exists for each named scan kind (judged like `rr check scans`). Says a scan was recorded, not that the code is secure. Params: `kinds` (required), `match` (`all` or `any`), `label` | `rr scans record` |
 
 A guard-shaped decision is a code shape (a decision that raises or asserts), not a security classification.
 
@@ -345,6 +347,7 @@ Each mapping in the pack has an id (`PW.8.2.m1`), a collector, a `role`, `verifi
 
 - On a `compiled` clause, `role: required` mappings decide the evidence state (table above); `role: supporting` mappings are shown and listed as gaps but do not change it. At least one `required` mapping is needed.
 - On a `judgment` clause, a mapping is a **context** mapping: its result is shown to the reviewer as a fact and decides nothing. A context mapping may carry `suggest: true`, which lets its result produce a plan action.
+- Alternatives: required mappings that share an `any_of_group` are **one obligation**, met when any one of them is `ok` (CI config can satisfy a clause one way and a recorded scan another). Required mappings without a group each stay their own obligation. If a group is unmet and one of its mappings is `unavailable`, the state is `input-missing`, else `gap`. A group has two or more members, all `required`. Where the plan shows an unmet group it says `any one of:` and lists each route's gap. Which clauses use this: [how-it-handles-scans.md](how-it-handles-scans.md#recorded-scans-as-standards-evidence).
 - Example: `PW.8.2` is `compiled`, with four mappings: `coverage_gate`, `citations_resolve`, `rows_have_tests` (required), `guards_tested` (supporting).
 - The seven compiled clauses of `nist-ssdf` and their collectors are in `rr standard show nist-ssdf`.
 
@@ -382,6 +385,7 @@ The N-of-M line, printed by `rr standard list|show`, `rr check standard` and in 
 |---|---|
 | Pack sha256 (of the canonical pack content) | `rr standard show`, every plan, check record, proposals file and report |
 | Config, register, `rr map`, decision-scan sha256 | The plan header and the report Basis |
+| Scan records (`scan_records_sha256`, `null` with none): the records' content and the baseline | The plan header; `rr plan check` reports a change as stale evidence |
 | Per-clause `evidence_hash` | The plan (an edit to evidence fails the check) |
 | `generation_hash` | The plan: all tool-owned content |
 | The edited plan's sha256 | `.riskrated/plan-check.json`, the manifest, the proposals file, the report |

@@ -26,9 +26,11 @@ from .model import (
 from .parsers import (
     FORMAT_BANDIT,
     FORMAT_PIP_AUDIT,
+    FORMAT_SARIF,
     FORMATS,
     default_format,
     load_json,
+    looks_like_sarif,
     parse_report,
 )
 from .settings import KINDS, ScansSettings, valid_scan_name
@@ -141,8 +143,10 @@ def build_scan_record(
             f"[[scans.scan]]"
         )
     report_file = find_report(config, report_ref)
-    data, report_sha = load_json(report_file)
-    parsed = parse_report(report_file, data, fmt)
+    data, report_sha = load_json(report_file, fmt)
+    if request.format is None and fmt != FORMAT_SARIF and looks_like_sarif(data):
+        fmt = FORMAT_SARIF  # SARIF is recognised by its content, whatever the tool is called
+    parsed = parse_report(report_file, data, fmt, config.root)
     notes = list(parsed.notes)
 
     if parsed.tool_name is None:
@@ -152,6 +156,10 @@ def build_scan_record(
             f"{report_file}: the report says tool {parsed.tool_name!r} but --tool/[[scans.scan]] "
             f"says {tool!r}"
         )
+    if tool and fmt == FORMAT_SARIF and tool.lower() not in parsed.tool_name.lower() \
+            and parsed.tool_name.lower() not in tool.lower():
+        notes.append(f"--tool/[[scans.scan]] says {tool!r} but the SARIF file names "
+                     f"{parsed.tool_name!r}; the record uses the name in the file")
     tool_name = parsed.tool_name
     tool_version = request.tool_version or parsed.tool_version
 

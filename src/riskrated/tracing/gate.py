@@ -45,7 +45,7 @@ from riskrated.decisions.dispositions import (
 from riskrated.decisions.ir import Decision, expr_from_json
 from riskrated.decisions.solver import Vector
 from riskrated.tracing.config import TraceSettings
-from riskrated.tracing.evidence import RunData
+from riskrated.tracing.evidence import IgnoredTermination, RunData
 from riskrated.tracing.gap import DecisionTrace, analyze_decision, vector_text
 from riskrated.tracing.plan import DATABASE_EVALUATED, DecisionPlan
 from riskrated.tracing.seam import TracerSupport
@@ -102,6 +102,8 @@ class GateContext:
     waiver_records: list[dict[str, Any]] = field(default_factory=list)
     staleness: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # reported, never a failure
+    # Cut-short trace files covered by `[tracing] force_terminated`, over every role
+    ignored_terminations: list[IgnoredTermination] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -317,7 +319,7 @@ def evaluate(ctx: GateContext) -> GateResult:
     if ctx.plain is None or ctx.traced is None:
         findings.append("evidence incomplete: the uninstrumented or the traced run is missing")
         return GateResult(False, findings, [], list(ctx.notes))
-    findings.extend(ctx.tracer.compare_runs(ctx.plain, ctx.traced))
+    findings.extend(ctx.tracer.compare_runs(ctx.plain, ctx.traced, copy_git=ctx.settings.copy_git))
     findings.extend(ctx.tracer.isolation_findings(ctx.traced, ctx.settings))
     for rerun in ctx.flake.not_run:
         findings.append(
@@ -605,6 +607,21 @@ def build_document(ctx: GateContext, gate: GateResult) -> dict[str, Any]:
         "findings": gate.findings,
         "summary": gate.counts(),
         "notes": gate.notes,
+        "force_terminated": {
+            "entries": record["settings"].get("force_terminated", []),
+            "ignored": [
+                {
+                    "role": i.role,
+                    "file": i.file,
+                    "process": i.worker,
+                    "entry": i.flag,
+                    "reason": i.reason,
+                    "complete_lines_kept": i.complete_lines,
+                    "partial_line_dropped": i.partial_line_dropped,
+                }
+                for i in ctx.ignored_terminations
+            ],
+        },
         "flake": ctx.flake.to_json(),
         "decisions": decisions,
         "run_summary": {

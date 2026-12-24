@@ -1,0 +1,48 @@
+# Example GitHub Actions workflow: run scanners you choose, record their reports, check them.
+# Copy to .github/workflows/ and adapt paths. See docs/ci/scanners.md.
+# riskrated bundles no scanner and runs none; these steps are yours. A green run is not a
+# compliance or certification claim. Not run on a hosted runner [UNVERIFIED].
+name: riskrated scans
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the record names the commit; the stale-subject check diffs it
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install riskrated and the scanners (pin what you have reviewed)
+        run: pip install "riskrated==0.1.0a6" "semgrep==1.190.0" "bandit==1.9.4" "pip-audit==2.10.1"
+      - name: Report directory
+        run: mkdir -p scan-reports
+      - name: Semgrep
+        # rules/ is a directory of rules kept in your repository (a registry rule pack has its own licence)
+        run: semgrep scan --config rules/ --sarif --output scan-reports/semgrep.sarif --metrics=off || true
+      - name: Bandit
+        run: bandit -r src -f json -o scan-reports/bandit.json || true
+      - name: pip-audit
+        run: pip-audit -r requirements.txt -f json -o scan-reports/pip-audit.json || true
+      - name: Record the reports
+        run: |
+          rr scans record --name semgrep --kind sast --report scan-reports/semgrep.sarif \
+            --tool-version 1.190.0 --db-version "rules/ at commit ${GITHUB_SHA}"
+          rr scans record --name bandit --kind sast --tool bandit \
+            --report scan-reports/bandit.json --tool-version 1.9.4
+          rr scans record --name pip-audit --kind dependency-audit --tool pip-audit \
+            --report scan-reports/pip-audit.json --tool-version 2.10.1
+      - name: Check the scans
+        run: rr check scans
+      # Add gitleaks, osv-scanner, gosec or Trivy here: install a pinned release, run it, record it.
+      # Do not upload a gitleaks report as an artifact: it can hold the secret.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: riskrated-scan-records
+          path: .riskrated/scans/

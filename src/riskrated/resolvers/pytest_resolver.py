@@ -22,7 +22,7 @@ from collections.abc import Iterable, Sequence
 
 from ..config import Config, Layer
 from ..errors import ResolverError
-from ..failed_tests import parse_failed_tests
+from ..failed_tests import cargo_summary, parse_failed_tests, runner_of
 from .base import Dead, Resolved, RunResult, run_command
 
 _NODE_ID_RE = re.compile(r"^\S+\.py::\S+$")
@@ -36,6 +36,16 @@ def pytest_summary(output: str) -> str:
         if _SUMMARY_RE.match(stripped):
             return stripped
     return "(summary line not found -- see raw output)"
+
+
+def layer_summary(command: Sequence[str], output: str) -> str:
+    """The run's summary line: `cargo test`'s totals when the command is `cargo test` (a layer of
+    kind `pytest` runs whatever command it names), else pytest's own line."""
+    if runner_of(command) == "cargo":
+        found = cargo_summary(output)
+        if found is not None:
+            return found
+    return pytest_summary(output)
 
 
 class PytestResolver:
@@ -130,7 +140,7 @@ class PytestResolver:
             command=command,
             status=status,
             exit_code=result.returncode,
-            summary=pytest_summary(output),
+            summary=layer_summary(command, output),
             elapsed_s=elapsed,
             output=output,
             failed_tests=parse_failed_tests(command, output, status, result.returncode),

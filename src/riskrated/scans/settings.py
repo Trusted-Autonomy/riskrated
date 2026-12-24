@@ -7,6 +7,8 @@
     fail_on_severity = "high"             # new findings at or above this are gaps
     baseline = "riskrated.scans.baseline.json"   # accepted finding ids
     satisfies_layer = "verification"      # optional: `scan:` citations count for this layer
+    exclude = ["scripts/**", "tests/**"]  # optional: `rr scans propose` skips findings here;
+                                          # the gate still counts them
 
     [[scans.scan]]                        # optional: declare a scan the project must keep fresh
     name = "bandit"                       # citation is `scan:bandit`
@@ -51,7 +53,7 @@ DEFAULT_FAIL_ON = "high"
 
 _TABLE_KEYS = {
     "dir", "max_age_days", "stale_subject", "fail_on_severity", "baseline", "satisfies_layer",
-    "scan",
+    "exclude", "scan",
 }
 _SCAN_KEYS = {
     "name", "kind", "tool", "report", "max_age_days", "stale_subject", "fail_on_severity",
@@ -85,6 +87,7 @@ class ScansSettings:
     baseline: str = DEFAULT_BASELINE
     satisfies_layer: str | None = None
     scans: tuple[ScanDecl, ...] = ()
+    exclude: tuple[str, ...] = ()
 
     def decl(self, name: str) -> ScanDecl | None:
         return next((d for d in self.scans if d.name == name), None)
@@ -149,6 +152,12 @@ def parse_scans(raw: Mapping[str, Any]) -> ScansSettings | None:
     raw_decls = section.get("scan", [])
     if not isinstance(raw_decls, list):
         raise ConfigError("[[scans.scan]] must be an array of tables")
+    exclude = str_list(section["exclude"], "[scans].exclude", rel=True) \
+        if section.get("exclude", []) != [] else ()
+    for pattern in exclude:
+        problem = validate(pattern)
+        if problem:
+            raise ConfigError(f"[scans].exclude: bad glob {pattern!r}: {problem}")
     decls = tuple(_parse_decl(i, item) for i, item in enumerate(raw_decls))
     names = [d.name for d in decls]
     if len(set(names)) != len(names):
@@ -169,4 +178,5 @@ def parse_scans(raw: Mapping[str, Any]) -> ScansSettings | None:
         satisfies_layer=non_empty_str(section["satisfies_layer"], "[scans].satisfies_layer")
         if "satisfies_layer" in section else None,
         scans=decls,
+        exclude=exclude,
     )

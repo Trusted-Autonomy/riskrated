@@ -17,6 +17,7 @@ from riskrated.failed_tests import (
     NAMES_NOT_PARSEABLE,
     NOT_RUN,
     FailedTests,
+    cargo_summary,
     parse_failed_tests,
     run_lines,
     runner_of,
@@ -158,6 +159,19 @@ def test_cargo_test_is_read_from_the_lines_and_from_the_failures_list() -> None:
     expected = ("tests::inner::worse", "tests::bad")
     assert parse(("cargo", "test"), CARGO, 101).names == expected
     assert set(parse(("cargo", "test", "-q"), CARGO_QUIET, 101).names or ()) == set(expected)
+
+
+def test_the_cargo_summary_adds_up_every_test_binary_and_doc_tests() -> None:
+    two_binaries = CARGO + CARGO.replace("1 passed; 2 failed", "7 passed; 0 failed").replace(
+        "FAILED.", "ok."
+    )
+    assert cargo_summary(two_binaries) == "8 passed, 2 failed, 0 ignored"
+    assert cargo_summary("error[E0432]: unresolved import\n") is None
+    from riskrated.resolvers.pytest_resolver import layer_summary
+
+    assert layer_summary(("cargo", "test", "-q"), CARGO) == "1 passed, 2 failed, 0 ignored"
+    assert layer_summary(("cargo", "test"), "error: build failed\n").startswith("(summary line")
+    assert layer_summary(PYTEST, "3 failed, 2 passed in 0.12s\n") == "3 failed, 2 passed in 0.12s"
 
 
 def test_go_test_names_carry_their_package_and_subtests() -> None:

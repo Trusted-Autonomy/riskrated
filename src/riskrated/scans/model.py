@@ -74,12 +74,27 @@ def parse_date(value: object, where: str) -> date:
 
 @dataclass(frozen=True)
 class Finding:
+    """One finding. `id`, `severity` and `title` are the original three keys. `rule`, `path` and
+    `tags` are optional and written only when set (a record without them is byte-identical to one
+    made before they existed, and loads the same): the rule that fired, the project-relative
+    file, and the CWE ids the tool attached (`CWE-89`). `rr scans propose` reads them."""
+
     id: str
     severity: str
     title: str = ""
+    rule: str | None = None
+    path: str | None = None
+    tags: tuple[str, ...] = ()
 
-    def to_dict(self) -> dict[str, str]:
-        return {"id": self.id, "severity": self.severity, "title": self.title}
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"id": self.id, "severity": self.severity, "title": self.title}
+        if self.rule:
+            out["rule"] = self.rule
+        if self.path:
+            out["path"] = self.path
+        if self.tags:
+            out["tags"] = list(self.tags)
+        return out
 
 
 @dataclass(frozen=True)
@@ -292,7 +307,7 @@ def _parse_record_data(data: object, path: Path) -> ScanRecord:
     findings: list[Finding] = []
     seen: set[str] = set()
     for i, item in enumerate(raw_findings):
-        entry = _obj(item, f"`findings[{i}]`", {"id", "severity", "title"})
+        entry = _obj(item, f"`findings[{i}]`", {"id", "severity", "title", "rule", "path", "tags"})
         fid = entry.get("id")
         sev = entry.get("severity")
         if not isinstance(fid, str) or not fid:
@@ -306,7 +321,15 @@ def _parse_record_data(data: object, path: Path) -> ScanRecord:
         title = entry.get("title", "")
         if not isinstance(title, str):
             raise ScanError(f"`findings[{i}].title` must be a string")
-        findings.append(Finding(fid, str(sev), title))
+        tags = entry.get("tags", [])
+        if not isinstance(tags, list) or not all(isinstance(t, str) and t for t in tags):
+            raise ScanError(f"`findings[{i}].tags` must be a list of non-empty strings")
+        findings.append(Finding(
+            fid, str(sev), title,
+            rule=_opt_str(entry.get("rule"), f"`findings[{i}].rule`"),
+            path=_opt_str(entry.get("path"), f"`findings[{i}].path`"),
+            tags=tuple(tags),
+        ))
     if _count(summary.get("findings"), "`summary.findings`") != len(findings):
         raise ScanError(
             f"`summary.findings` is {summary.get('findings')} but `findings` lists "

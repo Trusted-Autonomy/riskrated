@@ -123,3 +123,50 @@ def test_an_unreachable_recorded_commit_is_reported(
 
 def _sha(path: Path) -> str:
     return str(json.loads(path.read_text())["subject"]["git_sha"])
+
+
+TWO_SCANS = TRACKED + (
+    '\n[[scans.scan]]\nname = "bandit"\nkind = "sast"\ntool = "bandit"\n'
+    'report = "scan-reports/bandit.json"\n'
+    '\n[[scans.scan]]\nname = "deps"\nkind = "dependency-audit"\ntool = "pip-audit"\n'
+    'report = "scan-reports/deps.json"\n'
+)
+
+
+def test_a_commit_that_only_adds_declared_report_files_does_not_make_any_scan_stale(
+    tmp_path: Path,
+) -> None:
+    from .helpers import pip_audit_report
+
+    env = Env(tmp_path, TWO_SCANS, rows=[sec_row("bandit", "deps")])
+    reports = env.root / "scan-reports"
+    bandit = write_json(reports / "bandit.json", bandit_report())
+    deps = write_json(reports / "deps.json", pip_audit_report())
+    assert env.rr("record", "--name", "bandit", "--kind", "sast", "--tool", "bandit",
+                  "--tool-version", "1.7.9", "--report", str(bandit)) == EXIT_OK
+    assert env.rr("record", "--name", "deps", "--kind", "dependency-audit", "--tool",
+                  "pip-audit", "--tool-version", "2.7.3", "--report", str(deps)) == EXIT_OK
+    # the first scan's record, then a commit holding both declared reports: neither is stale
+    commit_all(env.root, "add the scan reports and records")
+    (reports / "bandit.json").write_text(json.dumps(bandit_report()) + "\n")
+    commit_all(env.root, "rescan wrote the reports again")
+    assert env.rr("check") == EXIT_OK
+    # a report written to a folder no scan declares is a change to the scanned files
+    (env.root / "other-reports").mkdir()
+    (env.root / "other-reports" / "x.json").write_text("{}\n")
+    commit_all(env.root, "add an undeclared output file")
+    assert env.rr("check") == EXIT_GATE_FAILURE
+
+
+def test_an_undeclared_report_directory_makes_the_record_stale(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    env = Env(tmp_path, TRACKED)
+    assert env.record_bandit() == EXIT_OK
+    commit_all(env.root, "record")
+    stray = env.root / "scan-reports" / "x.json"
+    stray.parent.mkdir()
+    stray.write_text("{}\n")
+    commit_all(env.root, "add the scan's output file")
+    assert env.rr("check") == EXIT_GATE_FAILURE
+    assert "1 file(s) changed since (scan-reports/x.json)" in capsys.readouterr().out

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "riskrated-owasp"
-version = "0.1.0a5"
+version = "0.1.0a6"
 description = "OWASP standard packs for riskrated (an adaptation of OWASP content, licensed CC BY-SA 4.0, kept apart from riskrated's Apache-2.0 code)."
 readme = "README.md"
 license = "CC-BY-SA-4.0"

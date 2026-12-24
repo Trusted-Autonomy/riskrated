@@ -19,4 +19,4 @@ In `riskrated.toml` name the pack as you name the shipped ones (`owasp-asvs`, `o
 | Pack | Source | Status |
 |---|---|---|
 | `owasp-api-top10` | OWASP API Security Top 10, 2023 | unreviewed draft; 10 clauses, 1 compiled, 9 judgment |
-| `owasp-asvs` | OWASP ASVS 5.0.0 | unreviewed draft, AI-written; 345 clauses (L1 70, L2 183, L3 92), all judgment, mappings UNVERIFIED |
+| `owasp-asvs` | OWASP ASVS 5.0.0 | unreviewed draft, AI-written; 345 clauses (L1 70, L2 183, L3 92), 164 compiled (each a monitor over part of the clause) and 181 judgment, mappings UNVERIFIED |

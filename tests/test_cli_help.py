@@ -33,3 +33,21 @@ def test_commands_doc_lists_every_group() -> None:
     text = COMMANDS_DOC.read_text(encoding="utf-8")
     for group in _groups():
         assert re.search(rf"^rr {re.escape(group)}\b", text, re.MULTILINE), group
+
+
+def test_scans_help_names_sarif_and_propose(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["--help"]) == 0
+    assert "SARIF" in capsys.readouterr().out
+    assert cli.main(["scans", "record", "--help"]) == 0
+    record_help = capsys.readouterr().out
+    assert "sarif" in record_help and "SARIF 2.1.0" in record_help
+    assert cli.main(["scans", "propose", "--help"]) == 0
+    propose_help = capsys.readouterr().out
+    for flag in ("--name", "--min-severity", "--out", "--as-of"):
+        assert flag in propose_help
+    assert "rr draft apply --dry-run" in " ".join(propose_help.split())
+
+
+def test_commands_doc_lists_scans_propose() -> None:
+    text = COMMANDS_DOC.read_text(encoding="utf-8")
+    assert re.search(r"^rr scans propose\b", text, re.MULTILINE)

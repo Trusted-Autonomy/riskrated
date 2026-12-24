@@ -1,11 +1,12 @@
 """`rr scans ...` and `rr check scans`. Exit: 0 pass, 1 gaps found, 2 config or tool error.
 
     rr scans record --name N [--kind K] [--tool T] [--report FILE] [--expires-in 30d | --expires D]
-    rr scans check  [--as-of DATE]
+    rr scans check  [--as-of DATE] [--json]
     rr scans list   [--as-of DATE]
     rr scans show   --name N
     rr scans baseline --name N --reason TEXT --accepted-by NAME [--id ID ...] [--expires D]
-    rr check scans  [--as-of DATE]                      (same as `rr scans check`)
+    rr scans propose [--name N ...] [--min-severity S] [--out DIR] [--as-of DATE]
+    rr check scans  [--as-of DATE] [--json]                      (same as `rr scans check`)
 
 Everything needs a `[scans]` table in riskrated.toml; without it these commands exit 2 and say
 so. `[mode] stage = "report-only"` prints the gaps and exits 0, like the other gates.
@@ -14,6 +15,8 @@ so. `[mode] stage = "report-only"` prints the gaps and exits 0, like the other g
 from __future__ import annotations
 
 import argparse
+import importlib
+import json
 import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
@@ -22,10 +25,18 @@ from pathlib import Path
 from ..config import Config, load_config
 from ..errors import ConfigError, RiskratedError
 from ..provisional import load_register_noticed
-from ..register import Register
+from ..register import Register, Row
 from .baseline import Accepted, Baseline, load_baseline, write_baseline
-from .check import above_threshold, evaluate, render_check, render_table
-from .model import ScanError, load_record, parse_date, record_file, render_record
+from .check import above_threshold, check_json, evaluate, render_check, render_table
+from .model import (
+    SEVERITY_RANK,
+    ScanError,
+    load_record,
+    load_records,
+    parse_date,
+    record_file,
+    render_record,
+)
 from .parsers import FORMATS
 from .record import RecordRequest, build_scan_record, parse_expires_in
 from .settings import KINDS
@@ -34,6 +45,10 @@ EXIT_OK = 0
 EXIT_GAPS = 1
 EXIT_ERROR = 2
 DEFAULT_CONFIG = "riskrated.toml"
+
+
+_JSON_HELP = ("print the result as JSON (gaps, every scan's state, and recorded scans no row "
+              "cites, which are not gated)")
 
 
 def _common() -> argparse.ArgumentParser:
@@ -59,10 +74,11 @@ def _parser() -> argparse.ArgumentParser:
     rec.add_argument("--name", required=True, help="scan name; rows cite it as scan:<name>")
     rec.add_argument("--kind", choices=KINDS, default=None, help="default: from [[scans.scan]]")
     rec.add_argument("--tool", default=None,
-                     help="tool name; bandit and pip-audit select a built-in parser")
+                     help="tool name; bandit and pip-audit select a built-in parser; a SARIF 2.1.0 "
+                          "file is recognised by its content whatever the tool is")
     rec.add_argument("--report", default=None, help="report file or glob (default: [[scans.scan]])")
     rec.add_argument("--format", choices=FORMATS, default=None,
-                     help="report format (default: chosen from --tool)")
+                     help="report format (default: chosen from --tool, or sarif for a SARIF file)")
     rec.add_argument("--tool-version", default=None, help="tool version (reports rarely say)")
     rec.add_argument("--tool-config", default=None, metavar="FILE",
                      help="the tool's config file; its path and SHA-256 are recorded")
@@ -76,7 +92,9 @@ def _parser() -> argparse.ArgumentParser:
     group.add_argument("--expires", default=None, metavar="YYYY-MM-DD")
     group.add_argument("--expires-in", default=None, metavar="30d",
                        help="Nd or Nw after the scan ran (default: [scans].max_age_days)")
-    sub.add_parser("check", parents=[common], help="report scan gaps; exit 1 when there are any")
+    chk = sub.add_parser("check", parents=[common],
+                         help="report scan gaps; exit 1 when there are any")
+    chk.add_argument("--json", action="store_true", help=_JSON_HELP)
     sub.add_parser("list", parents=[common], help="table of scans with age and days to expiry")
     show = sub.add_parser("show", parents=[common], help="one record in detail")
     show.add_argument("--name", required=True)
@@ -90,6 +108,21 @@ def _parser() -> argparse.ArgumentParser:
                            "currently at or above the threshold")
     base.add_argument("--expires", default=None, metavar="YYYY-MM-DD",
                       help="the acceptance lapses after this date")
+    prop = sub.add_parser(
+        "propose", parents=[common],
+        help="propose register rows for unbaselined scan findings no row covers",
+        description="Read the recorded scans, the baseline and the register; write an editable "
+                    "proposal file (read it with `rr draft show`, preview with `rr draft apply "
+                    "--dry-run`). The register is not changed. No network, no model.",
+    )
+    prop.add_argument("--name", action="append", default=None, dest="names",
+                      help="only this scan (repeatable); default: every recorded scan")
+    prop.add_argument("--min-severity", choices=list(SEVERITY_RANK), default=None,
+                      help="smallest severity to propose for (default: each scan's "
+                           "fail_on_severity)")
+    prop.add_argument("--out", default=None, metavar="DIR",
+                      help="folder for the proposal file (default: .riskrated/drafts, where "
+                           "`rr draft` looks)")
     return parser
 
 
@@ -99,6 +132,7 @@ def _check_parser() -> argparse.ArgumentParser:
         description="Gate: every scan the register cites (or [[scans.scan]] declares) has a "
                     "current, versioned record with no new findings above the baseline.",
     )
+    p.add_argument("--json", action="store_true", help=_JSON_HELP)
     return p
 
 
@@ -131,9 +165,13 @@ def _check(args: argparse.Namespace) -> int:
     config = _config(args)
     assert config.scans is not None
     result = evaluate(config, _register(config).rows, as_of=_as_of(args.as_of))
-    print(render_check(result, config.scans))
+    if args.json:
+        print(json.dumps(check_json(result), indent=2, sort_keys=True))
+    else:
+        print(render_check(result, config.scans))
     if not result.passed and config.assurance.stage == "report-only":
-        print("stage report-only: findings reported, build not failed")
+        print("stage report-only: findings reported, build not failed",
+              file=sys.stderr if args.json else sys.stdout)
         return EXIT_OK
     return EXIT_OK if result.passed else EXIT_GAPS
 
@@ -240,8 +278,39 @@ def _baseline(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _propose(args: argparse.Namespace) -> int:
+    config = _config(args)
+    settings = config.scans
+    assert settings is not None
+    register_path = config.resolve(config.register_path)
+    rows: tuple[Row, ...] = ()
+    provisional: tuple[Row, ...] = ()
+    if register_path.exists():
+        register = _register(config)
+        rows, provisional = tuple(register.rows), tuple(register.provisional)
+    # by module name, like `rr draft` in cli.py: a gate never imports the drafting package
+    scanprop = importlib.import_module("riskrated.draft.scanprop")
+    result = scanprop.build(
+        config, rows, provisional, load_records(config.resolve(settings.dir)),
+        load_baseline(config.resolve(settings.baseline)), as_of=_as_of(args.as_of),
+        names=args.names or (), min_severity=args.min_severity,
+    )
+    if not result.document["proposals"]:
+        print(scanprop.render(result, None))
+        print("Nothing to propose: no proposal file written.")
+        return EXIT_OK
+    out_dir = Path(args.out) if args.out else config.root / ".riskrated" / "drafts"
+    try:
+        target, fresh = scanprop.write(out_dir, result.document)
+    except FileExistsError as exc:
+        raise ScanError(str(exc)) from exc
+    print(scanprop.render(result, _shown(config, target), unchanged=not fresh))
+    return EXIT_OK
+
+
 _COMMANDS = {
     "record": _record, "check": _check, "list": _list, "show": _show, "baseline": _baseline,
+    "propose": _propose,
 }
 
 

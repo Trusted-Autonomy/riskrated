@@ -12,6 +12,7 @@ import gzip
 import hashlib
 import json
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ from riskrated.gates import CoverageResult, check_coverage
 from riskrated.provisional import load_register_noticed
 from riskrated.register import Register, Row
 from riskrated.skipdirs import FolderPolicy
+from riskrated.standards.monitorkit.files import FileStore
 from riskrated.standards.yamlio import canonical_json
 
 MAP_SCHEMA = "rr-test-mapping"
@@ -80,6 +82,9 @@ class ProjectFacts:
     guards: tuple[Guard, ...] = ()
     notes: list[str] = field(default_factory=list)
     repo_files: list[str] | None = None
+    monitor_files: FileStore | None = None  # parsed config files shared by the monitor rules
+    as_of: date = field(default_factory=lambda: datetime.now(UTC).date())  # for expiry checks
+    scan_cache: dict[str, Any] = field(default_factory=dict)  # `scanview.scan_view` memo
 
     @property
     def gated_ids(self) -> frozenset[str]:
@@ -202,6 +207,7 @@ def load_facts(
     root: Path | None = None,
     map_path: Path | None = None,
     decisions_root: str | None = None,
+    as_of: date | None = None,
 ) -> ProjectFacts:
     config = load_config(config_path, root)
     register = load_register_noticed(config.resolve(config.register_path), config.register_format)
@@ -275,6 +281,7 @@ def load_facts(
         map_problem=map_problem,
         guards=guards,
         notes=notes,
+        as_of=as_of or datetime.now(UTC).date(),
     )
 
 

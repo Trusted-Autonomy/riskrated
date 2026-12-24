@@ -186,6 +186,23 @@ class TestResult:
         return "passed" if not bad else ", ".join(bad)
 
 
+@dataclass(frozen=True, slots=True)
+class IgnoredTermination:
+    """A trace file that was cut short and that a `[tracing] force_terminated` entry covers.
+
+    `flag` is the entry's position (0-based) in the settings; `complete_lines` is how many lines
+    after the header were kept as evidence; `partial_line_dropped` is true when the process died
+    in the middle of a line and that half line was discarded."""
+
+    role: str
+    file: str
+    worker: str
+    flag: int
+    reason: str
+    complete_lines: int
+    partial_line_dropped: bool
+
+
 @dataclass(slots=True)
 class RunData:
     role: str
@@ -198,6 +215,7 @@ class RunData:
     customize: dict[str, str] = field(default_factory=dict)
     exit_statuses: list[int] = field(default_factory=list)
     processes: int = 0
+    ignored: list[IgnoredTermination] = field(default_factory=list)
 
 
 def _merge(run: RunData, data: Mapping[str, Any]) -> None:

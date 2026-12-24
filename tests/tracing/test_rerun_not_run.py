@@ -90,7 +90,8 @@ def test_the_sandbox_copy_has_no_git_by_default(tmp_path: Path) -> None:
     root, lock = _git_project(tmp_path)
     _, gate = trace(root, lock, flake_reruns=0)
     finding = next(f for f in gate.findings if "does not pass uninstrumented" in f)
-    assert "see [tracing] copy_git" in finding
+    assert "set `[tracing] copy_git = true`" in finding
+    assert "failing tests: " in finding and "test_the_sandbox_has_git" in finding
 
 
 def test_copy_git_puts_git_in_the_sandbox_copy_and_keeps_the_record_fresh(tmp_path: Path) -> None:

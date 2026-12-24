@@ -12,11 +12,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .collector_specs import COLLECTOR_SPECS
+from .collector_specs import COLLECTOR_SPECS, RULE_COLLECTORS, SCAN_KINDS, SCAN_MATCH
 from .model import (
     COMPILED,
     CONSTITUTION_SCHEMA,
     DISPOSITIONS,
+    GROUP_RE,
     ID_STATUSES,
     ID_UNVERIFIED,
     JUDGMENT,
@@ -63,7 +64,9 @@ _CLAUSE_KEYS = {
     JUDGMENT: _CLAUSE_COMMON | _NATURE_KEYS | {"rubric", "context"},
     OUT_OF_SCOPE: _CLAUSE_COMMON | _NATURE_KEYS | {"reason", "approver", "approved_on"},
 }
-_MAPPING_KEYS = {"id", "collector", "role", "suggest", "verification", "rationale", "params"}
+_MAPPING_KEYS = {
+    "id", "collector", "role", "suggest", "verification", "rationale", "params", "any_of_group",
+}  # fmt: skip
 _RUBRIC_KEYS = {"question", "look_for", "gap_signs", "reviewer_role"}
 _ID_VERIFICATION_KEYS = {"status", "method", "verified_by", "verified_on"}
 _SOURCE_KEYS = {"url", "document_sha256", "retrieved_on", "licence_note"}
@@ -108,6 +111,54 @@ class _Problems:
             self.add(f"{where}: unknown key {key!r}")
 
 
+def _rule_problems(problems: _Problems, label: str, collector: str, params: dict[str, Any]) -> None:
+    """A `source_rule`, `config_rule` or `test_rule` mapping must name a registered rule of the
+    right kind and give it only the arguments it declares."""
+    from .monitorkit.model import arg_problems
+    from .monitors import index
+
+    rule_id = params.get("rule")
+    if not isinstance(rule_id, str):
+        problems.add(f"{label}: param 'rule' must be a rule id (text)")
+        return
+    rules = index()
+    rule = rules.get(rule_id)
+    if rule is None:
+        problems.add(f"{label}: unknown monitor rule {rule_id!r}; known: {', '.join(rules)}")
+        return
+    wanted = RULE_COLLECTORS[collector]
+    if rule.kind != wanted:
+        problems.add(
+            f"{label}: rule {rule_id} is a {rule.kind} rule, but collector {collector} runs "
+            f"{wanted} rules"
+        )
+    args = params.get("args", {})
+    if not isinstance(args, dict):
+        problems.add(f"{label}: param 'args' must be a mapping")
+        return
+    for message in arg_problems(rule, args):
+        problems.add(f"{label}: {message}")
+
+
+def _scan_problems(problems: _Problems, label: str, params: dict[str, Any]) -> None:
+    """A `scan_evidence` mapping names scan kinds and says how they combine."""
+    kinds = params.get("kinds")
+    if (
+        not isinstance(kinds, list)
+        or not kinds
+        or len(set(map(str, kinds))) != len(kinds)
+        or any(k not in SCAN_KINDS for k in kinds)
+    ):
+        problems.add(
+            f"{label}: param 'kinds' must be a list of distinct scan kinds from "
+            f"{', '.join(SCAN_KINDS)}"
+        )
+    if params.get("match", "all") not in SCAN_MATCH:
+        problems.add(f"{label}: param 'match' must be one of {', '.join(SCAN_MATCH)}")
+    if "label" in params and (not isinstance(params["label"], str) or not params["label"].strip()):
+        problems.add(f"{label}: param 'label' must be non-empty text")
+
+
 def _mapping_specs(
     problems: _Problems, where: str, raw: Any, *, context: bool
 ) -> tuple[MappingSpec, ...]:
@@ -143,6 +194,15 @@ def _mapping_specs(
         if not isinstance(params, dict):
             problems.add(f"{label}: params must be a mapping")
             params = {}
+        group = item.get("any_of_group", "")
+        if group != "" and (
+            not isinstance(group, str) or not GROUP_RE.match(group) or role != ROLE_REQUIRED
+        ):
+            problems.add(
+                f"{label}: any_of_group must be a lower-case name (letters, digits, '-') and "
+                f"only on a required mapping"
+            )
+            group = ""
         spec = COLLECTOR_SPECS.get(collector)
         if collector and spec is None:
             problems.add(
@@ -155,6 +215,10 @@ def _mapping_specs(
                 problems.add(f"{label}: collector {collector} takes no param {key!r}")
             for key in sorted(needed - set(params)):
                 problems.add(f"{label}: collector {collector} needs param {key!r}")
+            if collector in RULE_COLLECTORS:
+                _rule_problems(problems, label, collector, params)
+            if collector == "scan_evidence":
+                _scan_problems(problems, label, params)
         out.append(
             MappingSpec(
                 id=mid,
@@ -164,8 +228,15 @@ def _mapping_specs(
                 verification=str(verification),
                 rationale=problems.text(label, item, "rationale"),
                 params=dict(params),
+                group=str(group),
             )
         )
+    for name in sorted({m.group for m in out if m.group}):
+        if sum(1 for m in out if m.group == name) < 2:
+            problems.add(
+                f"{where}: any_of_group {name!r} has one mapping; a group is two or more "
+                f"alternative routes to the same obligation"
+            )
     return tuple(out)
 
 

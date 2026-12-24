@@ -15,7 +15,6 @@ from riskrated.standards.model import COMPILED, JUDGMENT, ROLE_REQUIRED, Clause,
 from riskrated.standards.yamlio import canonical_json
 
 from .collectors import (
-    GAP,
     K_JUDGMENT,
     OK,
     UNAVAILABLE,
@@ -33,6 +32,7 @@ from .planfile import (
     PlanAction,
     PlanClause,
 )
+from .scanview import scan_records_fingerprint
 
 DEFAULT_MAX_TARGETS = 25
 UNRATED_PRIORITY = "P2"
@@ -170,6 +170,41 @@ def _collect(
     return out
 
 
+def clause_state(statuses: list[tuple[MappingSpec, str]]) -> str:
+    """The evidence state of a compiled clause from its mappings' statuses.
+
+    Every required obligation must be met: a required mapping with no `any_of_group` is one
+    obligation; the required mappings sharing an `any_of_group` are one obligation, met when any
+    of them is OK (so CI config can satisfy a clause one way and a recorded scan another).
+    Not met and an input is missing -> `input-missing`; not met otherwise -> `gap`.
+    """
+    obligations: dict[str, list[str]] = {}
+    for spec, status in statuses:
+        if spec.role == ROLE_REQUIRED:
+            obligations.setdefault(spec.group or f"\0{spec.id}", []).append(status)
+    unmet = [group for group in obligations.values() if OK not in group]
+    if any(UNAVAILABLE in group for group in unmet):
+        return "input-missing"
+    return "gap" if unmet else "evidence-found"
+
+
+def _required_notes(pairs: list[tuple[MappingSpec, CollectorResult]]) -> list[str]:
+    """Gap text of the required mappings that are not met. A met group names no alternative."""
+    met = {s.group for s, r in pairs if s.group and s.role == ROLE_REQUIRED and r.status == OK}
+    notes: list[str] = []
+    grouped: dict[str, list[str]] = {}
+    for spec, result in pairs:
+        if spec.role != ROLE_REQUIRED or result.status == OK or spec.group in met:
+            continue
+        text = f"{result.collector}: {result.summary}"
+        if spec.group:
+            grouped.setdefault(spec.group, []).append(text)
+        else:
+            notes.append(text)
+    notes.extend("any one of: " + " | ".join(texts) for texts in grouped.values())
+    return notes
+
+
 def _recommend_clause(
     clause: Clause,
     facts: ProjectFacts,
@@ -181,14 +216,8 @@ def _recommend_clause(
     if clause.disposition == COMPILED:
         pairs = _collect(facts, clause.mappings, cache)
         out.evidence = [_evidence_data(r, s) for s, r in pairs]
-        required = [(s, r) for s, r in pairs if s.role == ROLE_REQUIRED]
-        if any(r.status == UNAVAILABLE for _, r in required):
-            out.evidence_state = "input-missing"
-        elif any(r.status == GAP for _, r in required):
-            out.evidence_state = "gap"
-        else:
-            out.evidence_state = "evidence-found"
-        notes = [f"{r.collector}: {r.summary}" for s, r in required if r.status != OK]
+        out.evidence_state = clause_state([(s, r.status) for s, r in pairs])
+        notes = _required_notes(pairs)
         notes += [
             f"{r.collector} (supporting): {r.summary}" for s, r in pairs
             if s.role != ROLE_REQUIRED and r.status != OK
@@ -246,6 +275,7 @@ def recommend(pack: Pack, facts: ProjectFacts, *, max_targets: int = DEFAULT_MAX
             "map_usable": bool(facts.map and facts.map.usable),
             "decisions_root": facts.decisions_root_rel,
             "scan_sha256": scan_fingerprint(facts),
+            "scan_records_sha256": scan_records_fingerprint(facts),
             "scoring_model": facts.config.assurance.scoring.model,
         },
         limits={"max_targets_per_action": max_targets},

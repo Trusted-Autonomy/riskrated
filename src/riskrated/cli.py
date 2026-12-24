@@ -180,7 +180,7 @@ ROUTED_GROUP_HELP: dict[str, str] = {
     "baseline": "record or diff the control baseline (row removals, loosened settings)",
     "score": "compare, export or map risk scores between raters",
     "assurance": "write the assurance-case document",
-    "scans": "scan results (bandit, pip-audit, generic) as evidence with an expiry",
+    "scans": "scan results (SARIF, bandit, pip-audit, generic) as evidence with an expiry",
     "findings": "external-review findings, provenance and fixed-unverified state",
     "verify-fix": "rerun the covering tests of a finding and record the commit",
     "gaps": "list the open gaps as a gap list",

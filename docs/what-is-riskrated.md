@@ -8,7 +8,7 @@ timestamp: 2026-12-02
 
 # RiskRated: what it is and isn't, and how to use it
 
-> **Status.** pre-release (0.1.0a5). Reviewed by AI only; no human practitioner has reviewed it. The GDPR and privacy features are a proof of concept, untested beyond invented examples.
+> **Status.** pre-release (0.1.0a6). Reviewed by AI only; no human practitioner has reviewed it. The GDPR and privacy features are a proof of concept, untested beyond invented examples.
 
 > **License.** Apache-2.0.
 
@@ -21,7 +21,10 @@ The **risk register** ([glossary](glossary.md#register)) is a list of things tha
 * which high risks cite no test, or cite a test that was deleted;
 * which tests belong to no risk;
 * which [compound decisions](glossary.md#decision) in the code (`if a and (b or c): deny`) are not tested every way that matters ([MC/DC](glossary.md#mcdc));
-* evidence against a standard you choose, clause by clause.
+* evidence against a standard you choose, clause by clause;
+* whether the security scanners you chose ran recently and left nothing new, and which findings no risk row covers yet. riskrated reads their reports; it never runs a scanner.
+
+Tests, scanners and standards each see things the others cannot, and none of them sees what is missing, such as a missing size limit. How they fit together: [how-to-baseline-three-ways.md](how-to-baseline-three-ways.md).
 
 Reports record the tool version, the git commit and hashes of the config and the register, so a result can be repeated (exactly which hashes: see the table below). A register is written once and then drifts; riskrated makes a machine re-check the risk-to-test link on every change.
 
@@ -108,13 +111,13 @@ Applying a standard means riskrated takes each clause of it, runs the checks it 
 
 | Pack | Clauses | Disposition | Code-verifiable: encoded of total | Status |
 |---|---|---|---|---|
-| NIST SSDF 1.1 (SP 800-218) | 42 | 7 compiled, 30 judgment, 5 out of scope | 7 of 20 | unreviewed draft, 50 mappings UNVERIFIED |
-| OWASP ASVS 5.0.0 | 345 | 345 judgment | 0 of 258 | unreviewed draft, written by AI, 347 context mappings UNVERIFIED |
+| NIST SSDF 1.1 (SP 800-218) | 42 | 20 compiled, 17 judgment, 5 out of scope | 20 of 20 | unreviewed draft, 66 mappings UNVERIFIED |
+| OWASP ASVS 5.0.0 | 345 | 164 compiled, 181 judgment | 164 of 258 | unreviewed draft, written by AI, 557 mappings UNVERIFIED |
 | OWASP API Security Top 10 (2023) | 10 | 1 compiled, 9 judgment | 1 of 6 | unreviewed draft, 15 mappings UNVERIFIED |
 | SOC 2 Trust Services Criteria (AICPA 2017, points of focus 2022) | 61 | 3 compiled, 46 judgment, 12 out of scope | 3 of 6 | unreviewed draft, written by AI, 82 mappings UNVERIFIED; most criteria are organisational, and a Type 2 report covers a period, which riskrated does not show; not affiliated with or endorsed by the AICPA |
 | GDPR, Regulation (EU) 2016/679, selected articles | 54 | 9 compiled, 42 judgment, 3 out of scope | 9 of 15 | unreviewed draft, 43 mappings UNVERIFIED; not reviewed by a data protection officer or counsel |
 
-Counts from `rr standard show gdpr` (or another pack id; the id is required): NIST SSDF and OWASP 2026-11-22, `gdpr` 2026-12-01 (VERIFIED). The `gdpr` clause ids were compared with an unofficial transcription only, not the official text. The code-verifiable counts come from `rr standard list` (2026-12-21).
+Counts from `rr standard show gdpr` (or another pack id; the id is required): OWASP 2026-11-22, `gdpr` 2026-12-01 (VERIFIED), NIST SSDF 2026-12-22 (after the monitors were added). The `gdpr` clause ids were compared with an unofficial transcription only, not the official text. The code-verifiable counts come from `rr standard list` (NIST SSDF 2026-12-22, the others 2026-12-21).
 
 * **compiled:** automated checks give *partial* evidence, never evidence the practice is carried out.
 * **judgment:** a person assesses it; riskrated supplies the question and context.

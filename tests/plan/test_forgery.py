@@ -278,5 +278,5 @@ def test_the_report_summary_carries_the_code_verifiable_line(env: Env, plan_path
     text = render_report(pack, plan, plan_sha256=None)
     assert f"- Code-verifiable: {pack.coverage_line()}" in text
     assert (
-        "7 of 20 code-verifiable clauses have an encoded monitor (13 more could be encoded)" in text
+        "20 of 20 code-verifiable clauses have an encoded monitor (0 more could be encoded)" in text
     )

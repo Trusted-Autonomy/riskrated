@@ -3,9 +3,19 @@
 Data only, no imports from the rest of riskrated, so the pack validator can check a mapping
 without loading the collectors. `riskrated.plan.collectors` implements exactly these names; a test
 asserts the two sets are equal.
+
+`source_rule`, `config_rule` and `test_rule` are one collector each for a whole family of monitors:
+`params.rule` names a rule registered in `riskrated.standards.monitors` (checked by the pack
+validator against that package's light index, not against this file) and `params.args` are that
+rule's own arguments.
 """
 
 from __future__ import annotations
+
+# the scan kinds a `scan_evidence` mapping may name (a test asserts this equals
+# `riskrated.scans.settings.KINDS`) and how several kinds combine
+SCAN_KINDS: tuple[str, ...] = ("sast", "dependency-audit", "secret-scan", "api-fuzz")
+SCAN_MATCH: tuple[str, ...] = ("all", "any")
 
 # collector id -> (summary, allowed params, required params)
 COLLECTOR_SPECS: dict[str, tuple[str, frozenset[str], frozenset[str]]] = {
@@ -85,4 +95,34 @@ COLLECTOR_SPECS: dict[str, tuple[str, frozenset[str], frozenset[str]]] = {
         frozenset({"pack", "label"}),
         frozenset({"pack"}),
     ),
+    "scan_evidence": (
+        "a recorded scan (`rr scans record`) of each named kind exists, is current, versioned and "
+        "complete, with no findings above the baseline (a scan was recorded; not a verdict on "
+        "the code)",
+        frozenset({"kinds", "match", "label"}),
+        frozenset({"kinds"}),
+    ),
+    "source_rule": (
+        "a named monitor rule scanned over source files (a fact about files, not an assessment)",
+        frozenset({"rule", "args"}),
+        frozenset({"rule"}),
+    ),
+    "config_rule": (
+        "a named monitor rule scanned over configuration, CI and manifest files (a fact about "
+        "files, not an assessment)",
+        frozenset({"rule", "args"}),
+        frozenset({"rule"}),
+    ),
+    "test_rule": (
+        "a named monitor rule scanned over test files (syntax only: the tests were not run)",
+        frozenset({"rule", "args"}),
+        frozenset({"rule"}),
+    ),
+}
+
+# collector id -> the rule kind it runs (see riskrated.standards.monitorkit.model.KINDS)
+RULE_COLLECTORS: dict[str, str] = {
+    "source_rule": "source",
+    "config_rule": "config",
+    "test_rule": "test",
 }

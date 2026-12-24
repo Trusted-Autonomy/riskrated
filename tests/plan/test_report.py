@@ -59,10 +59,10 @@ def test_report_has_a_section_per_clause_with_evidence_gaps_and_judgment_items(
     assert report(env, plan_path, out) == 0
     text = out.read_text(encoding="utf-8")
     assert len(re.findall(r"^#### (PO|PS|PW|RV)\.\d+\.\d+ ", text, re.M)) == 42
-    assert text.count("**Evidence found (automated):**") == 7
-    assert text.count("**Gaps:**") == 7
-    assert text.count("**Needs human review:**") == 7
-    assert text.count("**Judgment item (human review; riskrated gives no verdict):**") == 30
+    assert text.count("**Evidence found (automated):**") == 20
+    assert text.count("**Gaps:**") == 20
+    assert text.count("**Needs human review:**") == 20
+    assert text.count("**Judgment item (human review; riskrated gives no verdict):**") == 17
     assert text.count("**Not assessed by riskrated.**") == 5
     assert "NOT YET APPROVED" in text
     assert "UNVERIFIED" in text

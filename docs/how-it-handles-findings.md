@@ -94,6 +94,8 @@ rr findings status
 rr check findings [--no-probe] [--format text|json]
 ```
 
+`rr gaps` lists register rows below the coverage threshold only when a run record exists (`rr run` writes one); `rr check coverage` needs no run record. Without one, `rr gaps` prints `rr gaps: note: N register row(s) fail rr check coverage and are not listed here` on stderr, so "No gaps." is not read as "coverage passes". The listing and the exit code are unchanged.
+
 `rr gaps --format t-sec` (default) writes a working paper in the review-report layout: a findings table `| ID | Sev | File:line | What | Fix | Gap | Next step |`, a gap-list table `| Test | Isolates | Setup / inputs | Expected |` (rows `T-SEC-1`...) of tests still to write (the report's proposed tests, else a synthesised one such as `test_f02_open_redirect`), and, if a run record exists, register rows below the coverage threshold. Output is deterministic. `rr gaps` exits 0 whatever it lists (`--strict`: 1).
 
 `rr findings import` reads those tables back, writes `riskrated.findings.json` (or `[findings] imported`) and prints counts. An input with no finding table and no gap-list table is exit 2 and writes nothing.

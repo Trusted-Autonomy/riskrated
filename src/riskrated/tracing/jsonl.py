@@ -11,19 +11,22 @@ any number of ``result`` / ``test`` / ``obs`` / ``anomaly`` / ``loaded`` / ``mod
 one final ``end`` line whose ``digest`` is the SHA-256 of every byte before it. A file without a
 valid ``end`` line is truncated (the process died or the writer lost data): its complete lines are
 still merged so the report can show what was seen, but it is a problem, and a problem fails the
-gate. Nothing here trusts a file: the run record lists each file with its SHA-256, and the header
-must bind it to this run, role, tracer, runtime version and plan.
+gate, unless a `[tracing] force_terminated` entry says a test kills that process on purpose (see
+`collect`). Nothing here trusts a file: the run record lists each file with its SHA-256, and the
+header must bind it to this run, role, tracer, runtime version and plan.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from riskrated.tracing import evidence as ev
+from riskrated.tracing.config import ForceTerminated
 
 SCHEMA = "rr-trace-jsonl-v1"
 SUFFIX = ".jsonl"
@@ -143,16 +146,20 @@ def _check_line(rec: object) -> dict[str, Any]:
 
 def _parse(
     raw: bytes, role: str, name: str, expected: Mapping[str, Any]
-) -> tuple[list[dict[str, Any]], dict[str, Any] | None, list[str]]:
-    """Verify one file's bytes. Returns (lines to merge, end record or None, problems)."""
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None, list[str], list[str]]:
+    """Verify one file's bytes. Returns (lines to merge, end record or None, problems, cut).
+
+    `cut` holds the messages for a file that simply stops: a half-written last line, a missing
+    `end` line, nothing complete at all. They are kept apart from `problems` because a
+    `force_terminated` entry may cover them; every other problem is final. A file with a valid
+    `end` line never has `cut` messages (data after it is a problem)."""
     problems: list[str] = []
+    cut: list[str] = []
     if len(raw) > MAX_FILE_BYTES:
-        return [], None, [f"{role}: trace file {name} exceeds {MAX_FILE_BYTES} bytes (refused)"]
+        return [], None, [f"{role}: trace file {name} exceeds {MAX_FILE_BYTES} bytes (refused)"], []
     pieces = raw.split(b"\n")
     tail = pieces.pop()  # what follows the last newline: b"" for a cleanly terminated file
-    truncated = bool(tail)
-    if truncated:
-        problems.append(f"{role}: trace file {name} ends in a partial line (process died?)")
+    partial = f"{role}: trace file {name} ends in a partial line (process died?)" if tail else ""
     lines: list[dict[str, Any]] = []
     end: dict[str, Any] | None = None
     offset = 0
@@ -175,7 +182,7 @@ def _parse(
                         f"{role}: trace file {name} is bound to a different "
                         f"{', '.join(wrong)} than this run (foreign or stale trace)"
                     )
-                    return [], None, problems
+                    return [], None, ([partial] if partial else []) + problems, []
             elif isinstance(rec, dict) and rec.get("t") == "end":
                 if end is not None:
                     raise _Bad("a second end line")
@@ -193,14 +200,49 @@ def _parse(
             offset += len(piece) + 1
     except _Bad as exc:
         problems.append(f"{role}: trace file {name} is malformed: {exc}")
-        return [], None, problems
+        return [], None, ([partial] if partial else []) + problems, []
+    if partial:
+        (cut if end is None else problems).insert(0, partial)
     if not pieces:
-        problems.append(f"{role}: trace file {name} is empty")
+        cut.append(f"{role}: trace file {name} is empty")
     elif end is None:
-        problems.append(
-            f"{role}: trace file {name} has no end line (truncated: crash, kill or lost flush)"
+        cut.append(
+            f"{role}: trace file {name} has no end line (truncated: the process crashed, was "
+            "killed or lost a flush; a test that starts an instrumented daemon and kills it "
+            "leaves this, and the gate fails until the test lets the process exit normally or the "
+            "process is listed in `[tracing] force_terminated`)"
         )
-    return lines, end, problems
+    return lines, end, problems, cut
+
+
+def _worker_of(name: str, role: str) -> str:
+    """The `<worker>` of `process-<role>-<worker>-<pid>.jsonl`."""
+    stem = name.removeprefix(f"process-{role}-").removesuffix(SUFFIX)
+    return stem.rsplit("-", 1)[0]
+
+
+def _tests_named(lines: Sequence[Mapping[str, Any]]) -> set[str]:
+    """Test ids a file's lines refer to; the `<outside-test>` placeholder is not a test."""
+    named = {str(rec["test"]) for rec in lines if rec["t"] in ("test", "result", "obs")}
+    return {n for n in named if not (n.startswith("<") and n.endswith(">"))}
+
+
+def _covering_flag(
+    flags: Sequence[ForceTerminated], worker: str, lines: Sequence[Mapping[str, Any]]
+) -> int | None:
+    """Position of the first entry that covers a cut-short file, or None.
+
+    A `process` entry covers the file whose worker name it matches. A `test` entry covers a file
+    only when the file names at least one test and every test it names matches: a process that
+    several tests share is not covered by a pattern that fits only some of them."""
+    tests = _tests_named(lines)
+    for index, flag in enumerate(flags):
+        if flag.process:
+            if fnmatch.fnmatchcase(worker, flag.process):
+                return index
+        elif tests and all(fnmatch.fnmatchcase(t, flag.test) for t in tests):
+            return index
+    return None
 
 
 def collect(
@@ -209,11 +251,21 @@ def collect(
     """Load and verify every ``process-<role>-*.jsonl`` file of `role` into `RunData`; the
     `collect` of a tracer that writes this format. Same contract as `evidence.load_run`: returns
     (data, problems), `data` is None when the role is absent from the record, and any problem
-    makes the run untrustworthy for the gate."""
+    makes the run untrustworthy for the gate.
+
+    One class of problem can be covered by the run's `force_terminated` settings: a file that just
+    stops (no `end` line, possibly a half-written last line). When an entry covers such a file and
+    the file has no other problem, the file's complete lines are merged as usual, the half line is
+    dropped, and the file is recorded in `RunData.ignored` instead of being a problem. Anything
+    else wrong with the file, or with any other file, stays a problem."""
     entry = record.get("runs", {}).get(role)
     if entry is None:
         return None, [f"run record has no {role!r} run"]
     problems: list[str] = []
+    flags = [
+        ForceTerminated(reason=f["reason"], test=f.get("test", ""), process=f.get("process", ""))
+        for f in record.get("settings", {}).get("force_terminated", ())
+    ]
     listed: Mapping[str, str] = entry["files"]
     traces = run_dir / ev.TRACE_DIR
     run = ev.RunData(role)
@@ -243,8 +295,25 @@ def collect(
         if ev.sha256_bytes(raw) != listed[name]:
             problems.append(f"{role}: trace file {name} does not match the hash in the run record")
             continue
-        lines, end, file_problems = _parse(raw, role, name, expected)
+        lines, end, file_problems, cut = _parse(raw, role, name, expected)
         problems.extend(file_problems)
+        if cut:
+            worker = _worker_of(name, role)
+            covered = None if file_problems else _covering_flag(flags, worker, lines)
+            if covered is None:
+                problems.extend(cut)
+            else:
+                run.ignored.append(
+                    ev.IgnoredTermination(
+                        role=role,
+                        file=name,
+                        worker=worker,
+                        flag=covered,
+                        reason=flags[covered].reason,
+                        complete_lines=len(lines),
+                        partial_line_dropped=bool(raw) and not raw.endswith(b"\n"),
+                    )
+                )
         if lines or end is not None:
             _merge_file(run, lines, end)
     return run, problems

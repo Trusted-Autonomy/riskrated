@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 from riskrated import __version__
@@ -35,6 +37,23 @@ EVIDENCE_JSON = "trace-evidence.json"
 REPORT_MD = "report.md"
 
 USAGE = __doc__ or ""
+
+
+@contextmanager
+def _terminate_cleanly() -> Iterator[None]:
+    """Turn SIGTERM and SIGHUP into an exit, so the run's `finally` blocks still remove the sandbox
+    and kill the test runner's process group (by default the signal ends rr with neither)."""
+
+    def stop(signum: int, _frame: object) -> None:
+        raise SystemExit(128 + signum)
+
+    wanted = (signal.SIGTERM, signal.SIGHUP)
+    previous = {sig: signal.signal(sig, stop) for sig in wanted}
+    try:
+        yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 def _common(p: argparse.ArgumentParser) -> None:
@@ -137,15 +156,16 @@ def _cmd_run(argv: list[str]) -> int:
     lock_path = Path(settings.lock)
     if not lock_path.is_absolute():
         lock_path = project / lock_path
-    run_dir, gate = trace_run(
-        project,
-        settings,
-        lock_path=lock_path,
-        tool_version=__version__,
-        config_path=config_path,
-        log=lambda m: print(m, file=sys.stderr),
-        keep_sandbox=ns.keep_sandbox,
-    )
+    with _terminate_cleanly():
+        run_dir, gate = trace_run(
+            project,
+            settings,
+            lock_path=lock_path,
+            tool_version=__version__,
+            config_path=config_path,
+            log=lambda m: print(m, file=sys.stderr),
+            keep_sandbox=ns.keep_sandbox,
+        )
     ctx = load_context(run_dir, project, check_tree=False, tool_version=__version__)
     _emit(run_dir, ctx, gate)
     return _print_verdict(run_dir, gate)

@@ -10,6 +10,7 @@ import argparse
 import sys
 from collections import Counter
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
 from riskrated.errors import RiskratedError
@@ -30,6 +31,15 @@ EXIT_ERROR = 2
 DEFAULT_OUT_DIR = ".riskrated"
 
 
+def _as_of_arg(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--as-of",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="the date scan records are judged against (expiry); default: today (UTC)",
+    )
+
+
 def _project_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--config", type=Path, default=Path("riskrated.toml"), help="riskrated.toml")
     p.add_argument("--root", type=Path, help="project root (default: the config file's directory)")
@@ -44,6 +54,7 @@ def _project_args(p: argparse.ArgumentParser) -> None:
         help="directory (relative to the root) that `rr scan decisions` runs over; default: the "
         "root recorded in the --map result",
     )
+    _as_of_arg(p)
 
 
 def _facts(args: argparse.Namespace, plan_decisions_root: str | None = None) -> ProjectFacts:
@@ -52,6 +63,7 @@ def _facts(args: argparse.Namespace, plan_decisions_root: str | None = None) -> 
         root=args.root,
         map_path=args.map,
         decisions_root=args.decisions_root or plan_decisions_root,
+        as_of=getattr(args, "as_of", None),
     )
 
 
@@ -133,6 +145,7 @@ def _check_parser() -> argparse.ArgumentParser:
     p.add_argument("--root", type=Path)
     p.add_argument("--map", type=Path, help="`rr map` result, to re-derive the evidence from")
     p.add_argument("--decisions-root", help="default: the root recorded in the plan")
+    _as_of_arg(p)
     p.add_argument(
         "--pack-dir",
         type=Path,

@@ -107,27 +107,72 @@ HINTS: dict[str, dict[str, Any]] = {
 }
 
 NATURE_KEYS = ("nature", "nature_note", "candidate_monitor")
+KEPT_DISPOSITIONS = ("compiled", "out_of_scope")
+VERSION = "0.3.0"
 
 
-def existing_natures() -> dict[str, dict[str, Any]]:
-    """`nature` fields of the pack on disk, by clause id. They are classifications of what a clause
-    asks for, kept in the pack file (not in the fragments); a rebuild copies them across."""
+def _walk(node: Any) -> Any:
+    yield node
+    if isinstance(node, dict):
+        for value in node.values():
+            yield from _walk(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _walk(value)
+
+
+def _share_hint_params(node: Any, shared: set[int]) -> Any:
+    """Make a kept clause alias the very objects a regenerated clause aliases. YAML anchors (`&id001`)
+    are written for objects that occur twice, so a kept clause's params that were an alias in the file
+    (it defines the anchor a later clause uses, or points at one defined earlier) must be the same object
+    as the matching hint's params; otherwise the rebuilt file would write the anchors differently."""
+    if isinstance(node, dict):
+        if id(node) in shared:
+            for spec in HINTS.values():
+                if "params" in spec and spec["params"] == node:
+                    return spec["params"]
+        return {k: _share_hint_params(v, shared) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_share_hint_params(v, shared) for v in node]
+    return node
+
+
+def existing_pack() -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """What a rebuild must not regenerate, read from the pack on disk: `(natures, kept)`, both by clause id.
+
+    `natures`: the `nature` fields of the judgment clauses; classifications of what a clause asks for,
+    kept in the pack file (not in the fragments).
+    `kept`: every `compiled` (and `out_of_scope`) clause, whole and verbatim. Those are decisions made
+    after the fragments were written (a monitor, its mappings, the automated scope, the human part), and
+    the fragments know nothing about them."""
     path = PACK_DIR / "constitution.yaml"
     if not path.exists():
-        return {}
+        return {}, {}
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return {
+    clauses = data.get("clauses", [])
+    seen: dict[int, int] = {}
+    for node in _walk(clauses):
+        if isinstance(node, (dict, list)):
+            seen[id(node)] = seen.get(id(node), 0) + 1
+    shared = {i for i, n in seen.items() if n > 1}
+    natures = {
         c["id"]: {k: c[k] for k in NATURE_KEYS if k in c}
-        for c in data.get("clauses", [])
-        if c.get("disposition") != "compiled"
+        for c in clauses
+        if c.get("disposition") not in KEPT_DISPOSITIONS
     }
+    kept = {
+        c["id"]: _share_hint_params(c, shared)
+        for c in clauses
+        if c.get("disposition") in KEPT_DISPOSITIONS
+    }
+    return natures, kept
 
 
 def warn_missing_natures(clauses: list[dict[str, Any]]) -> None:
-    missing = [c["id"] for c in clauses if c["disposition"] != "compiled" and "nature" not in c]
+    missing = [c["id"] for c in clauses if c["disposition"] not in KEPT_DISPOSITIONS and "nature" not in c]
     if missing:
         print(
-            f"warning: {len(missing)} judgment/out_of_scope clause(s) have no nature yet "
+            f"warning: {len(missing)} judgment clause(s) have no nature yet "
             f"({', '.join(missing[:6])}{', ...' if len(missing) > 6 else ''}); "
             "`rr check standard` fails until each gets one",
             file=sys.stderr,
@@ -266,8 +311,16 @@ def build(raw: dict[str, Any], reqs: list[dict[str, Any]], source_path: Path) ->
     if problems:
         sys.exit("fragments are not ready:\n  " + "\n  ".join(problems[:40]) + (f"\n  ... {len(problems) - 40} more" if len(problems) > 40 else ""))
     clauses: list[dict[str, Any]] = []
-    natures = existing_natures()
+    natures, kept = existing_pack()
+    ids = {r["id"] for r in reqs}
+    if gone := sorted(set(kept) - ids):
+        sys.exit(f"the pack holds compiled or out_of_scope clauses for ids not in the source: {', '.join(gone)}")
     for req in sorted(reqs, key=lambda r: _sort_key(r["id"])):
+        if req["id"] in kept:
+            if kept[req["id"]].get("source_sha256") != fingerprint(req["text"]):
+                sys.exit(f"{req['id']}: the kept {kept[req['id']]['disposition']} clause has a different source_sha256 than the source text; fix it by hand")
+            clauses.append(kept[req["id"]])
+            continue
         frag = fragments[req["id"]]
         context = []
         for n, hint in enumerate(frag.get("context") or [], 1):
@@ -319,7 +372,7 @@ def build(raw: dict[str, Any], reqs: list[dict[str, Any]], source_path: Path) ->
         "schema_version": 1,
         "schema_status": "provisional",
         "id": PACK_ID,
-        "version": "0.1.0",
+        "version": VERSION,
         "title": "OWASP Application Security Verification Standard 5.0.0",
         "short_title": "OWASP ASVS 5.0.0",
         "status": "unreviewed-draft",
@@ -352,7 +405,7 @@ def build(raw: dict[str, Any], reqs: list[dict[str, Any]], source_path: Path) ->
         "review": {
             "practitioner_review": "none",
             "note": (
-                "Until a practitioner signs off, every paraphrase, review question and context mapping is UNVERIFIED. "
+                "Until a practitioner signs off, every paraphrase, review question, context mapping, nature and monitor is UNVERIFIED. "
                 "The paraphrases and questions were written by AI agents and checked by script only for "
                 "completeness, length and for not repeating the source's wording."
             ),
@@ -363,7 +416,7 @@ def build(raw: dict[str, Any], reqs: list[dict[str, Any]], source_path: Path) ->
         "practices": chapters,
         "non_claims": [
             "riskrated is an aid for software auditors and operations auditors. It reports coverage data and gaps. It does not certify, attest or claim that anyone complies with the OWASP ASVS or reaches any ASVS level.",
-            "Every clause is a judgment clause: riskrated shows facts and a review question, and a person decides. No requirement is checked by a compiled collector; the context facts (file names, a pattern pack, tested guards) say nothing about whether a requirement is met.",
+            "Some clauses have an encoded monitor that checks part of the clause on code, configuration or tests; the rest are judgment clauses, where riskrated shows facts and a review question and a person decides. No clause result, from a monitor or from a person's answer, means compliance with a requirement. The natures and the monitors are unreviewed.",
             "The level in each title (L1, L2, L3) is the level the ASVS gives the requirement. The pack does not pick a target level for a project; the project does.",
             "Evidence found by an automated collector is evidence about the project's tests, register and decisions. It is not evidence that an application is free of a weakness.",
             "A paraphrase is not the standard. Where the wording matters, read the OWASP original.",
@@ -377,11 +430,52 @@ def dump(path: Path, header: str, data: dict[str, Any]) -> None:
     path.write_text(header + body, encoding="utf-8")
 
 
+CLAUSE_START = re.compile(r"(?m)^(?=- id: )")
+ANCHOR = re.compile(r"(?m)(?<=[ :-])([&*])(id\d+)(?=[ \t]*$)")
+
+
+def clause_blocks(text: str) -> dict[str, str]:
+    """The text of each clause in a constitution file, by id."""
+    return {re.match(r"- id: (\S+)", b).group(1): b for b in CLAUSE_START.split(text)[1:]}  # type: ignore[union-attr]
+
+
+def _rename_anchors(cid: str, old_block: str, new_block: str) -> str:
+    """`old_block` with its anchor names changed to the ones `new_block` (the same clause, rebuilt) uses."""
+    old_names, new_names = ANCHOR.findall(old_block), ANCHOR.findall(new_block)
+    if [m for m, _ in old_names] != [m for m, _ in new_names]:
+        sys.exit(f"{cid}: the kept clause's anchors and aliases differ from the rebuilt ones; fix by hand")
+    names: dict[str, str] = {}
+    for (_, was), (_, now) in zip(old_names, new_names, strict=True):
+        if names.setdefault(was, now) != now:
+            sys.exit(f"{cid}: anchor {was} maps to two names")
+    return ANCHOR.sub(lambda m: m.group(1) + names[m.group(2)], old_block)
+
+
+def dump_constitution(path: Path, header: str, data: dict[str, Any], old_text: str | None) -> None:
+    """Write the constitution. A kept (compiled) clause is copied from the old file as text, so its line
+    wrapping and spelling survive, with only its anchor names (`&id001`, `*id001`) renamed to the ones
+    this dump gave the same anchors. The result must load to exactly what the plain dump loads to."""
+    body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=110, default_flow_style=False)
+    kept = {c["id"] for c in data["clauses"] if c["disposition"] in KEPT_DISPOSITIONS}
+    old = clause_blocks(old_text) if old_text else {}
+    head, *blocks = CLAUSE_START.split(body)
+    out = [head]
+    for block in blocks:
+        cid = re.match(r"- id: (\S+)", block).group(1)  # type: ignore[union-attr]
+        if cid in kept and cid in old:
+            block = _rename_anchors(cid, old[cid], block)
+        out.append(block)
+    text = "".join(out)
+    if yaml.safe_load(text) != yaml.safe_load(body):
+        sys.exit("the kept clause text does not load to the same data as the rebuilt clause; fix by hand")
+    path.write_text(header + text, encoding="utf-8")
+
+
 HEADER = (
     "# SPDX-License-Identifier: CC-BY-SA-4.0\n"
     "# Adapted from the OWASP Application Security Verification Standard 5.0.0, (c) OWASP Foundation, CC BY-SA 4.0;\n"
     "# changed: paraphrased, review questions and context facts added. See ATTRIBUTION.md.\n"
-    "# GENERATED by tools/build_asvs_pack.py from asvs-source/fragments; edit the fragments, not this file (the nature fields are kept in this file; a rebuild copies them across).\n"
+    "# GENERATED by tools/build_asvs_pack.py from asvs-source/fragments; edit the fragments, not this file (compiled clauses and the nature fields are kept in this file; a rebuild copies them across and regenerates only the judgment clauses).\n"
 )
 
 
@@ -411,8 +505,10 @@ def main() -> int:
         return 0
     pack, constitution = build(raw, reqs, args.source)
     PACK_DIR.mkdir(parents=True, exist_ok=True)
+    constitution_path = PACK_DIR / "constitution.yaml"
+    old_text = constitution_path.read_text(encoding="utf-8") if constitution_path.exists() else None
     dump(PACK_DIR / "pack.yaml", HEADER, pack)
-    dump(PACK_DIR / "constitution.yaml", HEADER, constitution)
+    dump_constitution(constitution_path, HEADER, constitution, old_text)
     print(f"wrote {PACK_DIR} ({len(reqs)} clauses)")
     return 0
 

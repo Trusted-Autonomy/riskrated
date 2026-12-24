@@ -61,16 +61,17 @@ rr assurance --report-version V        write the assurance-case document
 
 ## Evidence gates
 
-Each is off unless its `riskrated.toml` table is present; none changes the output of the commands above.
+Each is off unless its `riskrated.toml` table is present; none changes the output of the commands above. Using tests, scanners and standards together: [how-to-baseline-three-ways.md](how-to-baseline-three-ways.md). Scanner CI steps: [ci/scanners.md](ci/scanners.md).
 
 ```
-rr scans record|check|list|show|baseline  scan results (bandit, pip-audit, generic) as evidence with versions and an expiry
+rr scans record|check|list|show|baseline  scan results (SARIF 2.1.0, bandit, pip-audit, generic) as evidence with versions and an expiry
+rr scans propose                          register-gap proposals for unbaselined scan findings no row covers (writes a draft file; the register is not changed)
 rr check scans                            cited scans exist, are unexpired, current and not above baseline
 rr findings import|status|check           external-review findings, provenance, fixed-unverified state
 rr verify-fix F-01                        rerun the covering tests of a finding, record the commit
-rr gaps --format t-sec                    the open gaps as a T-SEC gap list (round-trips through import)
+rr gaps --format t-sec                    the open gaps as a T-SEC gap list (round-trips through import); rows below the coverage gate are listed only when a run record exists, else stderr says how many `rr check coverage` fails
 rr routes map|baseline|accept             route file -> security risk rows
-rr check routes --base-ref REF            every new route file has a security row
+rr check routes --base-ref REF            every new route file has a security row (per file, not per route; a note names passing files whose row cites no test; a low honest score can fail a file while a high one passes, and the score is not a reason to change)
 rr authz list / rr check authz            authorization decisions have the MC/DC vectors the solver requires
 rr mutation run|list / rr check mutation  security decisions are mutation-tested, evidence bound to source hashes
 rr pattern list|show|apply                test-scaffold pattern packs (cross-tenant-object-auth)
@@ -114,7 +115,7 @@ Nothing these generate is evidence. How it works: [how-it-applies-a-standard.md]
 
 ```
 rr standard list|show                   list or show a standard's constitution
-rr plan recommend --standard nist-ssdf  write an editable coverage plan
+rr plan recommend --standard nist-ssdf  write an editable coverage plan (`--as-of YYYY-MM-DD`: the date recorded scans are judged against; recorded scans and CI config are alternative evidence for some clauses)
 rr plan check|apply                     generate failing scaffold stubs and proposed register changes
 rr report --standard nist-ssdf          evidence against each clause
 ```
