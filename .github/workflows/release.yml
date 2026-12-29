@@ -23,6 +23,8 @@ jobs:
           echo "tag=${GITHUB_REF_NAME} riskrated=${core} riskrated-owasp=${owasp}"
           test "v${core}" = "${GITHUB_REF_NAME}"
           test "${owasp}" = "${core}"
+      - name: Release check (versions, no Unreleased heading, review hash matches the notes)
+        run: python3 scripts/release.py check "${GITHUB_REF_NAME#v}"
       - name: CHANGELOG.md must have a section for this version (it becomes the GitHub Release text)
         run: python3 scripts/release_notes.py "${GITHUB_REF_NAME#v}" > /dev/null
       - name: Build both distributions

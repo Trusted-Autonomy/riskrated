@@ -17,7 +17,7 @@ Two distributions are published from one tag by `.github/workflows/release.yml`:
 2. **Go public** (see [repository-settings.md](docs/repository-settings.md), section 1). Do this before PyPI: project URLs and the release notes point at the repository, and branch rules, required reviewers and private vulnerability reporting are only available once it is public (GitHub refuses them on a private repository on the Free plan: HTTP 403/404/422, 2026-12-17/18).
 3. **Repository settings** (repository-settings.md, sections 2 to 6): the `main` ruleset with the required checks and your approval, the release-tag ruleset, Actions approval for outside contributors, security features, CODEOWNERS.
 4. **PyPI and the two environments** (next section).
-5. Tag and release (section "Each release").
+5. Prepare, review, tag and release (section "Each release").
 
 ## Recommended tag ruleset
 
@@ -25,7 +25,7 @@ Any pushed tag matching `v*` starts `release.yml`. Its last job (`github-release
 
 ## AI-drafted release notes
 
-The notes in `CHANGELOG.md` are drafted with an AI model, and the GitHub Release publishes them. Public text drafted with AI is to be labelled as AI-generated unless a person has reviewed it and takes responsibility for it (the Apache Software Foundation's generative-tooling guidance says this and cites the EU AI Act; that reading is the maintainers', not legal advice). So `scripts/release_notes.py` puts a notice above every release's notes: "AI-generated text ... not been reviewed by a person". To remove it for a version, a named person reads that version's CHANGELOG section and adds a line `Human-reviewed-by: NAME` inside it; the line is then part of the published notes. The same applies to any announcement text. The README and the docs say that riskrated has been reviewed by AI only.
+The notes in `CHANGELOG.md` are drafted with an AI model, and the GitHub Release publishes them. Public text drafted with AI is to be labelled as AI-generated unless a person has reviewed it and takes responsibility for it (the Apache Software Foundation's generative-tooling guidance says this and cites the EU AI Act; that reading is the maintainers', not legal advice). So `scripts/release_notes.py` puts a notice above every release's notes: "AI-generated text ... not been reviewed by a person". To remove it for a version, a named person reads that version's notes with `release.py notes` and runs `release.py approve` (see "Each release"); the two review lines it adds, `Human-reviewed-by: NAME` and a hash of the reviewed text, are then part of the published notes, and the notice is dropped only while the hash matches the text. The same applies to any announcement text. The README and the docs say that riskrated has been reviewed by AI only.
 
 ## One-time PyPI and environment setup
 
@@ -44,9 +44,13 @@ The notes in `CHANGELOG.md` are drafted with an AI model, and the GitHub Release
 
 ## Each release
 
-1. Set the same `version` in `pyproject.toml`, `packages/riskrated-owasp/pyproject.toml` and `src/riskrated/__init__.py`, and refresh the pinned `pip install` lines and status lines in the docs (`grep -rn` the old version). Add a `## <version> (<date>)` section to `CHANGELOG.md` (what was added, fixed, and the known limits, in plain words): it becomes the GitHub Release text, and `release.yml` fails in its first job if the section is missing. Update `PLAN.md` if a milestone completed.
-2. Run the checks: `uv run ruff check .`, `uv run mypy`, `uv run pytest -q`.
-3. Rehearse the build locally (this is what the workflow's first job does):
+Release notes are reviewed before the tag, and the release can show that the review was of this exact text. `scripts/release.py` does the mechanical steps and commits nothing. Run it with `python`, from the repository root.
+
+1. Collect the notes during development under a `## Unreleased` heading in `CHANGELOG.md` (what was added, fixed, and the known limits, in plain words). `release.py prepare` refuses to run without it.
+2. `python scripts/release.py prepare X [--date YYYY-MM-DD]` (a clean working tree is required): renames `## Unreleased` to `## X (date)`, sets the version in the three package files and in the pins and status lines of the README and docs, rebuilds `docs/what-is-riskrated.pdf`, runs `uv lock`. Update `PLAN.md` if a milestone completed.
+3. `python scripts/release.py notes X` prints exactly what will be published for X (including the AI-generated notice, if it applies) and the `git log --oneline` since the previous tag. Read the notes against that list. If something is wrong or missing, edit the `## X` section of `CHANGELOG.md`; any edit invalidates an earlier approval (the next step records it again).
+4. `python scripts/release.py approve X --by "NAME"` appends two lines to the section: `Human-reviewed-by: NAME` and `Reviewed-text-sha256: <hash>`. The hash covers the section text without those two lines (trailing whitespace ignored). Only a person who has read the output of step 3 should run it. If the section is edited afterwards, `release.py check` and `release_notes.py` fail with a message until the notes are approved again.
+5. Run the checks: `python scripts/release.py check X`, `uv run ruff check .`, `uv run mypy`, `uv run pytest -q`. Rehearse the build (what the workflow's first job does):
 
    ```
    uv build --out-dir dist/riskrated
@@ -54,19 +58,19 @@ The notes in `CHANGELOG.md` are drafted with an AI model, and the GitHub Release
    uvx twine check dist/*/*
    ```
 
-4. Merge to `main` on `Trusted-Autonomy/riskrated`. Wait for the `ci` run to pass.
-5. Tag and push: `git tag v0.1.0a2 && git push origin v0.1.0a2`.
-6. Watch the run: `gh run watch -R Trusted-Autonomy/riskrated`. Approve the two waiting jobs in the *Actions* tab, `riskrated-owasp` first.
-7. Check from a clean environment:
+6. Commit the result on a branch (`git commit -s`), push it and open a pull request against `main` of `Trusted-Autonomy/riskrated`. Wait for the `ci` and `dco` checks to pass, then merge it. Everything happens in this repository; there is no other copy.
+7. On `main` after the merge, tag and push: `git tag vX && git push origin vX`. The workflow's first job runs `python3 scripts/release.py check X` (tag equals both package versions, every listed file names X, no `## Unreleased`, the review hash matches) and fails before anything is built or uploaded otherwise.
+8. Watch the run: `gh run watch -R Trusted-Autonomy/riskrated`. Approve the two waiting deployments in the *Actions* tab, `riskrated-owasp` first.
+9. Check from a clean environment:
 
    ```
    python3 -m venv /tmp/rr-check && /tmp/rr-check/bin/pip install "riskrated[owasp]"
    /tmp/rr-check/bin/rr standard list
    ```
 
-   The workflow's last job (`github-release`) then creates the GitHub Release for the tag: the CHANGELOG section as text, the wheels and sdists attached, marked pre-release for `a`, `b` and `rc` versions. It needs no click. Check `gh release view v<version> -R Trusted-Autonomy/riskrated`.
+   The workflow's last job (`github-release`) then creates the GitHub Release for the tag: the CHANGELOG section as text, the wheels and sdists attached, marked pre-release for `a`, `b` and `rc` versions. It needs no click. Check `gh release view vX -R Trusted-Autonomy/riskrated`.
 
-   An alpha is a pre-release. `pip install riskrated` installs it only while no stable release exists (pip falls back to pre-releases when nothing else satisfies the request); once a stable one exists, use `--pre` or pin `riskrated==0.1.0a2`.
+A release whose section has no review line still publishes, with the AI-generated notice above the notes. A review line with a missing or stale hash does not publish: the run fails. An alpha is a pre-release. `pip install riskrated` installs it only while no stable release exists; once a stable one exists, use `--pre` or pin `riskrated==X`.
 
 ## When something goes wrong
 
