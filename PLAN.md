@@ -30,8 +30,8 @@ The design plans are in `docs/plans/` (start at `00-plan-of-plans.md`); this fil
 Apache-2.0 with NOTICE; `rr ci pr` uses the stricter of base and head config; unscanned-language notice and `--check`; `PASS (listed, not executed)` coverage wording and `--require-executed`; draft deny list; labelled health-field scrubbing; `rr draft apply --renumber`; `rr draft groom` and `groom eval` (docs/groom.md).
 
 ### v0.0.0.5 — Public repository cutover
-<!-- status: pending -->
-Adopters pin the public repository at a commit that has the P0 fixes, re-run their gates and re-record; then the old internal repository is archived (read-only), not deleted. Install docs show the PyPI form once the package is published.
+<!-- status: done -->
+Decided 2026-12-28: all development, review and releases happen in the public repository, through pull requests. The earlier private repository is not used any more and receives no pushes. Projects that used riskrated from a checkout of it install a published release and re-record their decisions locks.
 
 ### v0.0.0.6 — One folder policy for scan, plan and draft
 <!-- status: done -->

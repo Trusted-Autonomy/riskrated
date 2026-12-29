@@ -129,7 +129,8 @@ def test_published_notes_carry_the_ai_notice_until_a_person_signs_them_off() -> 
     plain = module.published("- a note")
     assert plain.startswith(module.AI_NOTICE) and plain.endswith("- a note")
     assert "not been reviewed by a person" in plain
-    signed = "Human-reviewed-by: A. Reviewer\n\n- a note"
+    signed = "- a note\n\nHuman-reviewed-by: A. Reviewer"
+    signed += f"\nReviewed-text-sha256: {module.text_hash(signed)}"
     assert module.published(signed) == signed
     empty_name = module.published("Human-reviewed-by:\n- a note")
     assert empty_name.startswith(module.AI_NOTICE)
