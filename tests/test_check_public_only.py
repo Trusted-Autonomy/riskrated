@@ -16,6 +16,7 @@ sys.modules["check_public_only"] = mod
 spec.loader.exec_module(mod)
 
 ORG = mod.ORG
+HOME = "/" + "Users"  # built here so this file does not trip the rule it tests
 
 
 def make_repo(tmp_path: Path, files: dict[str, str]) -> str:
@@ -52,7 +53,7 @@ def test_ssh_and_dot_git_forms_are_caught(tmp_path: Path) -> None:
 def test_a_home_directory_path_fails_but_a_bare_directory_name_does_not(tmp_path: Path) -> None:
     root = make_repo(
         tmp_path,
-        {**ALLOW, "a.md": "cd /Users/someone/work\n", "b.py": 'assert "/Users/" not in text\n'},
+        {**ALLOW, "a.md": f"cd {HOME}/someone/work\n", "b.py": f'assert "{HOME}/" not in text\n'},
     )
     problems = mod.check(root, None, None)
     assert problems == ["a.md:1: absolute home-directory path"]
