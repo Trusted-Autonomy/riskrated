@@ -58,7 +58,7 @@ Release notes are reviewed before the tag, and the release can show that the rev
    uvx twine check dist/*/*
    ```
 
-6. Commit the result on a branch (`git commit -s`), push it and open a pull request against `main` of `Trusted-Autonomy/riskrated`. Wait for the `ci` and `dco` checks to pass, then merge it. Everything happens in this repository; there is no other copy.
+6. Commit the result on a branch (`git commit -s`), push it and open a pull request against `main` of `Trusted-Autonomy/riskrated`. Wait for the `ci`, `dco` and `public-only` checks to pass; the maintainer approves and merges it. An AI agent stops after opening the pull request. Everything happens in this repository; there is no other copy.
 7. On `main` after the merge, tag and push: `git tag vX && git push origin vX`. The workflow's first job runs `python3 scripts/release.py check X` (tag equals both package versions, every listed file names X, no `## Unreleased`, the review hash matches) and fails before anything is built or uploaded otherwise.
 8. Watch the run: `gh run watch -R Trusted-Autonomy/riskrated`. Approve the two waiting deployments in the *Actions* tab, `riskrated-owasp` first.
 9. Check from a clean environment:

@@ -19,19 +19,19 @@ CONTRIBUTING.md asks for a `Signed-off-by:` line on every commit. The `dco` work
 
 What it does:
 
-* `signoff` (the `dco` workflow) and `test` (the `ci` workflow) must pass before a merge.
+* `signoff` (the `dco` workflow), `test` (the `ci` workflow) and `public-only` (the `public-only` workflow, `scripts/check_public_only.py`) must pass before a merge.
 * A pull request needs one approving review, and the review must come from a code owner. `.github/CODEOWNERS` names `@michaelhunley` for every path, so only your approval counts. New pushes dismiss an earlier approval; open review comments must be resolved.
 * No force pushes to `main`, no deletion of `main`.
-* **You can bypass it.** GitHub does not let an author approve their own pull request, so with a single maintainer your own pull requests could never merge without a bypass. The bypass list below has *Repository admin* with mode *Always*, so you can merge your own work and automation that pushes to `main` still can. When everything goes through pull requests, change the mode to *Pull request only*; then even you must open a pull request (still no second approver is needed).
+* **The maintainer can bypass it, but only through a pull request.** GitHub does not let an author approve their own pull request, so with a single maintainer a pull request the maintainer wrote could never merge without a bypass. The bypass list has *Repository admin* with mode *Pull request only* (set 2026-12-31): the maintainer must still open a pull request, nothing can be pushed straight to `main`, and the maintainer's own merge is the approval. Automation and AI agents never merge: they open the pull request and stop.
 
 Browser:
 
 1. *Settings → Rules → Rulesets → New ruleset → New branch ruleset*. Name `main`, Enforcement `Active`.
-2. *Bypass list → Add bypass → Repository admin*, mode *Always*.
+2. *Bypass list → Add bypass → Repository admin*, mode *Pull request only*.
 3. *Target branches → Add target → Include default branch*.
 4. Tick *Restrict deletions* and *Block force pushes*.
 5. Tick *Require a pull request before merging*: required approvals `1`, *Dismiss stale pull request approvals when new commits are pushed*, *Require review from Code Owners*, *Require conversation resolution before merging*.
-6. Tick *Require status checks to pass*, *Add checks*: add **`signoff`** and **`test`**. A check is only offered after it has run once on a pull request, so open a throwaway pull request first if one is missing. Leave *Require branches to be up to date* off.
+6. Tick *Require status checks to pass*, *Add checks*: add **`signoff`**, **`test`** and **`public-only`**. A check is only offered after it has run once on a pull request, so open a throwaway pull request first if one is missing. Leave *Require branches to be up to date* off.
 7. *Create*.
 
 Command `[UNVERIFIED]`:
@@ -44,7 +44,7 @@ gh api -X POST repos/$REPO/rulesets --input - <<'JSON'
   "enforcement": "active",
   "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
   "bypass_actors": [
-    { "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }
+    { "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" }
   ],
   "rules": [
     { "type": "deletion" },
@@ -58,7 +58,7 @@ gh api -X POST repos/$REPO/rulesets --input - <<'JSON'
     } },
     { "type": "required_status_checks", "parameters": {
         "strict_required_status_checks_policy": false,
-        "required_status_checks": [ { "context": "signoff" }, { "context": "test" } ]
+        "required_status_checks": [ { "context": "signoff" }, { "context": "test" }, { "context": "public-only" } ]
     } }
   ]
 }
@@ -115,10 +115,14 @@ Read with `gh api` after the settings were applied in the browser (the `POST` JS
 
 * Visibility public; private vulnerability reporting `enabled: true`; Dependabot alerts on; secret scanning enabled; push protection enabled (set with the `PATCH` above, which returned `enabled`).
 * Fork pull request approval `all_external_contributors`; workflow permissions `read`, cannot approve pull requests.
-* Ruleset `main`: deletion and force pushes blocked; one approving review, code-owner review required, stale approvals dismissed, threads resolved; required checks `signoff` and `test`; bypass for repository admins and organization admins, always.
+* Ruleset `main`: deletion and force pushes blocked; one approving review, code-owner review required, stale approvals dismissed, threads resolved; required checks `signoff` and `test`; bypass for repository admins and organization admins, *always* until 2026-12-31, since then *pull request only* (changed with `gh api -X PUT`, read back). `public-only` is added as a required check after its first run on a pull request.
 * Ruleset `release tags`: pattern `refs/tags/v*`; creation, deletion and non-fast-forward blocked; the same bypass.
 * Environments `pypi` and `pypi-owasp`: tags `v*` only, required reviewer set.
 * Not enabled: Dependabot security updates (it opens pull requests on its own; turn on if wanted).
+
+## 3a. The private pattern list for the `public-only` check
+
+`scripts/check_public_only.py` needs a list of patterns that name private things. The list must not be in this repository, because the list itself would name them. It is the repository secret `PRIVATE_DENYLIST`: a Python regular expression, set with `gh secret set PRIVATE_DENYLIST -R Trusted-Autonomy/riskrated < patterns.txt` by a maintainer. A pull request from this repository fails if the secret is unset. Pull requests from forks get no secrets, so they run only the two rules that need none (links to organisation repositories not listed in `.github/public-repos.txt`; absolute home-directory paths).
 
 ## What these settings do not do
 

@@ -1,0 +1,23 @@
+name: public-only
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  public-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A pull request from this repository must pass the private pattern list (a repository secret).
+      - name: No private material (with the private pattern list)
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PRIVATE_DENYLIST: ${{ secrets.PRIVATE_DENYLIST }}
+        run: python3 scripts/check_public_only.py --require-denylist "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+      # Secrets are not given to forks, so a fork runs the rules that need no secret; the maintainer's
+      # review covers the rest.
+      - name: No private material (rules without the secret)
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: python3 scripts/check_public_only.py

@@ -26,6 +26,12 @@ copyright. The DCO gives the project no right to change the license; that would 
 **Code written with an AI tool.** The sign-off is still yours: you have read it, you stand behind it, and
 you have the right to submit it. If a tool wrote a substantial part, say so in the pull request.
 
+## How a change gets in
+
+Every change to `main` is a pull request. Work on a branch, or in a git worktree made from this repository (`git worktree add ../riskrated-worktrees/NAME -b NAME origin/main`), never on `main`. The pull request must pass three required checks: `signoff` (DCO), `test` (ruff, mypy, pytest) and `public-only`. Then the maintainer approves and merges it. Nobody else, human or AI agent, merges to `main`.
+
+Nothing private may enter this repository: no private repository names or links, no private project names, no personal paths, no unpublished notes. `public-only` (`scripts/check_public_only.py`) checks this; a link to another repository of the organisation needs a line in `.github/public-repos.txt`, which is a review step.
+
 ## Before you open a pull request
 
 ```bash
