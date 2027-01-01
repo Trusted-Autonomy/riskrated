@@ -15,6 +15,7 @@ That adds `Signed-off-by: Your Name <you@example.com>`, using your `user.name` a
 means you certify the four statements in [DCO](DCO): you wrote the change or have the right to submit it
 under this project's license.
 
+* **Use your GitHub no-reply address, not a personal one.** Commits are public for good, and so is the email in them. In GitHub, Settings, Emails, turn on "Keep my email addresses private" and "Block command line pushes that expose my email", then copy the address it shows (`<id>+<login>@users.noreply.github.com`) and run `git config user.email "<that address>"` in this clone. Pull requests fail the `public-only` check if a commit's author, committer or sign-off address is anything else.
 * A forgotten sign-off on the last commit: `git commit --amend -s --no-edit`.
 * On several commits: `git rebase --signoff main`, then `git push --force-with-lease`.
 * The pull request check (`.github/workflows/dco.yml`, `scripts/check_dco.py`) fails a commit that has

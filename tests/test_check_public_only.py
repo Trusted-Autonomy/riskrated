@@ -16,6 +16,7 @@ sys.modules["check_public_only"] = mod
 spec.loader.exec_module(mod)
 
 ORG = mod.ORG
+NOREPLY_EMAIL = "octocat@users.noreply.github.com"
 HOME = "/" + "Users"  # built here so this file does not trip the rule it tests
 
 
@@ -68,7 +69,7 @@ def test_denylist_hit_names_the_place_and_never_the_text(tmp_path: Path) -> None
 
 def test_denylist_covers_commit_messages(tmp_path: Path) -> None:
     root = make_repo(tmp_path, {**ALLOW, "a.md": "fine\n"})
-    env = ["-c", "user.name=A", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false"]
+    env = ["-c", "user.name=A", "-c", f"user.email={NOREPLY_EMAIL}", "-c", "commit.gpgsign=false"]
     mod.git(*env, "commit", "-q", "-m", "base", cwd=root)
     (Path(root) / "a.md").write_text("fine again\n", encoding="utf-8")
     mod.git("add", "-A", cwd=root)
@@ -76,6 +77,34 @@ def test_denylist_covers_commit_messages(tmp_path: Path) -> None:
     problems = mod.check(root, "zebrafish", "HEAD~1..HEAD")
     assert len(problems) == 1 and problems[0].startswith("commit ")
     assert "zebrafish" not in problems[0]
+
+
+def _commit_with(root: str, email: str, message: str) -> None:
+    env = ["-c", "user.name=A", "-c", f"user.email={email}", "-c", "commit.gpgsign=false"]
+    (Path(root) / "a.md").write_text(message, encoding="utf-8")
+    mod.git("add", "-A", cwd=root)
+    mod.git(*env, "commit", "-q", "-m", message, cwd=root)
+
+
+def test_a_personal_author_or_signoff_address_fails_and_a_noreply_one_passes(
+    tmp_path: Path,
+) -> None:
+    root = make_repo(tmp_path, {**ALLOW, "a.md": "fine\n"})
+    _commit_with(root, NOREPLY_EMAIL, "base")
+    _commit_with(
+        root,
+        "12345+octocat@users.noreply.github.com",
+        "ok\n\nSigned-off-by: A <12345+octocat@users.noreply.github.com>",
+    )
+    assert mod.check(root, None, "HEAD~1..HEAD") == []
+    _commit_with(root, "someone@example.com", "personal\n\nSigned-off-by: A <someone@example.com>")
+    problems = mod.check(root, None, "HEAD~1..HEAD")
+    assert [p.split(": ", 1)[1].split(" address")[0] for p in problems] == [
+        "author",
+        "committer",
+        "sign-off",
+    ]
+    assert all("someone@example.com" in p for p in problems)
 
 
 def test_missing_list_fails_only_when_required(

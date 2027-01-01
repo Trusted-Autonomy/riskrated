@@ -3,7 +3,7 @@
 
     python scripts/check_public_only.py [--require-denylist] [BASE..HEAD]
 
-Three rules, all over `git ls-files` (and, with a range, the commit messages in it):
+Four rules. Rules 1 to 3 run over `git ls-files` (and, with a range, the commit messages in it):
 
 1. Links to the organisation's GitHub repositories may name only the repositories listed in
    `.github/public-repos.txt`. A new link needs a new line in that file, which a reviewer sees.
@@ -12,6 +12,12 @@ Three rules, all over `git ls-files` (and, with a range, the commit messages in 
    the private things. It arrives in the environment variable `PRIVATE_DENYLIST` (a Python
    regular expression, set from a repository secret). Without `--require-denylist` a missing list is
    a warning; with it, a missing list fails the check.
+
+4. With a range: every commit's author, committer and `Signed-off-by` address must be a GitHub
+   no-reply address (`<id>+<login>@users.noreply.github.com`, `<login>@users.noreply.github.com`, or
+   `noreply@github.com`), so no contributor's personal email enters the public history. Set it with
+   `git config user.email "<login>@users.noreply.github.com"` (see CONTRIBUTING.md). Only the
+   address and the short commit id are printed.
 
 A rule-3 hit prints the file and line only, never the matched text: the output lands in public logs.
 Standard library only.
@@ -29,11 +35,13 @@ ORG = "Trusted-Autonomy"
 ALLOWLIST = ".github/public-repos.txt"
 LINK = re.compile(rf"github\.com[:/]{re.escape(ORG)}/([A-Za-z0-9_.-]+)", re.IGNORECASE)
 # `/home/u/` is the fake user name one tracer test uses.
-HOME_PATH = re.compile(
-    r"(?<![A-Za-z0-9_.-])/(?:Users|home)/(?!u/)[A-Za-z0-9._-]+/[A-Za-z0-9._-]"
-)
+HOME_PATH = re.compile(r"(?<![A-Za-z0-9_.-])/(?:Users|home)/(?!u/)[A-Za-z0-9._-]+/[A-Za-z0-9._-]")
 # The lock file is generated; its contents are package names and URLs from the public index.
 SKIP_PATHS = ("uv.lock",)
+NOREPLY = re.compile(
+    r"^(?:\d+\+)?[A-Za-z0-9-]+@users\.noreply\.github\.com$|^noreply@github\.com$", re.IGNORECASE
+)
+SIGNOFF = re.compile(r"^Signed-off-by:\s*.*?<([^<>\s]+)>", re.IGNORECASE | re.MULTILINE)
 
 
 def git(*args: str, cwd: str | None = None) -> str:
@@ -83,11 +91,23 @@ def check(root: str, denylist: str | None, commit_range: str | None) -> list[str
                 problems.append(f"{rel}:{number}: absolute home-directory path")
             if pattern and pattern.search(line):
                 problems.append(f"{rel}:{number}: matches the private pattern list")
-    if commit_range and pattern:
-        log = git("log", "--format=%H%x1f%B%x1e", commit_range, cwd=root)
+    if commit_range:
+        log = git("log", "--format=%H%x1f%ae%x1f%ce%x1f%B%x1e", commit_range, cwd=root)
         for record in log.split("\x1e"):
-            if record.strip() and pattern.search(record):
-                problems.append(f"commit {record.strip()[:12]}: matches the private pattern list")
+            if not record.strip():
+                continue
+            sha, author, committer, body = record.strip().split("\x1f", 3)
+            if pattern and pattern.search(record):
+                problems.append(f"commit {sha[:12]}: matches the private pattern list")
+            for role, email in (
+                ("author", author),
+                ("committer", committer),
+                *(("sign-off", e) for e in SIGNOFF.findall(body)),
+            ):
+                if not NOREPLY.match(email):
+                    problems.append(
+                        f"commit {sha[:12]}: {role} address {email} is not a no-reply address"
+                    )
     return problems
 
 
