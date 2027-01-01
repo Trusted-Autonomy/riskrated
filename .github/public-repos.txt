@@ -1,0 +1,6 @@
+# Repositories of the organisation that this repository may link to. Every one must be public.
+# scripts/check_public_only.py fails a link to any other repository of the organisation.
+# Adding a line here is the review step: confirm the repository is public first.
+riskrated
+typed-ask
+trustedautonomy

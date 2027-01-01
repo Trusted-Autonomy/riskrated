@@ -15,6 +15,7 @@ That adds `Signed-off-by: Your Name <you@example.com>`, using your `user.name` a
 means you certify the four statements in [DCO](DCO): you wrote the change or have the right to submit it
 under this project's license.
 
+* **Use your GitHub no-reply address, not a personal one.** Commits are public for good, and so is the email in them. In GitHub, Settings, Emails, turn on "Keep my email addresses private" and "Block command line pushes that expose my email", then copy the address it shows (`<id>+<login>@users.noreply.github.com`) and run `git config user.email "<that address>"` in this clone. Pull requests fail the `public-only` check if a commit's author, committer or sign-off address is anything else.
 * A forgotten sign-off on the last commit: `git commit --amend -s --no-edit`.
 * On several commits: `git rebase --signoff main`, then `git push --force-with-lease`.
 * The pull request check (`.github/workflows/dco.yml`, `scripts/check_dco.py`) fails a commit that has
@@ -25,6 +26,12 @@ copyright. The DCO gives the project no right to change the license; that would 
 
 **Code written with an AI tool.** The sign-off is still yours: you have read it, you stand behind it, and
 you have the right to submit it. If a tool wrote a substantial part, say so in the pull request.
+
+## How a change gets in
+
+Every change to `main` is a pull request. Work on a branch, or in a git worktree made from this repository (`git worktree add ../riskrated-worktrees/NAME -b NAME origin/main`), never on `main`. The pull request must pass three required checks: `signoff` (DCO), `test` (ruff, mypy, pytest) and `public-only`. Then the maintainer approves and merges it. Nobody else, human or AI agent, merges to `main`.
+
+Nothing private may enter this repository: no private repository names or links, no private project names, no personal paths, no unpublished notes. `public-only` (`scripts/check_public_only.py`) checks this; a link to another repository of the organisation needs a line in `.github/public-repos.txt`, which is a review step.
 
 ## Before you open a pull request
 

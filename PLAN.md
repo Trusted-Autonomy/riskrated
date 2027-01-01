@@ -31,7 +31,7 @@ Apache-2.0 with NOTICE; `rr ci pr` uses the stricter of base and head config; un
 
 ### v0.0.0.5 — Public repository cutover
 <!-- status: done -->
-Decided 2026-12-28: all development, review and releases happen in the public repository, through pull requests. The earlier private repository is not used any more and receives no pushes. Projects that used riskrated from a checkout of it install a published release and re-record their decisions locks.
+Decided 2026-12-28, tightened 2026-12-31: all development, review and releases happen in this repository, on branches or git worktrees, and every change to `main` is a pull request that passes the automated checks (`signoff`, `test`, `public-only`) and is approved by the maintainer. Nothing private is allowed in the repository; the `public-only` check enforces that. A decisions lock records which analyzer version wrote it, so after a change of version re-record it.
 
 ### v0.0.0.6 — One folder policy for scan, plan and draft
 <!-- status: done -->
